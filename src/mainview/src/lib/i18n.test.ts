@@ -15,7 +15,7 @@ const files = new Map(LOCALES.map((locale) => [locale, read(`${locale}.json`)]))
 const fileOf = (locale: Locale) => files.get(locale) ?? {};
 const translations = LOCALES.filter((locale) => locale !== "en");
 // The messages whose "server" is the API itself, not a Space (as lib/wording.test.ts's ABOUT_THE_API).
-const ABOUT_THE_API = new Set<string>(["error_no_answer"]);
+const ABOUT_THE_API = new Set<string>(["e2e_server_key_changed", "error_no_answer"]);
 
 /** What a message's words are built around: its placeholders, tags, select cases and plural cases, and the placeholders
  * written as numbers ({count, number}), which the locale groups where a plain {count} isn't. */
@@ -124,6 +124,8 @@ describe("the language files", () => {
 			settings_storage_used: ["percent"], // formatNumber, as a percent
 			storage_transfer_bytes: ["total"], // formatFileSize
 			storage_transfer_bytes_started_by: ["total"],
+			e2e_backup_restoring: ["done", "total"], // formatNumber (EncryptionGate, DevicesSettings)
+			e2e_file_progress: ["percent"], // formatNumber (SealedFile)
 		};
 		const plain = Object.entries(en).flatMap(([key, message]) =>
 			[...shapeOf(message).plain]

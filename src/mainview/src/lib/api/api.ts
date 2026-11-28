@@ -1,5 +1,6 @@
 import { getHostURL, route } from "$lib/common/common";
 import { inAppWords } from "$lib/api/error-wording";
+import { duvetClient, ownSession } from "$lib/e2e/client";
 import { currentShell } from "$lib/platform";
 import {
 	renewalDue,
@@ -20,7 +21,7 @@ export interface FetchRequestConfig extends Omit<RequestInit, "body"> {
 	params?: Record<string, string | number | boolean | null | undefined>;
 	data?: any;
 	_retry?: boolean;
-	/** A form's upload, as it goes: the bytes of its body sent so far, and their total. sent reaches total once the whole
+	/** A form's upload, or a Blob's, as it goes: the bytes of its body sent so far, and their total. sent reaches total once the whole
 	 * body is up, and the request then waits for its answer. A form sent again (after a refresh) starts over from 0.
 	 * Other requests report nothing. */
 	onUploadProgress?: (sent: number, total: number) => void;
@@ -101,6 +102,52 @@ export class FetchError extends Error {
 	}
 }
 
+/**
+ * The API's 426 (PLAN-E2E-API.md, its e2eClient): a route of end-to-end encryption, or of a conversation, takes only a
+ * client that has it, and this one isn't (its X-Duvet-Client is below E2E_MIN_CLIENTS). `client` is what the API read
+ * it as, null when it couldn't; `minimum` is its platform's lowest version with encryption, null when the platform has
+ * none yet (macOS and Linux, decisions 38 and 39).
+ */
+export class UpdateRequiredError extends FetchError {
+	readonly client: string | null;
+	readonly minimum: string | null;
+
+	constructor(message: string, config: FetchRequestConfig, response: FetchResponse) {
+		super(message, config, response);
+		this.name = "UpdateRequiredError";
+		const { client, minimum } = response.data ?? {};
+		this.client = typeof client === "string" ? client : null;
+		this.minimum = typeof minimum === "string" ? minimum : null;
+	}
+}
+
+/** What the API's 503 says while encrypted conversations are paused (E2E_PAUSED, its e2eWrites). */
+const PAUSED = "encrypted conversations are paused";
+
+/**
+ * The API's 503 while encrypted conversations are paused: a conversation's write waits `retryAfter` seconds, its
+ * Retry-After (60, the API's own, when it doesn't read), and goes again as it was.
+ */
+export class PausedError extends FetchError {
+	readonly retryAfter: number;
+
+	constructor(message: string, config: FetchRequestConfig, response: FetchResponse) {
+		super(message, config, response);
+		this.name = "PausedError";
+		const seconds = Number(response.headers.get("Retry-After") ?? Number.NaN);
+		this.retryAfter = Number.isFinite(seconds) && seconds >= 0 ? seconds : 60;
+	}
+}
+
+/** An answer of the API's that isn't a success, as the error it is: a 426 or a pause's 503 by its type, any other a
+ * FetchError, read as it always was. */
+function refusal(response: FetchResponse, config: FetchRequestConfig): FetchError {
+	const message = t("error_request_failed", { status: String(response.status) });
+	if (response.status === 426) return new UpdateRequiredError(message, config, response);
+	if (response.status === 503 && response.data?.error === PAUSED) return new PausedError(message, config, response);
+	return new FetchError(message, config, response);
+}
+
 class RefreshFailedError extends Error {
 	status: number;
 
@@ -140,20 +187,22 @@ export function formBytes(form: FormData): number {
 	return bytes;
 }
 
-/** A request refused before it's sent, as the API would refuse it: its body is over MAX_REQUEST_BYTES. Its message
- * says what was too large (what: files, or a message with its files), its size and how much of it is over the limit,
- * which a size rounded to the limit's can't show. */
+/** A request refused before it's sent, as the API would refuse it: its body is over MAX_REQUEST_BYTES, or a file is over
+ * its own cap where it goes. Its message says what was too large (what: files, a message with its files, or one file),
+ * its size and how much of it is over the limit, which a size rounded to the limit's can't show. */
 export class TooLargeError extends Error {
 	bytes: number;
 
-	constructor(bytes: number, what: "files" | "message" = "files") {
+	/** `limit`: the request's 32 MiB, or a file's own cap where it goes. */
+	constructor(bytes: number, what: "files" | "message" | "file" = "files", limit = MAX_REQUEST_BYTES) {
+		const mib = 1024 * 1024;
 		super(
 			t("error_too_large", {
 				what,
 				size: formatFileSize(bytes),
-				over: formatFileSize(bytes - MAX_REQUEST_BYTES),
-				// The limit's whole megabytes: 32 MB.
-				limit: t("format_size_mb", { size: formatNumber(MAX_REQUEST_BYTES / (1024 * 1024)) }),
+				over: formatFileSize(bytes - limit),
+				// The limit's whole megabytes (32 MB), or its size when it isn't whole.
+				limit: limit % mib === 0 ? t("format_size_mb", { size: formatNumber(limit / mib) }) : formatFileSize(limit),
 			}),
 		);
 		this.name = "TooLargeError";
@@ -195,22 +244,25 @@ function responseOf(xhr: XMLHttpRequest): Response {
 	return new Response(body, { status: xhr.status, statusText: xhr.statusText, headers });
 }
 
-/** Sends a form as fetch sends it with init, through XMLHttpRequest, whose upload progress tells an upload that stalled
- * from a slow one (fetch has none): one that stops sending for uploadLimits.idleMs, or whose answer hasn't come
- * uploadLimits.answerMs after its last byte, is aborted and fails with an UploadTimeoutError. A network error, or an
- * abort of init.signal (with its reason), fails as fetch's does. bytes is the form's size (formBytes). onProgress gets
- * the progress (FetchRequestConfig.onUploadProgress) until the request ends. */
+/** Sends a form, or a Blob's bytes, as fetch sends it with init, through XMLHttpRequest, whose upload progress tells an
+ * upload that stalled from a slow one (fetch has none): one that stops sending for uploadLimits.idleMs, or whose answer
+ * hasn't come uploadLimits.answerMs after its last byte, is aborted and fails with an UploadTimeoutError. A network error,
+ * or an abort of init.signal (with its reason), fails as fetch's does. bytes is the body's size (formBytes for a form).
+ * onProgress gets the progress (FetchRequestConfig.onUploadProgress) until the request ends. */
 function sendForm(
 	url: string,
 	init: RequestInit,
-	form: FormData,
+	form: FormData | Blob,
 	bytes: number,
 	onProgress?: (sent: number, total: number) => void,
 ): Promise<Response> {
-	let files = 0;
-	form.forEach((value) => {
-		if (typeof value !== "string") files++;
-	});
+	// A Blob is one file.
+	let files = form instanceof Blob ? 1 : 0;
+	if (form instanceof FormData) {
+		form.forEach((value) => {
+			if (typeof value !== "string") files++;
+		});
+	}
 	return new Promise((resolve, reject) => {
 		if (init.signal?.aborted) {
 			reject(init.signal.reason);
@@ -292,9 +344,15 @@ function sendForm(
 /** fetch, given up once ms pass without a sign of its answer (requestLimits): its headers, then each piece of its body,
  * which is read here, so a server that stops halfway through it is given up too. Given up, the request is aborted and
  * fails with a NoAnswerError; the answer comes back with its body in memory. An abort of init.signal fails as fetch's
- * does, and a failure on the network with a NetworkError. Not AbortSignal.any and AbortSignal.timeout: an older Mac's
- * WebKit, which the app runs on there, lacks them (GifPicker). */
-async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<Response> {
+ * does, and a failure on the network with a NetworkError. `piece` hears how much of the body came, at each piece:
+ * what it throws stops the reading, and fails the fetch with it. Not AbortSignal.any and AbortSignal.timeout: an older
+ * Mac's WebKit, which the app runs on there, lacks them (GifPicker). */
+export async function fetchWithin(
+	url: string,
+	init: RequestInit,
+	ms: number,
+	piece?: (received: number) => void,
+): Promise<Response> {
 	if (!Number.isFinite(ms))
 		return fetch(url, init).catch((err: unknown) => {
 			throw err instanceof TypeError ? new NetworkError(err) : err;
@@ -317,7 +375,7 @@ async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<
 	try {
 		const res = await fetch(url, { ...init, signal: request.signal });
 		alive();
-		const body = NULL_BODY_STATUSES.has(res.status) || !res.body ? null : await readBody(res.body, alive);
+		const body = NULL_BODY_STATUSES.has(res.status) || !res.body ? null : await readBody(res.body, alive, piece);
 		return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 	} catch (err) {
 		if (late) throw new NoAnswerError();
@@ -330,8 +388,12 @@ async function fetchWithin(url: string, init: RequestInit, ms: number): Promise<
 	}
 }
 
-// A body's bytes, read whole, with alive() at each piece.
-async function readBody(body: ReadableStream<Uint8Array>, alive: () => void): Promise<ArrayBuffer> {
+// A body's bytes, read whole, with alive() and onPiece() at each piece; what onPiece() throws stops the reading.
+async function readBody(
+	body: ReadableStream<Uint8Array>,
+	alive: () => void,
+	onPiece?: (received: number) => void,
+): Promise<ArrayBuffer> {
 	const reader = body.getReader();
 	const pieces: Uint8Array[] = [];
 	let length = 0;
@@ -341,6 +403,12 @@ async function readBody(body: ReadableStream<Uint8Array>, alive: () => void): Pr
 		alive();
 		pieces.push(value);
 		length += value.length;
+		try {
+			onPiece?.(length);
+		} catch (error) {
+			await reader.cancel().catch(() => {});
+			throw error;
+		}
 	}
 	const bytes = new Uint8Array(length);
 	let at = 0;
@@ -362,6 +430,10 @@ export function markSessionRefreshed(): void {
 }
 
 let refreshing: Promise<string> | null = null;
+
+/** What a request or renewal that would go out with another account's session gives (#612): nothing, ever, as the page
+ * loads again as that account (ownSession). Failing would only show an error for a moment. */
+const neverAnswered = <T>(): Promise<T> => new Promise<T>(() => {});
 
 /** Rotates the session's tokens and resolves to the new access token. Concurrent callers share one
  * request, its retry included. A rejected session (401/403) signs out; rate limits, server and network
@@ -405,7 +477,8 @@ async function takeMainWindowsRenewal(refused: string | null): Promise<string> {
 }
 
 async function requestRefresh(): Promise<string> {
-	const refreshHeaders = new Headers();
+	if (!ownSession()) return neverAnswered();
+	const refreshHeaders = new Headers({ "X-Duvet-Client": duvetClient() });
 	const currentSessionToken = localStorage.getItem("duvet_refresh_token");
 	if (currentSessionToken) {
 		refreshHeaders.set("X-Session-Token", currentSessionToken);
@@ -435,6 +508,9 @@ async function requestRefresh(): Promise<string> {
 			(err) => err instanceof RefreshFailedError,
 			() => new Promise((r) => setTimeout(r, LOST_RENEWAL_RETRY_MS)),
 		);
+		// Another page switched accounts while it was out: storage holds that account's session now, which this one's
+		// answer mustn't overwrite (#620's review, M3), and the page loads again as it.
+		if (!ownSession()) return neverAnswered();
 		const newToken: string = resData.token;
 		accessToken.set(newToken);
 		localStorage.setItem("duvet_session_token", newToken);
@@ -444,6 +520,7 @@ async function requestRefresh(): Promise<string> {
 		markSessionRefreshed();
 		return newToken;
 	} catch (refreshError) {
+		if (!ownSession()) return neverAnswered();
 		if (refreshError instanceof RefreshFailedError && (refreshError.status === 401 || refreshError.status === 403)) {
 			accessToken.set(null);
 			localStorage.removeItem("duvet_session_token");
@@ -511,35 +588,53 @@ const buildFetchResponse = async (res: Response): Promise<FetchResponse> => {
 	};
 };
 
-const coreFetch = async <T = any>(endpoint: string, options: FetchRequestConfig = {}): Promise<FetchResponse<T>> => {
-	const form = options.data instanceof FormData ? options.data : null;
-	const bytes = form ? formBytes(form) : 0;
+/** A session's tokens, as a login gives them: its access token and its session token. */
+export interface SessionTokens {
+	token: string;
+	sessionToken: string | null;
+}
+
+/** `given`: another session's tokens, whose requests go as the app's do but for the app's session renewal, which a
+ * 401 of theirs leaves alone. Without them, the session the app keeps. */
+const coreFetch = async <T = any>(
+	endpoint: string,
+	options: FetchRequestConfig = {},
+	given?: SessionTokens,
+): Promise<FetchResponse<T>> => {
+	// A form, or a Blob's bytes (a sealed part, a day of the backup), goes up through XMLHttpRequest, which gives up an
+	// upload that stalls (sendForm) and reports how far it is; the rest through fetch, given up when its answer doesn't
+	// come in time (fetchWithin).
+	const upload = options.data instanceof FormData || options.data instanceof Blob ? options.data : null;
+	const bytes = upload instanceof FormData ? formBytes(upload) : (upload?.size ?? 0);
 	if (bytes > MAX_REQUEST_BYTES) throw new TooLargeError(bytes);
-	// A form goes up through XMLHttpRequest, which gives up an upload that stalls (sendForm) and reports how far it is;
-	// the rest through fetch, given up when its answer doesn't come in time (fetchWithin).
 	const send = (url: string, init: RequestInit): Promise<Response> =>
-		form
-			? sendForm(url, init, form, bytes, options.onUploadProgress)
+		upload
+			? sendForm(url, init, upload, bytes, options.onUploadProgress)
 			: fetchWithin(url, init, options.answerMs ?? requestLimits.answerMs);
 
-	const token = get(accessToken) || localStorage.getItem("duvet_session_token");
-	const sessionToken = localStorage.getItem("duvet_refresh_token");
+	// The session storage holds is another account's once another page switched accounts (#612).
+	if (!given && !ownSession()) return neverAnswered();
+	const token = given ? given.token : get(accessToken) || localStorage.getItem("duvet_session_token");
+	const sessionToken = given ? given.sessionToken : localStorage.getItem("duvet_refresh_token");
 
 	const headers = new Headers(options.headers);
+	// What the app is: the API takes encryption's routes and a conversation's only from a client that has it (426).
+	headers.set("X-Duvet-Client", duvetClient());
 	if (token) headers.set("Authorization", `Bearer ${token}`);
 	if (sessionToken) headers.set("X-Session-Token", sessionToken);
 
 	const fetchOptions: RequestInit = {
 		...options,
 		headers,
-		credentials: "include",
+		// Another session's requests carry none of the app's cookies, which name the app's own session.
+		credentials: given ? "omit" : "include",
 	};
 
 	if (options.data !== undefined) {
-		if (!headers.has("Content-Type") && !(options.data instanceof FormData)) {
-			headers.set("Content-Type", "application/json");
+		if (!headers.has("Content-Type") && !(upload instanceof FormData)) {
+			headers.set("Content-Type", upload ? "application/octet-stream" : "application/json");
 		}
-		fetchOptions.body = options.data instanceof FormData ? options.data : JSON.stringify(options.data);
+		fetchOptions.body = upload ?? JSON.stringify(options.data);
 	}
 
 	let url = endpoint.startsWith("http") ? endpoint : `${getHostURL()}${endpoint}`;
@@ -560,42 +655,47 @@ const coreFetch = async <T = any>(endpoint: string, options: FetchRequestConfig 
 	if (!response.ok) {
 		const fetchResp = await buildFetchResponse(response);
 
-		if (response.status === 401 && !options._retry) {
+		if (response.status === 401 && !options._retry && !given) {
 			options._retry = true;
 			// Sent before a refresh that has finished since: retry with its tokens. Refreshing again
 			// would revoke them under the requests already retrying with them.
 			const current = get(accessToken) || localStorage.getItem("duvet_session_token");
 			const newToken = current && current !== token ? current : await refreshSession(token);
+			// The main window's renewal another window took may be another account's (#612).
+			if (!ownSession()) return neverAnswered();
 			headers.set("Authorization", `Bearer ${newToken}`);
 			const newSessionToken = localStorage.getItem("duvet_refresh_token");
 			if (newSessionToken) headers.set("X-Session-Token", newSessionToken);
 			const retryResponse = await send(url, { ...fetchOptions, headers });
 			const parsedRetry = await buildFetchResponse(retryResponse);
-			if (!retryResponse.ok) {
-				throw new FetchError(t("error_request_failed", { status: String(retryResponse.status) }), options, parsedRetry);
-			}
+			if (!retryResponse.ok) throw refusal(parsedRetry, options);
 			return parsedRetry;
 		}
 
-		return Promise.reject(
-			new FetchError(t("error_request_failed", { status: String(response.status) }), options, fetchResp),
-		);
+		return Promise.reject(refusal(fetchResp, options));
 	}
 
 	return buildFetchResponse(response);
 };
 
-const api: ApiClient = {
-	get: (url, config) => coreFetch(url, { ...config, method: "GET" }),
-	delete: (url, config) => coreFetch(url, { ...config, method: "DELETE" }),
-	head: (url, config) => coreFetch(url, { ...config, method: "HEAD" }),
-	options: (url, config) => coreFetch(url, { ...config, method: "OPTIONS" }),
-	post: (url, data, config) => coreFetch(url, { ...config, method: "POST", data }),
-	put: (url, data, config) => coreFetch(url, { ...config, method: "PUT", data }),
-	patch: (url, data, config) => coreFetch(url, { ...config, method: "PATCH", data }),
-};
+/** The requests of a session: the one the app keeps without `given`. */
+const clientOf = (given?: SessionTokens): ApiClient => ({
+	get: (url, config) => coreFetch(url, { ...config, method: "GET" }, given),
+	delete: (url, config) => coreFetch(url, { ...config, method: "DELETE" }, given),
+	head: (url, config) => coreFetch(url, { ...config, method: "HEAD" }, given),
+	options: (url, config) => coreFetch(url, { ...config, method: "OPTIONS" }, given),
+	post: (url, data, config) => coreFetch(url, { ...config, method: "POST", data }, given),
+	put: (url, data, config) => coreFetch(url, { ...config, method: "PUT", data }, given),
+	patch: (url, data, config) => coreFetch(url, { ...config, method: "PATCH", data }, given),
+});
+
+const api: ApiClient = clientOf();
 
 export default api;
+
+/** The requests of a session the app doesn't keep (an encryption engine's in the live tests, one per account), sent
+ * as the app sends its own: X-Duvet-Client, the API's refusals as their errors, and the same time limits. */
+export const sessionApi = (tokens: SessionTokens): ApiClient => clientOf(tokens);
 
 export function getApiError(err: unknown, fallback: string): string {
 	if (err instanceof FetchError && err.response?.data?.error) {

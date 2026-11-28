@@ -19,7 +19,6 @@
 	import MessagePreview from "$lib/components/MessagePreview.svelte";
 	import ImagePreview from "$lib/components/ImagePreview.svelte";
 	import { searchSpaceMessages, type MessageSearch } from "$lib/api/messages";
-	import { searchConversationMessages, type DirectMessage } from "$lib/api/conversations";
 	import { getApiError } from "$lib/api/api";
 	import { friendUser } from "$lib/friends";
 	import { t, type MessageKey } from "$lib/i18n";
@@ -40,12 +39,15 @@
 	import { escapeHtml, mentionMapOf, mentionNamesIn, sameNames } from "$lib/markdown";
 	import { afterPress } from "$lib/press";
 	import {
+		CONVERSATION_HAS,
 		isoDay,
 		parseSearch,
 		roomSlug as slug,
+		searchConversation,
 		searchEverywhere,
-		SEARCH_HAS as HAS,
+		SEARCH_HAS,
 		type FoundMessage,
+		type SearchPage,
 	} from "$lib/search";
 
 	// The search box of a pane's bar (or a conversation's header), and the popover that drops from it: the suggestions
@@ -56,21 +58,21 @@
 		space = null,
 		conversationId = "",
 		members = [],
-		toDirectMessage,
 		everywhere = false,
 		onJump = (link) => jumpToMessageRequest.set({ id: crypto.randomUUID(), ...link }),
 	}: {
-		/** The space whose rooms are searched. A conversation's search passes conversationId instead. */
+		/**
+		 * The space whose rooms are searched. A conversation's search passes conversationId instead: its messages are
+		 * searched on this device (lib/search.ts), and drawn from its database.
+		 */
 		space?: GatewaySpace | null;
 		conversationId?: string;
 		/** Whom from: and mentions: suggest, and the names mentions show in the results. */
 		members?: MemberOnSidebar[];
-		/** How a conversation's results become messages. */
-		toDirectMessage?: (m: DirectMessage) => Message;
 		/**
-		 * Searches every Space the user is in and their 5 newest conversations at once, as the mobile app's search does:
-		 * the 20 newest messages found, newest first, each saying where it is. The filters that name a member or a room,
-		 * which are a Space's or a conversation's, stay out of it.
+		 * Searches every Space the user is in and their conversations at once, as the mobile app's search does: the 20
+		 * newest messages found, newest first, each saying where it is. The filters that name a member or a room, which
+		 * are a Space's or a conversation's, stay out of it.
 		 */
 		everywhere?: boolean;
 		/** Opens a result's message. */
@@ -83,6 +85,8 @@
 	const uid = $props.id();
 
 	const today = isoDay(new Date());
+	// What has: takes: a conversation's messages have no previews, and the device can't search their links.
+	const hasValues = $derived(conversationId ? CONVERSATION_HAS : SEARCH_HAS);
 
 	// The filters, typed as they are in any language, and what each finds: its message.
 	type Filter = { key: string; description: MessageKey };
@@ -94,7 +98,8 @@
 					{ key: "mentions", description: "chat_search_filter_mentions" as const },
 				]),
 		...(space ? [{ key: "in", description: "chat_search_filter_in" as const }] : []),
-		{ key: "has", description: "chat_search_filter_has" },
+		// A conversation's has: takes fewer (hasValues).
+		{ key: "has", description: conversationId ? "chat_search_filter_has_conversation" : "chat_search_filter_has" },
 		{ key: "pinned", description: "chat_search_filter_pinned" },
 		{ key: "before", description: "chat_search_filter_before" },
 		{ key: "after", description: "chat_search_filter_after" },
@@ -189,7 +194,7 @@
 				.map((v) => ({ key: v, label: v, insert: `pinned:${v} ` }));
 		}
 		if (key === "has") {
-			return HAS.filter((v) => v.startsWith(value)).map((v) => ({ key: v, label: v, insert: `has:${v} ` }));
+			return hasValues.filter((v) => v.startsWith(value)).map((v) => ({ key: v, label: v, insert: `has:${v} ` }));
 		}
 		if ((key === "before" || key === "after" || key === "during") && today.startsWith(value)) {
 			return [{ key: today, label: today, detail: t("chat_search_today"), insert: `${key}:${today} ` }];
@@ -277,6 +282,8 @@
 	const shownFailure = $derived(parseError ?? failure);
 	let results = $state.raw<Result[]>([]);
 	let total = $state(0);
+	// Where a conversation's next page starts, or null past its last.
+	let next = $state<SearchPage | null>(null);
 	// What the results' head says: how many were found, 1,000 and more as 1,000+, and how many of them show (some: the
 	// search everywhere shows the newest only).
 	const resultsKey = (some: boolean, over: boolean): MessageKey =>
@@ -305,7 +312,7 @@
 	): ReturnType<typeof parseSearch> {
 		return everywhere && /(?:^|\s)(?:from|mentions|in):\S/i.test(query)
 			? { error: t("chat_search_everywhere_filters") }
-			: parseSearch(query, people, places);
+			: parseSearch(query, people, places, new Date(), hasValues);
 	}
 
 	async function run(more = false) {
@@ -317,6 +324,7 @@
 			hidden = false;
 			results = [];
 			total = 0;
+			next = null;
 			if ("error" in parsed) {
 				controller?.abort();
 				loading = false;
@@ -345,10 +353,14 @@
 				page = res.messages.map((m) => ({ message: gatewayMessageToMessage(m, $gatewaySpaces), roomId: m.room_id }));
 				total = res.total_results;
 			} else {
-				const res = await searchConversationMessages(conversationId, search, ctl.signal);
-				const convert = toDirectMessage;
-				page = convert ? res.messages.map((m) => ({ message: convert(m), roomId: null })) : [];
-				total = res.total_results;
+				// A conversation's messages are searched on this device (lib/search.ts), a page on from the last one's end.
+				const conversation = $conversations.find((c) => c.id === conversationId);
+				const res = conversation
+					? await searchConversation(conversation, search, more ? (next ?? undefined) : undefined, ctl.signal)
+					: { found: [], total: 0, next: null };
+				page = res.found;
+				total = res.total;
+				next = res.next;
 			}
 			results = more ? [...results, ...page] : page;
 		} catch (err) {
@@ -368,6 +380,7 @@
 		unparsed = null;
 		results = [];
 		total = 0;
+		next = null;
 		shown = null;
 		hitWords = [];
 	}
@@ -697,7 +710,7 @@
 										/>
 									</div>
 								{/each}
-								{#if !everywhere && !shownFailure && results.length > 0 && results.length < total}
+								{#if !everywhere && !shownFailure && results.length > 0 && (space ? results.length < total : !!next)}
 									<button
 										class="text-duvet-accent-text hover:bg-duvet-hover shrink-0 rounded-xl py-2 text-xs font-medium disabled:opacity-45"
 										disabled={loading}

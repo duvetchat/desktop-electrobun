@@ -199,7 +199,8 @@ describe("a mention's notice", () => {
 			place: "named",
 			placeName: "Weekend",
 		});
-		expect(noticeOf(message(30))).toMatchObject({ place: "dm", placeName: "", text: "Fetched in the DM" });
+		// A conversation's text is the device's alone, never what the API serves (task 20's review, I1): here, none.
+		expect(noticeOf(message(30))).toMatchObject({ place: "dm", placeName: "", text: "" });
 	});
 
 	test("shows nothing for the conversation on screen", async () => {

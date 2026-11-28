@@ -217,11 +217,27 @@ test("a row's reaction picker mounts its portal only while it's open", () => {
 // #322: these lists kept their messages in $state, which Svelte 5 makes deep proxies (a signal for each property read,
 // a proxy for each nested object), for lists only ever replaced whole.
 test("pins, a thread's messages and search results are kept as they are, not as deep proxies", () => {
-	expect(source("PinnedMessages.svelte")).toContain("let pins = $state.raw<Message[]>([]);");
+	// A room's pins as messages, a conversation's as the API lists them (their text read from the device as they draw).
+	const pins = source("PinnedMessages.svelte");
+	expect(pins).toContain("let roomPins = $state.raw<Message[]>([]);");
+	expect(pins).toContain("let conversationPins = $state.raw<DirectMessage[]>([]);");
 	const list = source("MessageList.svelte");
 	expect(list).toContain("let threadMessages = $state.raw<Message[]>([]);");
 	expect(list).toContain("let threadRootMessage = $state.raw<Message | null>(null);");
 	expect(source("MessageSearch.svelte")).toContain("let results = $state.raw<Result[]>([]);");
+});
+
+// The re-review of task 16: a conversation's thread asks the device for its messages' rows and their quotes', as it
+// draws (a quote whose message isn't in the chat's list would draw no text), and draws each through what it holds.
+// #613: its rows are the API's answer as the list builds its own (lib/threads.ts' conversationThread), with the
+// conversation's members, never the API's message as it came.
+test("a conversation's thread asks for its quotes with its messages, as it draws", () => {
+	const list = source("MessageList.svelte");
+	expect(list).toMatch(
+		/const quoted = threadRows\.flatMap\(\(m\) => m\.referenced_message\?\.message_id \?\? \[\]\);\s*want\(channelId, \[\.\.\.threadRows\.map\(\(m\) => m\.id\), \.\.\.quoted\]\);/,
+	);
+	expect(list).toContain("conversationThread(threadRows, inConversation, contentOf(channelId, $currentUser?.id))");
+	expect(list).toContain("if (isConversation) threadRows = await getConversationMessageThread(channelId, message.id);");
 });
 
 // #324: the list's sort made two Dates per comparison, every time the list changed.
@@ -289,6 +305,61 @@ describe("a row's action toolbar", () => {
 		).toHaveLength(3);
 		// A click's focus mounts nothing: only the keyboard's.
 		expect(list).toContain('e.target.matches(":focus-visible")');
+	});
+});
+
+// A conversation's history shared with a member (PLAN-E2E-CLIENTES.md, Task 30): the notice the API posts (type 4) says
+// who shared how far back with whom, "you" to whom it went. It's a notice: nobody edits or pins it, and a reply to it
+// mentions nobody (isNotice).
+describe("a shared history's notice", () => {
+	const ME = "0190a3b2-0000-7000-8000-000000000001";
+	const BEA = "0190a3b2-0000-7000-8000-000000000003";
+	const member = (id: string, username: string): MemberOnSidebar => ({
+		...{ id, member_id: id, username, raw_username: username, avatar_url: null, banner_url: null, status: "online" },
+		...{ mobile_only: false, badges: 0, is_bot: false, is_owner: false, roles: [], bio: "" },
+	});
+	const members = [member(message.author_id, "Ana"), member(BEA, "Bea"), member(ME, "me")];
+	const shared = (to: string, range: string): Message => ({
+		...message,
+		id: "0190a3c1-0000-7000-8000-00000000ab01",
+		content: null,
+		type: MessageType.HistoryShare,
+		history_share: { to_user_id: to, range },
+	});
+	const drawn = (notice: Message) =>
+		render(MessageList, { props: { ...props({ messages: [notice] }), members } }).body.replaceAll("&#39;", "'");
+	beforeEach(() =>
+		currentUser.set({
+			...{ id: ME, username: "me", email_verified: true, alias: null, avatar: null, banner: null, custom: "" },
+			...{ flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		}),
+	);
+	afterEach(() => currentUser.set(null));
+
+	test("says who shared how far back with whom, and «you» to the person it went to", async () => {
+		const { notice, NOTICES } = await import("$lib/e2e/notices");
+		expect(drawn(shared(BEA, "week"))).toContain(notice("shared", { a: "Ana", range: NOTICES.range_week, b: "Bea" }));
+		expect(drawn(shared(ME, "all"))).toContain(notice("shared_with_you", { a: "Ana", range: NOTICES.range_all }));
+	});
+
+	// A row's hover bar and its menu mount only under the pointer or on a right click, which a server render never has:
+	// what holds is the menu's branch for a notice, Delete alone, and the bar's edit, which takes a text a notice lacks.
+	test("is a notice, whose menu has Delete alone, and whose row has no text to edit", async () => {
+		const { isNotice } = await import("$lib/types");
+		const notice = shared(BEA, "day");
+		expect(isNotice(notice)).toBe(true);
+		expect(notice.content).toBeNull();
+		const list = source("MessageList.svelte").replaceAll("\r\n", "\n");
+		const start = list.indexOf("{#snippet messageItems(message: Message)}");
+		const menu = list.slice(start, list.indexOf("{/snippet}", start));
+		const [forNotice, forOthers] = menu.split("{:else}");
+		expect(forNotice).toContain("{#if isNotice(message)}");
+		expect(forNotice).toContain('t("chat_delete_message")');
+		expect(forNotice).not.toContain('t("chat_edit_message")');
+		expect(forNotice).not.toContain('t("chat_pin")');
+		expect(forOthers).toContain('t("chat_edit_message")');
+		expect(forOthers).toContain('t("chat_pin")');
+		expect(list).toContain('mine &&\n\t\t\t(message.content ?? "").trim() !== "" &&');
 	});
 });
 
@@ -453,7 +524,7 @@ describe("editing a message", () => {
 	});
 
 	test("the box saves or discards, and Esc, Enter or Ctrl/⌘ Enter leave it", () => {
-		expect(editor).toContain('contenteditable="true"');
+		expect(editor).toContain('contenteditable={box.saving ? "false" : "true"}');
 		expect(editor).toContain('{t("chat_edit_save")}');
 		expect(editor).toContain('label={t("chat_edit_cancel")}');
 		expect(editor).toContain('event.key === "Escape"');
@@ -465,8 +536,24 @@ describe("editing a message", () => {
 			keys.indexOf("if (suggestions.length > 0) {"),
 		);
 		expect(keys).toMatch(
-			/suggestions\.length > 0\) \{[\s\S]*?applySuggestion\(picked\);\s*\}\s*return;\s*\}[\s\S]*?if \(event\.key === "Enter"\) \{\s*event\.preventDefault\(\);\s*save\(\);/,
+			/suggestions\.length > 0\) \{[\s\S]*?applySuggestion\(picked\);\s*\}\s*return;\s*\}[\s\S]*?if \(event\.key === "Enter"\) \{\s*event\.preventDefault\(\);\s*void save\(\);/,
 		);
+	});
+
+	// #578: while a save waits for the engine's word, the box takes nothing more (lib/edit-box.test.ts holds the rule).
+	test("while its save waits, the box's text, Save, Discard and keys go through its EditBox, and are held", () => {
+		expect(editor).toContain("const box = untrack(() => editBoxOf(chat, message, content));");
+		expect(editor).toContain("if (editor) box.type(rawOf(editor));");
+		expect(editor).toContain('contenteditable={box.saving ? "false" : "true"}');
+		expect(editor).toMatch(
+			/<IconButton\s+label=\{t\("chat_edit_cancel"\)\}[^>]*disabled=\{box\.saving\}\s+onclick=\{\(\) => box\.discard\(onCancel\)\}/,
+		);
+		expect(editor).toMatch(/<Button size="sm" disabled=\{box\.saving\} onclick=\{\(\) => void save\(\)\}>/);
+		expect(editor).toMatch(/event\.key === "Escape"[^]*?box\.discard\(onCancel\);[^]*?void save\(\);/);
+		expect(editor).toMatch(
+			/async function save\(\) \{\s*read\(\);\s*closeSuggestions\(\);\s*await box\.save\(onSave\);/,
+		);
+		expect(editor).not.toMatch(/onclick=\{onCancel\}|onCancel\(\);/);
 	});
 
 	test("it draws the message's mentions, rooms and emoji, and saves the raw text they stand for", () => {
@@ -505,4 +592,10 @@ test("a message's More menu copies its text above its link", () => {
 	expect(list).toMatch(
 		/function copyText\(message: Message\) \{\s*const text = messageText\(message\);\s*if \(text\) navigator\.clipboard\.writeText\(text\)\.catch\(console\.error\);\s*\}/,
 	);
+});
+
+// A conversation's row the engine hasn't applied or read yet pulses: a screen reader hears what it is (#508).
+test("a conversation's message not read yet is read out as loading, in the table's words", () => {
+	const html = shown({ messages: [{ ...message, content: null, loading: true }] });
+	expect(html).toMatch(/<span class="sr-only">Loading message<\/span>/);
 });

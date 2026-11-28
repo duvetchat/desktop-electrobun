@@ -2,6 +2,7 @@
 	import { SvelteSet } from "svelte/reactivity";
 	import { Download as DownloadIcon, FileText as FileIcon, Trash2 as TrashIcon } from "@lucide/svelte";
 	import AudioFilePlayer from "$lib/components/AudioFilePlayer.svelte";
+	import SealedFile from "$lib/components/e2e/SealedFile.svelte";
 	import SpoilerCover from "$lib/components/SpoilerCover.svelte";
 	import VoiceNotePlayer from "$lib/components/VoiceNotePlayer.svelte";
 	import { getHostURL } from "$lib/common/common";
@@ -24,13 +25,14 @@
 	// click shows it whole); one alone keeps its own shape. data-attachments marks all of it, so a click on a
 	// file can be told from a click on its message. A spoiler file (lib/spoilers) is blurred under a cover
 	// until a click reveals it, for as long as this view shows the message, and its name shows without the
-	// prefix.
+	// prefix. A conversation's file (its `sealed`) is drawn by SealedFile alone, from what this device decrypted of it.
 	let {
 		message,
 		channelName,
 		onPreview,
 		maxWidth = 360,
 		maxHeight = 380,
+		preview = false,
 	}: {
 		message: Message;
 		/** The room's name for the players' "now playing": "" where there's none (a conversation), null for a room the
@@ -39,6 +41,8 @@
 		onPreview: (src: string, alt?: string) => void;
 		maxWidth?: number;
 		maxHeight?: number;
+		/** A message preview's (pins, search results, a thread's messages), which SealedFile draws its files for. */
+		preview?: boolean;
 	} = $props();
 
 	const attachmentHost = getHostURL();
@@ -59,6 +63,19 @@
 		);
 		return pictures.length >= 2 ? pictures : [];
 	});
+
+	// A picture's or a video's box, inside maxWidth × maxHeight with its shape. A conversation's file is drawn from what
+	// its sender says of it before its bytes are here, any sides from 1 to 65535: never thinner than a tap's room, so
+	// it shows and takes a click (desktop-electrobun#544).
+	const SEALED_BOX_LEAST = 48;
+	function boxOf(att: NonNullable<Message["attachments"]>[number]): { width: number; height: number } {
+		const width = att.width ?? maxWidth;
+		const height = att.height ?? maxHeight;
+		const scale = Math.min(maxWidth / width, maxHeight / height, 1);
+		const least = att.sealed ? SEALED_BOX_LEAST : 0;
+		const side = (value: number, most: number) => Math.min(most, Math.max(least, Math.round(value * scale)));
+		return { width: side(width, maxWidth), height: side(height, maxHeight) };
+	}
 
 	// A file's kind, as its card says it after its size: its name's extension.
 	function fileKind(name: string): string {
@@ -100,6 +117,8 @@
 					<span class="text-duvet-ink2 text-[11px]">{t("chat_voice_note_sending")}</span>
 				</div>
 			</div>
+		{:else if voiceAtt?.sealed}
+			<SealedFile {preview} att={voiceAtt} kind="voice" authorName={message.author_name} {channelName} />
 		{:else if voiceAtt && !voiceAtt.deleted_at}
 			<VoiceNotePlayer
 				src="{attachmentHost}{voiceAtt.url ?? `/attachments/${voiceAtt.id}`}"
@@ -204,25 +223,21 @@
 						<span class="text-xs">{t("chat_attachment_deleted")}</span>
 					</div>
 				{:else if att.content_type.startsWith("image/")}
-					{@const rawW = att.width ?? maxWidth}
-					{@const rawH = att.height ?? maxHeight}
-					{@const imgScale = Math.min(maxWidth / rawW, maxHeight / rawH, 1)}
-					{@const iw = Math.round(rawW * imgScale)}
-					{@const ih = Math.round(rawH * imgScale)}
-					<div class={MESSAGE_MEDIA_SUNK} style="width: {iw}px; height: {ih}px; max-width: 100%;">
+					{@const box = boxOf(att)}
+					<div class={MESSAGE_MEDIA_SUNK} style="width: {box.width}px; height: {box.height}px; max-width: 100%;">
 						{@render picture(att, name, hidden, "object-contain")}
 						{#if hidden}
 							<SpoilerCover onReveal={() => revealed.add(att.id)} />
 						{/if}
 					</div>
 				{:else if att.content_type.startsWith("video/")}
-					{@const rawVW = att.width ?? maxWidth}
-					{@const rawVH = att.height ?? maxHeight}
-					{@const vidScale = Math.min(maxWidth / rawVW, maxHeight / rawVH, 1)}
-					{@const vw = Math.round(rawVW * vidScale)}
-					{@const vh = Math.round(rawVH * vidScale)}
-					<div class={MESSAGE_MEDIA_SUNK} style="width: {vw}px; height: {vh}px; max-width: 100%;">
-						{#if failedMedia.has(att.id)}
+					{@const box = boxOf(att)}
+					<div class={MESSAGE_MEDIA_SUNK} style="width: {box.width}px; height: {box.height}px; max-width: 100%;">
+						{#if att.sealed}
+							<div class="size-full {hidden ? 'blur-xl' : ''}" inert={hidden}>
+								<SealedFile {preview} {att} kind="video" {hidden} />
+							</div>
+						{:else if failedMedia.has(att.id)}
 							{@render mediaFailed()}
 						{:else}
 							<div
@@ -248,14 +263,18 @@
 					<!-- As wide as the player. It clips only while hidden: the volume slider pops out above it. -->
 					<div class="rounded-card relative max-w-87.5 {hidden ? 'overflow-hidden' : ''}">
 						<div class={hidden ? "blur-md" : ""} inert={hidden}>
-							<AudioFilePlayer
-								src="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
-								attachmentId={att.id}
-								filename={name}
-								sizeBytes={att.size_bytes}
-								authorName={message.author_name}
-								{channelName}
-							/>
+							{#if att.sealed}
+								<SealedFile {preview} {att} kind="audio" authorName={message.author_name} {channelName} />
+							{:else}
+								<AudioFilePlayer
+									src="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
+									attachmentId={att.id}
+									filename={name}
+									sizeBytes={att.size_bytes}
+									authorName={message.author_name}
+									{channelName}
+								/>
+							{/if}
 						</div>
 						{#if hidden}
 							<SpoilerCover onReveal={() => revealed.add(att.id)} />
@@ -264,30 +283,36 @@
 				{:else}
 					{@const kind = fileKind(name)}
 					<div class="rounded-card relative w-[300px] max-w-full overflow-hidden">
-						<a
-							href="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
-							target="_blank"
-							rel="noopener noreferrer"
-							class="{MESSAGE_CARD_ACTION} text-duvet-ink flex items-center gap-2.5 p-2.5 no-underline {hidden
-								? 'blur-md'
-								: ''}"
-							inert={hidden}
-						>
-							<span
-								class="bg-duvet-secondary-fill text-duvet-accent-text rounded-row grid size-10 shrink-0 place-items-center"
+						{#if att.sealed}
+							<div class={hidden ? "blur-md" : ""} inert={hidden}>
+								<SealedFile {preview} {att} kind="file" />
+							</div>
+						{:else}
+							<a
+								href="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="{MESSAGE_CARD_ACTION} text-duvet-ink flex items-center gap-2.5 p-2.5 no-underline {hidden
+									? 'blur-md'
+									: ''}"
+								inert={hidden}
 							>
-								<FileIcon size={20} />
-							</span>
-							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-								<span class="truncate text-[13.5px] leading-tight font-semibold">{name}</span>
-								<span class="text-duvet-ink2 text-[11.5px] leading-tight"
-									>{kind
-										? t("chat_file_size_kind", { size: chatFileSize(att.size_bytes), kind })
-										: chatFileSize(att.size_bytes)}</span
+								<span
+									class="bg-duvet-secondary-fill text-duvet-accent-text rounded-row grid size-10 shrink-0 place-items-center"
 								>
-							</span>
-							<DownloadIcon size={16} class="text-duvet-ink2 mr-1 shrink-0" />
-						</a>
+									<FileIcon size={20} />
+								</span>
+								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span class="truncate text-[13.5px] leading-tight font-semibold">{name}</span>
+									<span class="text-duvet-ink2 text-[11.5px] leading-tight"
+										>{kind
+											? t("chat_file_size_kind", { size: chatFileSize(att.size_bytes), kind })
+											: chatFileSize(att.size_bytes)}</span
+									>
+								</span>
+								<DownloadIcon size={16} class="text-duvet-ink2 mr-1 shrink-0" />
+							</a>
+						{/if}
 						{#if hidden}
 							<SpoilerCover onReveal={() => revealed.add(att.id)} />
 						{/if}
@@ -315,6 +340,17 @@
 
 <!-- A picture in its box, which a click shows whole: pulsing until it loads, blurred while it's a spoiler -->
 {#snippet picture(att: NonNullable<Message["attachments"]>[number], name: string, hidden: boolean, fit: string)}
+	{#if att.sealed}
+		<div class="size-full {hidden ? 'blur-xl' : ''}" inert={hidden}>
+			<SealedFile {preview} {att} kind="image" {fit} onPreview={(src) => onPreview(src, name)} />
+		</div>
+	{:else}
+		{@render network(att, name, hidden, fit)}
+	{/if}
+{/snippet}
+
+<!-- A picture of a room's message, at the API's URL -->
+{#snippet network(att: NonNullable<Message["attachments"]>[number], name: string, hidden: boolean, fit: string)}
 	{#if failedMedia.has(att.id)}
 		{@render mediaFailed()}
 	{:else}

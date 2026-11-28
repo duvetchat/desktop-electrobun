@@ -2,7 +2,7 @@
 	import { onDestroy, onMount, untrack } from "svelte";
 	import { createWebSocketConnection, loadSpaceMembers } from "$lib/api/ws/connection";
 	import { markStartup, reportStartup } from "$lib/startup-timing";
-	import { getElectrobunRpc } from "$lib/electrobun-rpc";
+	import { getElectrobunRpc, isElectrobunWindow } from "$lib/electrobun-rpc";
 	import { get } from "svelte/store";
 	import { keepSessionFresh } from "$lib/api/api";
 	import FriendsView from "$lib/components/FriendsView.svelte";
@@ -13,7 +13,6 @@
 	import SpaceEdge from "$lib/components/SpaceEdge.svelte";
 	import SpaceNav from "$lib/components/SpaceNav.svelte";
 	import VoiceChat from "$lib/components/VoiceChat.svelte";
-	import { createDM } from "$lib/api/conversations";
 	import { getApiError } from "$lib/api/api";
 	import { layoutPrefs } from "$lib/layout-prefs.svelte";
 	import { firstTextRoom, type OpenChats } from "$lib/nav";
@@ -68,6 +67,7 @@
 	} from "$lib/stores.svelte";
 	import { startConversationCall } from "$lib/voice";
 	import UserFlagsSheet from "$lib/components/UserFlagsSheet.svelte";
+	import SafetyNumberDialog from "$lib/components/e2e/SafetyNumberDialog.svelte";
 	import { shownUnreadConversations, shownUnreadRooms } from "$lib/notification-marks";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { t } from "$lib/i18n";
@@ -79,9 +79,27 @@
 	import SpaceInviteModal from "$lib/components/SpaceInviteModal.svelte";
 	import ReactionsDialog from "$lib/components/ReactionsDialog.svelte";
 	import BanDialog from "$lib/components/BanDialog.svelte";
+	import ShareHistoryDialog from "$lib/components/e2e/ShareHistoryDialog.svelte";
 	import MentionNotices from "$lib/components/MentionNotices.svelte";
 	import { startSystemNotifications } from "$lib/system-notifications";
 	import NotificationPermissionBar from "$lib/components/NotificationPermissionBar.svelte";
+	import EncryptionGate from "$lib/components/e2e/EncryptionGate.svelte";
+	import {
+		alsoRemoved,
+		approvalActions,
+		changeKeys,
+		createDM,
+		encryption,
+		finishKeysWithout,
+		keySaved,
+		makeIdentity,
+		setupActions,
+		startEngine,
+		startOver,
+		tryAgain,
+		uploadLater,
+	} from "$lib/e2e/engine.svelte";
+	import { lockableKeyring } from "$lib/e2e/client";
 	import type { Channel, PaneNode, Tab } from "$lib/types";
 	import { gatewaySpaceToGuild, gatewaySpaceToMembers } from "$lib/types";
 	import { userStatusCache } from "$lib/api/ws/connection";
@@ -880,6 +898,13 @@
 		);
 	}
 
+	// The encryption engine starts with the session, once READY said whose it is (PLAN-E2E-CLIENTES.md, Task 12): nothing
+	// of the core loads before.
+	$effect(() => {
+		const userId = $currentUser?.id;
+		if (userId) untrack(() => void startEngine(userId));
+	});
+
 	let prevVoiceRoomId: string | null = null;
 
 	$effect(() => {
@@ -1101,8 +1126,30 @@
 <SpaceInviteModal bind:open={spaceInviteOpen} bind:inviteCode={spaceInviteCode} />
 <ReactionsDialog />
 <BanDialog />
+<ShareHistoryDialog />
 <UserFlagsSheet />
+<SafetyNumberDialog />
 {#if $currentUser && $friendsReady}
 	<MentionNotices onOpen={openMentioned} />
-	<NotificationPermissionBar />
+	<!-- The app's bottom bars, one above the other at the bottom centre: above where a toast shows, so none hides another. -->
+	<div class="fixed bottom-16 left-1/2 z-9990 flex -translate-x-1/2 flex-col items-center gap-2">
+		<NotificationPermissionBar />
+		<EncryptionGate
+			encryption={encryption.state}
+			backup={encryption.backup}
+			serverKeyChanged={encryption.serverKeyChanged}
+			web={!isElectrobunWindow()}
+			onMakeIdentity={makeIdentity}
+			onKeySaved={keySaved}
+			onLater={uploadLater}
+			onStartOver={startOver}
+			onChangeKeys={changeKeys}
+			onAlsoRemoved={alsoRemoved}
+			onFinishWithout={finishKeysWithout}
+			lockableKeyring={lockableKeyring()}
+			onTryAgain={tryAgain}
+			{setupActions}
+			{approvalActions}
+		/>
+	</div>
 {/if}
