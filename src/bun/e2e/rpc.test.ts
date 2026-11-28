@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { ptr, type Pointer } from "bun:ffi";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,11 +17,13 @@ import {
 	newDeviceNotice,
 	newKeysQuestion,
 	otherAccountQuestion,
+	raiseNotice,
 	removalQuestion,
 	rotationQuestion,
 	verifyQuestion,
 	type Notice,
 	type Question,
+	type Raise,
 } from "./confirm";
 import { setLanguage, tIn } from "../i18n";
 import { approvalFingerprint } from "../../mainview/src/lib/e2e/conventions";
@@ -535,6 +538,42 @@ describe("what asks the person first, outside the page", () => {
 			["two", false],
 			["three", true],
 		]);
+	});
+
+	// #633: Windows applies MB_TOPMOST only for a process in front, so a box that opened while another app was in front
+	// goes above every window once one of Duvet's is, and one above already stays where it is among the windows above.
+	test("a notice's box goes above every window once Duvet is in front, and only then", () => {
+		const title = "Set up this device (0000 1111 2222 3333)";
+		// A box's handle, as user32 gives one: any address does, as nothing reads it.
+		const box = ptr(new Uint8Array(1));
+		let shown = false;
+		let front = false;
+		let above = false;
+		const raised: Pointer[] = [];
+		const win32: Raise = {
+			find: (name) => (shown && name === title ? box : null),
+			topmost: () => above,
+			inFront: () => front,
+			putAbove: (window) => {
+				raised.push(window);
+				above = true;
+			},
+		};
+		// Not up yet, then up while another app is in front: nothing.
+		front = true;
+		raiseNotice(win32, title);
+		shown = true;
+		front = false;
+		raiseNotice(win32, title);
+		expect(raised).toEqual([]);
+		// Another box's title finds nothing.
+		front = true;
+		raiseNotice(win32, "Set up this device (4444 5555 6666 7777)");
+		expect(raised).toEqual([]);
+		// Duvet in front: above every window, once.
+		raiseNotice(win32, title);
+		raiseNotice(win32, title);
+		expect(raised).toEqual([box]);
 	});
 
 	// #557's re-review, RM4: the box is the new device's whole defense, and one that can't show would stop every new

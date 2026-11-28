@@ -9,7 +9,8 @@
 //   (its CEF wrapper's default), and the notice only 100 ms later.
 // - **It goes nowhere else:** once its page is in (dom-ready), `^*` is its only navigation rule: no link, dropped file or
 //   other page.
-// - **The page's window can't cover it:** it's kept above other windows, as Windows' box is (MB_TOPMOST).
+// - **The page's window can't cover it:** it's kept above other windows, as Windows' box is once Duvet is in front
+//   (confirm.ts' raiseNotice, #633).
 // - **Only the first takes the foreground:** Electrobun brings every window it makes to the front, with the keyboard (its
 //   showWindow), so a notice that replaces the one shown (the QR's renewal, every 9 minutes: RM5) is written into the same
 //   window, as text, by a script of Bun's: the page itself has none. A window the person closed stays closed for the rest
