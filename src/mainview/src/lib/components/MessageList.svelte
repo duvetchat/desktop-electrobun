@@ -1609,9 +1609,9 @@
 			<span class="sr-only">{t("e2e_loading_message")}</span>
 		</div>
 	{:else if message.waiting}
-		<!-- A conversation's message this device doesn't hold yet -->
+		<!-- A conversation's message this device doesn't hold yet, or from before it joined the group -->
 		<div class={flat ? "" : `${MESSAGE_CARD} px-3 py-2`}>
-			<WaitingMessage />
+			<WaitingMessage beforeDevice={message.before_device} />
 		</div>
 	{:else}
 		{#if editingMessageId === message.id}

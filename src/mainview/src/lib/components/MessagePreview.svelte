@@ -146,8 +146,8 @@
 				<!-- A conversation's message the engine hasn't applied or read yet: neither empty nor waiting -->
 				<div class="bg-duvet-secondary-fill h-4 w-40 animate-pulse rounded-full" aria-hidden="true"></div>
 			{:else if message.waiting}
-				<!-- A conversation's message this device doesn't hold yet -->
-				<WaitingMessage />
+				<!-- A conversation's message this device doesn't hold yet, or from before it joined the group -->
+				<WaitingMessage beforeDevice={message.before_device} />
 			{:else if isComponentsV2(message)}
 				<!-- The components are all of it: its files show where they place them -->
 				<MessageComponents components={message.components ?? []} {mentionMap} {customEmojiMap} {onPreview} compact />
