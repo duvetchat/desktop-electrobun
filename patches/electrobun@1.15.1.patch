@@ -1,3 +1,71 @@
+diff --git a/dist/api/browser/index.ts b/dist/api/browser/index.ts
+index 7d25f24003866355a2dc3d14a32332791c8c4cca..0239f9460bd22d698cce5a0da81374a1548bf664 100644
+--- a/dist/api/browser/index.ts
++++ b/dist/api/browser/index.ts
+@@ -82,7 +82,9 @@ class Electroview<T extends RPCWithTransport> {
+ 		});
+ 
+ 		socket.addEventListener("close", (_event) => {
+-			// console.log("Socket closed:", event);
++			// Duvet (desktop-electrobun#588): the socket is the page's only way to Bun, so one that closes, or never
++			// opened, opens again, half a second later, so a Bun that refuses isn't asked in a loop.
++			setTimeout(() => this.initSocketToBun(), 500);
+ 		});
+ 	}
+ 
+@@ -103,27 +105,38 @@ class Electroview<T extends RPCWithTransport> {
+ 		};
+ 	}
+ 
+-	async bunBridge(msg: string) {
+-		if (this.bunSocket?.readyState === WebSocket.OPEN) {
++	// Duvet (desktop-electrobun#588): the page's messages go to Bun over its keyed socket alone, one after another in the
++	// order they're sent. One waits for the socket to open, and for the key the preload imports as the page starts; one
++	// sent while it's closed waits for the next. Bun serves nothing of the bun bridge (api/bun/proc/native.ts), which on
++	// macOS and Linux every frame of the window has.
++	sending: Promise<void> = Promise.resolve();
++
++	bunBridge(msg: string) {
++		this.sending = this.sending.then(() => this.sendToBun(msg));
++		return this.sending;
++	}
++
++	async sendToBun(msg: string) {
++		for (;;) {
++			const socket = this.bunSocket;
++			if (
++				socket?.readyState !== WebSocket.OPEN ||
++				typeof window.__electrobun_encrypt !== "function"
++			) {
++				await new Promise((wait) => setTimeout(wait, 10));
++				continue;
++			}
+ 			try {
+ 				const { encryptedData, iv, tag } =
+ 					await window.__electrobun_encrypt(msg);
+-
+-				const encryptedPacket = {
+-					encryptedData: encryptedData,
+-					iv: iv,
+-					tag: tag,
+-				};
+-				const encryptedPacketString = JSON.stringify(encryptedPacket);
+-				this.bunSocket.send(encryptedPacketString);
+-				return;
++				// Closed while it was sealed: it goes over the next one.
++				if (socket.readyState !== WebSocket.OPEN) continue;
++				socket.send(JSON.stringify({ encryptedData, iv, tag }));
+ 			} catch (error) {
+ 				console.error("Error sending message to bun via socket:", error);
+ 			}
++			return;
+ 		}
+-
+-		// if socket's are unavailable, fallback to postMessage
+-		window.__electrobunBunBridge?.postMessage(msg);
+ 	}
+ 
+ 	receiveMessageFromBun(msg: unknown) {
 diff --git a/dist/api/bun/core/Socket.ts b/dist/api/bun/core/Socket.ts
 index 098aa8a05e4eab4425c3b50df4bb456474ba04fd..12b7d224344d24c623c6a4c172c16e3fc66c952b 100644
 --- a/dist/api/bun/core/Socket.ts
@@ -48,7 +116,7 @@ index 098aa8a05e4eab4425c3b50df4bb456474ba04fd..12b7d224344d24c623c6a4c172c16e3f
  								} catch (error) {
  									console.log("Error handling message:", error);
 diff --git a/dist/api/bun/proc/native.ts b/dist/api/bun/proc/native.ts
-index 6e0e437f48542e74b7f8e1727da828457f05445f..4ef34052afaef06d004c677449aada9b70cf50eb 100644
+index 6e0e437f48542e74b7f8e1727da828457f05445f..5185527cb9976eaf17c42dec79db7f7d6b3fb2f4 100644
 --- a/dist/api/bun/proc/native.ts
 +++ b/dist/api/bun/proc/native.ts
 @@ -1086,11 +1086,15 @@ window.__electrobunInternalBridge = window.__electrobunInternalBridge || window.
@@ -69,3 +137,91 @@ index 6e0e437f48542e74b7f8e1727da828457f05445f..4ef34052afaef06d004c677449aada9b
  window.__electrobunEventBridge = window.__electrobunEventBridge || window.webkit?.messageHandlers?.eventBridge || window.eventBridge || window.chrome?.webview?.hostObjects?.eventBridge;
  window.__electrobunInternalBridge = window.__electrobunInternalBridge || window.webkit?.messageHandlers?.internalBridge || window.internalBridge || window.chrome?.webview?.hostObjects?.internalBridge;
  window.__electrobunBunBridge = window.__electrobunBunBridge || window.webkit?.messageHandlers?.bunBridge || window.bunBridge || window.chrome?.webview?.hostObjects?.bunBridge;
+@@ -2299,25 +2303,11 @@ const webviewEventJSCallback = new JSCallback(
+ 	},
+ );
+ 
++// Duvet (desktop-electrobun#588): Bun serves nothing that comes through the bun bridge. On macOS and Linux every frame of
++// a webview has it, a framed player's page included, and a frame's postMessage reaches this handler as the page's does,
++// with nothing to tell them apart. The page sends its RPC over its keyed socket alone (api/browser/index.ts).
+ const bunBridgePostmessageHandler = new JSCallback(
+-	(id, msg) => {
+-		try {
+-			const msgStr = new CString(msg);
+-
+-			if (!msgStr.length) {
+-				return;
+-			}
+-			const msgJson = JSON.parse(msgStr.toString());
+-
+-			const webview = BrowserView.getById(id);
+-			if (!webview) return;
+-
+-			webview.rpcHandler?.(msgJson);
+-		} catch (err) {
+-			console.error("error sending message to bun: ", err);
+-			console.error("msgString: ", new CString(msg));
+-		}
+-	},
++	(_id, _msg) => {},
+ 	{
+ 		args: [FFIType.u32, FFIType.cstring],
+ 		returns: FFIType.void,
+@@ -2357,6 +2347,11 @@ const eventBridgeHandler = new JSCallback(
+ 
+ // internalBridgeHandler: handles internal RPC (webview tags, drag regions, etc.)
+ // This is only available on trusted (non-sandboxed) webviews.
++// Duvet (desktop-electrobun#588): on macOS and Linux every frame of a webview has this bridge too, a framed player's page
++// included. So Bun serves only the window's drag and the webview's events through it: no request, and no webview or wgpu
++// tag, which the app doesn't use. Those handlers take any webview's ID, and through them a frame could load any page in
++// the window or clear its navigation rules. What Bun calls itself (internalRpcHandlers) doesn't come through here.
++const servedThroughTheBridge = new Set(["startWindowMove", "stopWindowMove", "webviewEvent"]);
+ const internalBridgeHandler = new JSCallback(
+ 	(_id: number, msg: number) => {
+ 		try {
+@@ -2378,7 +2373,10 @@ const internalBridgeHandler = new JSCallback(
+ 				// }
+ 				const msgJson = JSON.parse(msgStr);
+ 
+-				if (msgJson.type === "message") {
++				if (
++					msgJson.type === "message" &&
++					servedThroughTheBridge.has(msgJson.id)
++				) {
+ 					const handler = (
+ 						internalRpcHandlers.message as Record<
+ 							string,
+@@ -2386,33 +2384,6 @@ const internalBridgeHandler = new JSCallback(
+ 						>
+ 					)[msgJson.id];
+ 					handler?.(msgJson.payload);
+-				} else if (msgJson.type === "request") {
+-					const hostWebview = BrowserView.getById(msgJson.hostWebviewId);
+-					// const targetWebview = BrowserView.getById(msgJson.params.params.hostWebviewId);
+-					const handler = (
+-						internalRpcHandlers.request as Record<
+-							string,
+-							(params: unknown) => unknown
+-						>
+-					)[msgJson.method];
+-
+-					const payload = handler?.(msgJson.params);
+-
+-					const resultObj = {
+-						type: "response",
+-						id: msgJson.id,
+-						success: true,
+-						payload,
+-					};
+-
+-					if (!hostWebview) {
+-						console.log(
+-							"--->>> internal request in bun: NO HOST WEBVIEW FOUND",
+-						);
+-						return;
+-					}
+-
+-					hostWebview.sendInternalMessageViaExecute(resultObj);
+ 				}
+ 			});
+ 		} catch (err) {

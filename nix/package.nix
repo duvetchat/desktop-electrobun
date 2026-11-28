@@ -68,7 +68,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-8TMu7A26qLYRnLzvB+inM4rm8Upzalwnu12SlN1pFjQ=";
+    outputHash = "sha256-BommHru2OhHkrVVq2uZjY1fzbJiDtdbGUwwU7ghjO6s=";
   };
 
   src = lib.cleanSourceWith {
