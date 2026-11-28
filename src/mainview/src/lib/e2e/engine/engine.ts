@@ -817,11 +817,16 @@ export class E2EEngine {
 
 	/**
 	 * What the views read of these messages of the conversation: the device's rows, and how far its queue is applied this
-	 * session, taken first, so a row the read doesn't find past it is one not applied yet (drawn as loading).
+	 * session, taken first, so a row the read doesn't find past it is one not applied yet (drawn as loading); and from
+	 * which number this device has had a leaf in its group, before which a row it doesn't hold isn't on it (#643).
 	 */
-	async read(conversationId: string, ids: string[]): Promise<{ rows: ShownMessage[]; through?: number | null }> {
+	async read(
+		conversationId: string,
+		ids: string[],
+	): Promise<{ rows: ShownMessage[]; through?: number | null; joined: number | null }> {
 		const through = this.#groups.through(conversationId);
-		return { rows: await shownMessages(this.#parts.host, conversationId, ids), through };
+		const joined = this.#groups.joined(conversationId);
+		return { rows: await shownMessages(this.#parts.host, conversationId, ids), through, joined };
 	}
 
 	/** Whether the device holds a message of the conversation older than this number, which its list pages on to. */

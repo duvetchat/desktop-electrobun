@@ -38,6 +38,12 @@ export interface MessageContent {
 	/** The text the person typed of their own message, by its ID: only for a row naming them its author (#575, N-M5). */
 	typed(id: string, author: string): string | undefined;
 	through(): number | null | undefined;
+	/**
+	 * The number from which this device has had a leaf in the conversation's group (its joined_seq): a row before it that
+	 * the device doesn't hold was sent before this device came in, and no queue brings it here (#643). Null, or a reader
+	 * without it, while it's unknown.
+	 */
+	joined?(): number | null;
 }
 
 /** The row the core holds of a message, to draw as it: one sent by the author the API names, opened. */

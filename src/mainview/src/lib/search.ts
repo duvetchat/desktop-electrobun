@@ -31,7 +31,7 @@ export type SearchPage = { offset: number } | { cursor: string };
  */
 export interface DeviceReads {
 	search(request: DeviceSearch): Promise<DeviceFound>;
-	read(conversationId: string, ids: string[]): Promise<{ rows: ShownMessage[] }>;
+	read(conversationId: string, ids: string[]): Promise<{ rows: ShownMessage[]; joined?: number | null }>;
 	loaded(conversationId: string, id: string): DirectMessage | undefined;
 }
 
@@ -164,10 +164,10 @@ async function apiFinds(conversation: Conversation, search: MessageSearch, curso
 		return quoted ? [m.id, quoted] : [m.id];
 	});
 	if (ids.length && !device) throw new Error(t("e2e_not_ready"));
-	const rows = device && ids.length ? (await device.read(conversation.id, ids).catch(notReady)).rows : [];
+	const read = device && ids.length ? await device.read(conversation.id, ids).catch(notReady) : null;
 	// A row the conversation doesn't draw (#575) is no result; the pages still go by what the API gave.
 	const found = res.messages.flatMap((m): FoundMessage[] => {
-		const message = directMessageToMessage(m, conversation.members, holding(rows));
+		const message = directMessageToMessage(m, conversation.members, holding(read?.rows ?? [], read?.joined));
 		return message ? [{ message, roomId: null, conversationId: conversation.id }] : [];
 	});
 	const last = res.messages.at(-1);
@@ -199,10 +199,18 @@ function shownRow(row: ShownMessage, conversations: Conversation[], reads: Devic
 	return message && { message, roomId: null, conversationId: conversation.id };
 }
 
-/** What a result draws of the device: these rows, and nothing still to come, so one it doesn't hold waits. */
-function holding(rows: ShownMessage[]): MessageContent {
+/**
+ * What a result draws of the device: these rows, and nothing still to come, so one it doesn't hold waits, or, numbered
+ * before `joined`, where this device came into the group, isn't on this device (#643).
+ */
+function holding(rows: ShownMessage[], joined: number | null = null): MessageContent {
 	const byId = new Map(rows.map((row) => [row.message_id, row]));
-	return { held: (id) => byId.get(id) ?? null, typed: () => undefined, through: () => Number.POSITIVE_INFINITY };
+	return {
+		held: (id) => byId.get(id) ?? null,
+		typed: () => undefined,
+		through: () => Number.POSITIVE_INFINITY,
+		joined: () => joined,
+	};
 }
 
 /** What has: takes. */

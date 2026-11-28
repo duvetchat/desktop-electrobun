@@ -245,12 +245,13 @@ export class Conversations {
 	readonly #changed: (conversationId: string, state: ConversationState | null) => void;
 	/**
 	 * A conversation's messages changed on this device (an apply opened, kept or took these), or how far its queue is
-	 * applied moved: the views read them again, and draw a row past that number as loading.
+	 * applied moved: the views read them again, and draw a row past that number as loading. Without `ids`, all of them:
+	 * from which number this device has been in the group moved (#643).
 	 */
 	readonly #messagesChanged: (
 		conversationId: string,
-		ids: string[],
-		through: number | null,
+		ids?: string[],
+		through?: number | null,
 		deleted?: string[],
 	) => void;
 	/** How far each conversation's queue is applied on this device, as its last apply said (null: out of its group). */
@@ -327,7 +328,7 @@ export class Conversations {
 		soon: (work: () => Promise<void>) => void,
 		failures: Failures,
 		changed: (conversationId: string, state: ConversationState | null) => void,
-		messagesChanged: (conversationId: string, ids: string[], through: number | null, deleted?: string[]) => void,
+		messagesChanged: (conversationId: string, ids?: string[], through?: number | null, deleted?: string[]) => void,
 		dropped: (conversationId: string) => void = () => {},
 		forgot: (conversationId: string) => void = () => {},
 	) {
@@ -721,6 +722,14 @@ export class Conversations {
 	 */
 	through(conversationId: string): number | null | undefined {
 		return this.#through.get(conversationId);
+	}
+
+	/**
+	 * From which number this device has had a leaf in the conversation's group (its joined_seq), as the API listed it
+	 * last, or as its join's commit the API took since says: null without one, or for a conversation it doesn't know.
+	 */
+	joined(conversationId: string): number | null {
+		return this.#known.get(conversationId)?.mls?.joined_seq ?? null;
 	}
 
 	/**
@@ -1445,7 +1454,12 @@ export class Conversations {
 		const { id } = conv;
 		const flight = this.#inFlight.get(id) ?? { purpose, commit, tries: 0, cancel: null, send, user };
 		this.#inFlight.set(id, flight);
-		const request = () => (flight.send ? flight.send(flight.commit) : this.#parts.api.commit(id, flight.commit));
+		// The API's answer once it takes the commit: its number.
+		const answer: { taken?: CommitTaken } = {};
+		const request = async () => {
+			answer.taken = await (flight.send ? flight.send(flight.commit) : this.#parts.api.commit(id, flight.commit));
+			return answer.taken;
+		};
 		let sent: Sent;
 		try {
 			sent = await sendCommit(this.#parts.host, id, request);
@@ -1466,8 +1480,13 @@ export class Conversations {
 			return sent;
 		}
 		if (flight.purpose === "join") {
-			if (sent === "accepted") this.#joinsLost.delete(id);
-			else this.#joinsLost.set(id, (this.#joinsLost.get(id) ?? 0) + 1);
+			if (sent !== "accepted") this.#joinsLost.set(id, (this.#joinsLost.get(id) ?? 0) + 1);
+			else {
+				this.#joinsLost.delete(id);
+				// The API makes its external commit's number where this device's leaf has been in the group from (its
+				// joined_seq): the views have it now, before a listing says it (#643).
+				if (answer.taken) this.#joinedFrom(id, answer.taken.seq);
+			}
 		}
 		// A member's commit the API refused, but not for its epoch: the core keeps it staged, and it blocks this device's
 		// commits there until settled. The queue brings it back if an earlier send of it entered; if not, with the queue
@@ -1512,12 +1531,28 @@ export class Conversations {
 		});
 	}
 
-	/** The API's conversations, which this device knows from now on; the states of those it's no longer in go. */
+	/**
+	 * The API's conversations, which this device knows from now on; the states of those it's no longer in go. One whose
+	 * group this device has been in from another number than before has its rows read again by the views (#643).
+	 */
 	async #list() {
 		const listed = await this.#parts.api.conversations();
+		const joined = new Map([...this.#known].map(([id, conv]) => [id, conv.mls?.joined_seq ?? null]));
 		this.#known.clear();
 		for (const conv of listed) this.#known.set(conv.id, conv);
 		for (const id of [...this.#states.keys()]) if (!this.#known.has(id)) this.#set(id, null);
+		for (const { id, mls } of listed) {
+			if ((mls?.joined_seq ?? null) !== (joined.get(id) ?? null)) this.#messagesChanged(id);
+		}
+	}
+
+	/** This device's leaf has been in the conversation's group from `seq`, its joined_seq now: the views read its rows
+	 * again. */
+	#joinedFrom(id: string, seq: number) {
+		const mls = this.#known.get(id)?.mls;
+		if (!mls || mls.joined_seq === seq) return;
+		mls.joined_seq = seq;
+		this.#messagesChanged(id);
 	}
 
 	/** The conversation as the API lists it now: null for one the user isn't in. */

@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Dein verschlüsseltes Backup ist pausiert: Ein Tag an Nachrichten ist zu groß für das Backup.",
 	"e2e_backup_up_to_date": "Aktuell",
 	"e2e_backup_uploading": "Wird gesichert…",
+	"e2e_before_device": "Nicht auf diesem Gerät",
+	"e2e_before_device_detail": "Sie wurde gesendet, bevor dieses Gerät beigetreten ist. Wer sie hat, kann sie mit dir teilen.",
 	"e2e_before_joining": "Nachrichten von vor deinem Beitritt sind nicht auf diesem Gerät. Jedes Mitglied kann sie teilen.",
 	"e2e_blocked": "Diese Unterhaltung kann nicht sicher weitergehen.",
 	"e2e_blocked_restart": "Verschlüsselung erneuern",
