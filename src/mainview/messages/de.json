@@ -257,7 +257,7 @@
 	"chat_drop_files": "Lege Dateien zum Hochladen ab",
 	"chat_edit_cancel": "Bearbeitung verwerfen",
 	"chat_edit_discard": "Verwerfen",
-	"chat_edit_keys": "Esc zum Abbrechen · Strg/⌘ Enter zum Speichern",
+	"chat_edit_keys": "Esc zum Abbrechen · Enter zum Speichern",
 	"chat_edit_message": "Nachricht bearbeiten",
 	"chat_edit_placeholder": "Bearbeite deine Nachricht",
 	"chat_edit_save": "Speichern",
