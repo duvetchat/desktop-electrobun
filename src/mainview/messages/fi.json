@@ -254,7 +254,7 @@
 	"chat_drop_files": "Pudota ladattavat tiedostot",
 	"chat_edit_cancel": "Hylkää muokkaus",
 	"chat_edit_discard": "Hylkää",
-	"chat_edit_keys": "Esc peruuttaaksesi · Ctrl/⌘ Enter tallentaaksesi",
+	"chat_edit_keys": "Esc peruuttaaksesi · Enter tallentaaksesi",
 	"chat_edit_message": "Muokkaa viestiä",
 	"chat_edit_placeholder": "Muokkaa viestiäsi",
 	"chat_edit_save": "Tallenna",

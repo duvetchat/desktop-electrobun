@@ -17,7 +17,7 @@
 	// A message's own text, edited where it is (#357): a rich box on the message's place, with Save and Discard beside
 	// it. Its mentions, rooms, custom emoji and Unicode emoji draw as the message draws them, and the raw text they stand
 	// for is what Save keeps. Typing @, # or : suggests the same people, rooms and emoji the composer does. Esc discards;
-	// Ctrl or ⌘ with Enter saves, as the message box's own edit did.
+	// Enter saves, as it sends a message, and so does Ctrl or ⌘ with Enter, as before; Shift+Enter starts a line (#632).
 	type Suggestion =
 		| { kind: "mention"; member: MemberOnSidebar }
 		| { kind: "room"; room: GatewayRoom }
@@ -244,6 +244,12 @@
 				const picked = suggestions[selected];
 				if (picked) applySuggestion(picked);
 			}
+			return;
+		}
+		// Enter alone saves, as it sends a message (#632); Shift+Enter, above, starts a line as the browser does.
+		if (event.key === "Enter") {
+			event.preventDefault();
+			save();
 		}
 	}
 
