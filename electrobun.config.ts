@@ -2,6 +2,7 @@
 import type { ElectrobunConfig } from "electrobun";
 
 import pkg from "./package.json";
+import { coreLibraryCopy } from "./src/bun/e2e/library";
 import en from "./src/mainview/messages/en.json";
 import { secondWindowCopyRules } from "./src/mainview/src/lib/app-windows";
 
@@ -14,6 +15,12 @@ const noUnusedEngines = {
 		build.onLoad({ filter: /.*/, namespace: "unused" }, () => ({ contents: "export {};", loader: "js" }));
 	},
 };
+
+// A Linux build's tar, the one its installer unpacks, is written by the system's tar: GNU tar, which names a path over
+// 100 characters with a long-name entry that Electrobun 1.15.1's self-extractor refuses (TarUnsupportedFileType), so
+// the installer installed nothing (#590). The CLI loads this file in its own process and runs tar with its environment,
+// and GNU tar takes options from TAR_OPTIONS: PAX names long paths as the extractor reads them, as Windows' tar does.
+if (process.platform === "linux") process.env.TAR_OPTIONS = `${process.env.TAR_OPTIONS ?? ""} --format=pax`.trim();
 
 export default {
 	app: {
@@ -35,15 +42,28 @@ export default {
 		},
 		mac: {
 			icon: "icon.iconset",
-			// macOS asks before the app uses the microphone or the camera, with these lines: Electrobun writes an
-			// entitlement's text into Info.plist as its usage description (audio-input as NSMicrophoneUsageDescription,
-			// camera as NSCameraUsageDescription), and an app without them can't open either. Screen sharing needs no
-			// entry: macOS asks for Screen Recording itself. With codesign on, Electrobun would also sign these texts as
-			// the entitlements' values, where the hardened runtime wants true: check the mic and the camera then.
-			// English's os_ messages (#464); each other language's goes in its InfoPlist.strings (scripts.postBuild).
+			// A stable or canary build signs every binary with the Developer ID given (ELECTROBUN_DEVELOPER_ID, the release
+			// workflow's macos job) and the hardened runtime, then Apple notarizes it, its self-extracting bundle and its
+			// .dmg when its account is given too, each stapled (#619). Without them it signs nothing, as a dev build never
+			// does, and its bundled Bun is signed ad hoc instead, so the keys it keeps in the Keychain are its own
+			// (scripts/localize-bundle.ts, #618).
+			codesign: Boolean(process.env.ELECTROBUN_DEVELOPER_ID),
+			notarize: Boolean(
+				process.env.ELECTROBUN_DEVELOPER_ID &&
+				process.env.ELECTROBUN_APPLEID &&
+				process.env.ELECTROBUN_APPLEIDPASS &&
+				process.env.ELECTROBUN_TEAMID,
+			),
+			// The microphone and the camera, which macOS asks for before the app uses them. A signed build runs under the
+			// hardened runtime, which reads each as a Boolean, and Electrobun signs an entitlement's value as it's given
+			// (#619): true, so it isn't refused without a question. Electrobun writes a usage description into Info.plist
+			// for each (audio-input as NSMicrophoneUsageDescription, camera as NSCameraUsageDescription), without which
+			// the app can't open either, in words of its own: scripts.postBuild puts English's os_ messages there, and
+			// each other language's in its InfoPlist.strings (#464). Screen sharing needs no entry: macOS asks for
+			// Screen Recording itself.
 			entitlements: {
-				"com.apple.security.device.audio-input": en.os_microphone_usage,
-				"com.apple.security.device.camera": en.os_camera_usage,
+				"com.apple.security.device.audio-input": true,
+				"com.apple.security.device.camera": true,
 			},
 		},
 		win: {
@@ -61,6 +81,9 @@ export default {
 			"src/mainview/build/sounds": "views/mainview/sounds",
 			"src/mainview/build/badges": "views/mainview/badges",
 			"src/mainview/build/rnnoise-worklet-processor.js": "views/mainview/rnnoise-worklet-processor.js",
+			// The Licenses page's notices, which the page's build writes from what it ships (#628,
+			// src/mainview/third-party-notices.ts), and the page fetches beside the pages.
+			"src/mainview/build/licenses.json": "views/mainview/licenses.json",
 
 			"src/mainview/build/app.html": "views/mainview/app.html",
 			"src/mainview/build/index.html": "views/mainview/index.html",
@@ -72,6 +95,7 @@ export default {
 			"src/mainview/build/reset-password.html": "views/mainview/reset-password.html",
 			"src/mainview/build/change-email.html": "views/mainview/change-email.html",
 			"src/mainview/build/invite.html": "views/mainview/invite.html",
+			"src/mainview/build/licenses.html": "views/mainview/licenses.html",
 
 			// The pages of the app's other windows (the media controls' pop-out, Settings): one rule each, from their one
 			// list (src/mainview/src/lib/app-windows.ts). Without its rule a page loads in the dev build and answers 404 in
@@ -79,11 +103,19 @@ export default {
 			...secondWindowCopyRules(),
 
 			// The app's own macOS libraries, which it loads from Resources/app/native/: the Liquid Glass behind the main
-			// window (#374, src/bun/liquid-glass.ts) and the traffic lights' place in the title line (#406,
-			// src/bun/window-buttons.ts). scripts.preBuild compiles them before every build; on Windows and Linux it
-			// writes empty placeholders there, which the app never loads.
+			// window (#374, src/bun/liquid-glass.ts), the traffic lights' place in the title line (#406,
+			// src/bun/window-buttons.ts) and the recovery key's Copy (src/bun/secret-clipboard.ts). scripts.preBuild
+			// compiles them before every build; on Windows and Linux it writes empty placeholders there, which the app
+			// never loads.
 			"native/macos/build/libLiquidGlass.dylib": "native/libLiquidGlass.dylib",
 			"native/macos/build/libWindowButtons.dylib": "native/libWindowButtons.dylib",
+			"native/macos/build/libPasteboard.dylib": "native/libPasteboard.dylib",
+
+			// The end-to-end encryption core, which the app also loads from Resources/app/native/ (src/bun/e2e/library.ts):
+			// a Windows x64 build carries its DLL, a Linux x64 one its shared object, and a macOS arm64 one its dylib, from
+			// the preBuild hook's signed copy; an Intel Mac's none, where the core is unsupported. Electrobun builds for the
+			// system it runs on.
+			...coreLibraryCopy(),
 		},
 		// Those libraries are the preBuild hook's output, not sources to rebuild on.
 		watchIgnore: ["dist/**", "native/macos/build/**"],

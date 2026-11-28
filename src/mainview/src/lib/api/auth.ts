@@ -3,6 +3,7 @@ import { getHostURL } from "$lib/common/common";
 import { route } from "$lib/common/common";
 import { accessToken } from "$lib/stores/auth";
 import { inAppWords } from "$lib/api/error-wording";
+import { forgetUser } from "$lib/e2e/client";
 import { t } from "$lib/i18n";
 
 /** Why the API refused, in the app's words (error-wording.ts), or the page's own message when it didn't say: the
@@ -45,9 +46,10 @@ export async function sendVerificationEmail() {
 	}
 }
 
-export async function resetPassword(token: string, password: string) {
+/** A new password, which ends every session; with `removeDevices`, every device of the user's goes too (decision 13). */
+export async function resetPassword(token: string, password: string, removeDevices = false) {
 	try {
-		await api.post("/api/auth/reset-password", { token, password });
+		await api.post("/api/auth/reset-password", { token, password, ...(removeDevices ? { remove_devices: true } : {}) });
 	} catch (err: any) {
 		throw new Error(reason(err, t("error_password_reset_failed")), { cause: err });
 	}
@@ -85,12 +87,31 @@ export async function sendChangeEmail(email: string) {
 	}
 }
 
+// What closes before a sign-out leaves the page: the encryption engine's core (lib/e2e/engine.svelte.ts), whose
+// database stays, as signing out only ends the session (decision 13). In the desktop app it stays open in Bun otherwise.
+let beforeSignOut: (() => Promise<void>) | null = null;
+
+/** How long a sign-out waits for that close: a core call that never answers mustn't keep anyone signed in. */
+export const signOutLimits = { closeMs: 3_000 };
+
+/** Runs `close` before each sign-out leaves the page, until what it gives takes it off. */
+export function onSignOut(close: () => Promise<void>): () => void {
+	beforeSignOut = close;
+	return () => {
+		if (beforeSignOut === close) beforeSignOut = null;
+	};
+}
+
 export async function logout() {
 	try {
 		await api.post("/api/auth/logout");
 	} catch {
 		// Best effort — clear local state regardless
 	} finally {
+		const closing = beforeSignOut?.().catch((error: unknown) =>
+			console.error("[e2e] The core didn't close on sign-out:", error),
+		);
+		await Promise.race([closing, new Promise((resolve) => setTimeout(resolve, signOutLimits.closeMs))]);
 		accessToken.set(null);
 		localStorage.removeItem("duvet_session_token");
 		localStorage.removeItem("duvet_refresh_token");
@@ -115,6 +136,9 @@ export async function logIn(options: { password: string; email: string }) {
 	const data = await logInRequest(options);
 	const token = data.token;
 
+	// Maybe another account's session: its first identify names none of the device of whoever was here before. Forgotten
+	// before the tokens are written, so another page of the app finds the account changed before it finds them (#612).
+	forgetUser();
 	accessToken.set(token);
 	localStorage.setItem("duvet_session_token", token);
 	if (data.session_token) {

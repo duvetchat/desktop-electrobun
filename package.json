@@ -1,6 +1,6 @@
 {
   "name": "@duvet/desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "scripts": {
     "start": "bun run --cwd ./src/mainview build --mode development && electrobun dev",
     "dev": "electrobun dev --watch",
@@ -30,5 +30,8 @@
     "prettier-plugin-svelte": "^3.5.1",
     "prettier-plugin-tailwindcss": "^0.7.2",
     "typescript": "^5.9.3"
+  },
+  "patchedDependencies": {
+    "electrobun@1.15.1": "patches/electrobun@1.15.1.patch"
   }
 }

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { ACTIVITY_UPDATE_MS, atMostEvery, fitActivity, MAX_ACTIVITIES, type ActivityPayload } from "./activities";
 import { ActivityImages, fetchImageBytes, IpcActivities, PAGE_WAIT_MS, within } from "./activity-images";
 import { COPY_FETCH_MS, MAX_COPIED_BYTES, pictureToCopy } from "./copy-image";
+import { copySecret, macPasteboard, windowsClipboard } from "./secret-clipboard";
 import { appMenu, DOCS_URL, runMenuAction } from "./app-menu";
 import { keptLanguage, language, setLanguage, startingLanguage } from "./i18n";
 import { systemLanguages } from "./system-languages";
@@ -41,6 +42,13 @@ import { SettingsWindows, type OpenAppWindow } from "./settings-windows";
 import { createSettingsWindow } from "./settings-window-native";
 import { SECOND_WINDOW_PAGES, secondWindowUrl } from "../mainview/src/lib/app-windows";
 import { SETTINGS_MENU_COMMAND } from "../mainview/src/lib/app-menu";
+import type { E2eMessage, E2eReply } from "../mainview/src/lib/e2e/host";
+import { nativeLibraryPath } from "./native-library";
+import { coreLibraryPath } from "./e2e/library";
+import { startCore } from "./e2e/core";
+import { e2eBoundary, fileAccounts } from "./e2e/rpc";
+import { nativeConfirm, nativeNotice } from "./e2e/confirm";
+import { noticeWindow, type NoticeWindow, type NoticeWindowOptions } from "./e2e/notice-window";
 
 // When Bun started, and its own steps of the app's start, which the page's join in startup.log (startupTimings, #280):
 // its code running (what loads before it, Electrobun's API, comes first) and the window made.
@@ -100,6 +108,10 @@ type AppRPCSchema = {
 			// Copy image, from the page's own right-click menu (#423, #450): the picture at the URL, fetched here
 			// (copy-image.ts), in base64, for the page to put on the clipboard itself; null when it can't be had.
 			pictureForCopy: { params: { url: string }; response: string | null };
+			// The recovery key's Copy (#569): on Windows, put on the clipboard here, out of its history and the cloud
+			// clipboard, and taken off a minute later (secret-clipboard.ts): true once it's there, false when the clipboard
+			// took nothing. Null elsewhere, where the page copies it itself.
+			copySecret: { params: { text: string }; response: boolean | null };
 			// What the title bar offers of the app's own updates (updates.ts, #456); null for nothing. A page asks as it
 			// starts, as updateReady may have gone out before it loaded.
 			pendingUpdate: { params: void; response: UpdateOffer | null };
@@ -140,6 +152,9 @@ type AppRPCSchema = {
 			windowTheme: { theme: "light" | "dark" };
 			// "Restart to update": the app quits, is replaced by the version verified and opens again (#456).
 			applyUpdate: void;
+			// A request of the main window's page for the end-to-end encryption core (e2e/rpc.ts), answered with
+			// e2eReply. A message: Electrobun's requests share one time limit, and a command can take long.
+			e2e: E2eMessage;
 			// The language the main window's page is in, at its start and on each change (#464): the menu bar and the
 			// windows' titles take it (i18n.ts).
 			appLanguage: { locale: string };
@@ -162,6 +177,8 @@ type AppRPCSchema = {
 			// What the title bar offers of the app's own updates, at each change: "Restart to update" for a version
 			// downloaded and verified, "Download update" where it can't be applied here, null for nothing (#456).
 			updateReady: UpdateOffer | null;
+			// The core's answer to an e2e request, by its id.
+			e2eReply: E2eReply;
 		};
 	};
 };
@@ -210,6 +227,21 @@ const pictureForCopy = (imageUrl: string): Promise<string | null> =>
 			console.error("[copy-image] couldn't fetch the picture:", err);
 			return null;
 		});
+
+// The recovery key's Copy (#569), on Windows: the main window owns the clipboard, as SetClipboardData needs an owner. On
+// macOS the app's own library writes the pasteboard; on Linux the page copies, and takes it off itself.
+const secretClipboard =
+	process.platform === "win32"
+		? windowsClipboard(() => win.ptr)
+		: process.platform === "darwin"
+			? macPasteboard(nativeLibraryPath("libPasteboard.dylib"))
+			: null;
+const copySecretHere = (text: string): Promise<boolean> | null =>
+	secretClipboard &&
+	copySecret(text, secretClipboard).catch((err: unknown) => {
+		console.error("[clipboard] A secret wasn't copied:", err);
+		return false;
+	});
 
 // Track activities per IPC client, each with its images inline: a URL would reach nobody (gateway#134). Declared
 // before the RPC, whose setSpotifyActivity sends them too: on macOS and Linux an await comes before the IPC server,
@@ -264,6 +296,36 @@ const updates = new UpdateChecker(Updater, new Uint8Array(Buffer.from(UPDATE_PUB
 	rpc.send.updateReady(offer),
 );
 
+// ── End-to-end encryption (PLAN-E2E-CLIENTES.md, Task 7) ───────────────────────────────────────────────────────────
+// The core in a worker of its own (e2e/core.ts), each user's database at <userData>/e2e/<user_id>/core.db, its key in
+// the system's keyring under the channel's own name (as its notifications have it) and the user's ID. The main window's
+// page reaches it through e2e/rpc.ts alone: the commands of the core's contract, and a yes in the system's box, over
+// this window, before what approves a device or makes new keys, and before the database of an account this
+// installation never opened opens (#558, #611; those it opened are in <userData>/e2e/known-users). On Linux the core
+// keeps the key in the Secret Service, or in a file beside the database when the session has none; on macOS in the
+// login Keychain. A build without the library (an Intel Mac's) answers unsupported.
+const coreLibrary = coreLibraryPath(nativeLibraryPath);
+// What asks nothing (a new device's fingerprints, #557): Windows' own box, and elsewhere a window of Bun's, over the main
+// window, which goes with it (notice-window.ts).
+const notices = nativeNotice({
+	platform: process.platform,
+	open: process.platform === "win32" ? undefined : noticeWindow(makeNoticeWindow, () => win.getFrame()),
+});
+const e2e = e2eBoundary({
+	start: coreLibrary
+		? () =>
+				startCore({
+					library: coreLibrary,
+					folder: join(Utils.paths.userData, "e2e"),
+					keyring: { service: notificationIdentity(channel).aumid },
+				})
+		: null,
+	confirm: nativeConfirm({ platform: process.platform, owner: () => win.ptr, showMessageBox: Utils.showMessageBox }),
+	show: notices,
+	known: fileAccounts(join(Utils.paths.userData, "e2e", "known-users"), join(Utils.paths.userData, "e2e", "last-user")),
+	reply: (reply) => rpc.send.e2eReply(reply),
+});
+
 const rpc = BrowserView.defineRPC<AppRPCSchema>({
 	// The webview's answer to activityImage, which decodes an image of up to 4 MiB; Electrobun's default is 1 s.
 	maxRequestTime: 10_000,
@@ -279,6 +341,7 @@ const rpc = BrowserView.defineRPC<AppRPCSchema>({
 			// The main window's page answers commands, and sends none.
 			windowCommand: () => ({ ok: false, error: "The main window sends no commands" }),
 			pictureForCopy: ({ url: imageUrl }) => pictureForCopy(String(imageUrl)),
+			copySecret: ({ text }) => copySecretHere(String(text)),
 			pendingUpdate: () => updates.offer,
 			playerRelay: () => playerRelay?.origin ?? null,
 			systemLanguages: () => systemLanguages(),
@@ -324,6 +387,8 @@ const rpc = BrowserView.defineRPC<AppRPCSchema>({
 			},
 			openAppWindow: (request) => void settingsWindows.open(request),
 			applyUpdate: () => void updates.apply(),
+			// The main window's alone: the pop-out's RPC (media-window-open.ts) and the Settings windows' have no e2e.
+			e2e: (message) => e2e(message),
 			appLanguage: ({ locale }) => speak(locale),
 			windowTheme: ({ theme }) => {
 				if (!glass || (theme !== "light" && theme !== "dark")) return;
@@ -636,6 +701,11 @@ const settingsWindows = new SettingsWindows({
 });
 // ── end of the Windows workstream's hook ─────────────────────────────────────────────────────────────────────────────
 
+// A notice's window, off Windows (e2e/notice-window.ts), made only once the main window is: the menu bar goes first.
+function makeNoticeWindow(options: NoticeWindowOptions): NoticeWindow {
+	return new BrowserWindow({ ...options, renderer: rendererType });
+}
+
 // The main window's page says which language it's in, as it starts and as it changes (#464): the menu bar is made again
 // in it, the windows Bun titles take it, and it's kept for the next start, whose menu is set before any page can say.
 function speak(locale: unknown) {
@@ -659,6 +729,7 @@ function speak(locale: unknown) {
 // The app's other windows show what the main window's page shares, and go with it.
 win.on("close", () => {
 	settingsWindows.closeAll();
+	notices(null);
 	// Nobody answers a command now, and nothing of the page that was is kept for a window to come.
 	relay.setMain(null);
 	relay.reset();

@@ -36,6 +36,8 @@
 		TriangleAlert as WarningIcon,
 		Users as UsersIcon,
 		ChevronRight as ChevronRightIcon,
+		MonitorSmartphone as DevicesIcon,
+		Scale as LicensesIcon,
 	} from "@lucide/svelte";
 	import { slide } from "svelte/transition";
 	import { motionMs } from "$lib/motion";
@@ -142,8 +144,13 @@
 	import SettingsRow from "./SettingsRow.svelte";
 	import Slider from "./Slider.svelte";
 	import VoiceVideoSettings from "./VoiceVideoSettings.svelte";
+	import DevicesSettings, { askToDeleteThisDevice, type DevicesEngine } from "./DevicesSettings.svelte";
+	import Dialog from "$lib/components/ui/Dialog.svelte";
+	import { e2eApi, type Device } from "$lib/api/e2e";
+	import { hasDeviceData } from "$lib/e2e/engine/devices";
 	import ChoiceCards from "./ChoiceCards.svelte";
 	import LanguageSelect from "./LanguageSelect.svelte";
+	import Licenses from "$lib/components/Licenses.svelte";
 	import ImagePreview from "$lib/components/ImagePreview.svelte";
 	import TextFilePreview from "$lib/components/TextFilePreview.svelte";
 	import Avatar from "$lib/components/ui/Avatar.svelte";
@@ -178,6 +185,7 @@
 	} from "./recipes";
 	import { pageSettingsHost, type MessageLayout, type SettingsHost } from "$lib/settings-host";
 	import { OFFERED, localePref, setLocalePref, systemLanguageName, t, type MessageKey } from "$lib/i18n";
+	import { encryptedFileNames } from "$lib/e2e/decrypted-files.svelte";
 	import { formatDate, formatNumber } from "$lib/i18n/format";
 	import Rich from "$lib/components/Rich.svelte";
 	import { parseLocalePref } from "$lib/i18n/locale";
@@ -197,6 +205,7 @@
 		host = pageSettingsHost,
 		section = undefined,
 		asked = null,
+		e2e = undefined,
 	}: {
 		mode?: "sheet" | "window";
 		chrome?: Shell["chrome"];
@@ -208,6 +217,8 @@
 		section?: Section;
 		/** A section asked of the open window, each time it is: `at` tells one asking from the next. */
 		asked?: { section?: Section; at: number } | null;
+		/** The page's encryption engine, which only the app's own page has: Devices and deleting this device's data. */
+		e2e?: DevicesEngine;
 	} = $props();
 
 	// Only the desktop app reads what this computer plays.
@@ -241,6 +252,8 @@
 			items: [
 				{ id: "account", label: t("settings_section_account"), icon: UserIcon, tile: "#5e6380" },
 				{ id: "security", label: t("settings_section_security"), icon: ShieldIcon, tile: "#2f9e62" },
+				// Only the app's own page has the encryption engine, which it hands in: a sheet, never a window of its own.
+				...(e2e ? [{ id: "devices" as const, label: t("e2e_devices"), icon: DevicesIcon, tile: "#7a5af8" }] : []),
 				...(desktopApp
 					? [
 							{
@@ -260,6 +273,7 @@
 				{ id: "language", label: t("settings_language_title"), icon: LanguageIcon, tile: "#0e8fd6" },
 				{ id: "audio", label: t("settings_section_audio"), icon: VolumeIcon, tile: "#f97316" },
 				{ id: "voice-video", label: t("settings_section_voice_video"), icon: MicIcon, tile: "#e01890" },
+				{ id: "licenses", label: t("settings_section_licenses"), icon: LicensesIcon, tile: "#64748b" },
 			],
 		},
 		{
@@ -396,6 +410,13 @@
 
 	const formatFileSize = listFileSize;
 
+	// The names this device's own messages give the user's encrypted files (Ruling 31): the API keeps them sealed, as
+	// "file". One search of the device's messages as the list loads; a file whose message it doesn't hold is an
+	// encrypted file. Its sealed bytes are never offered as the file, to preview or to download.
+	let encryptedNames = $state<Map<string, string> | null>(null);
+	const nameOf = (att: UserAttachment) =>
+		att.kind === 1 ? (encryptedNames?.get(att.id) ?? t("e2e_file_encrypted")) : att.filename;
+
 	async function loadAttachments(location = attachmentsLocation) {
 		// Only the last load counts: the location can change while one is on its way.
 		const loadId = ++attachmentsLoadId;
@@ -411,6 +432,14 @@
 			[attachments, attachmentsListed, storageStatus, buckets] = [list, location, status, bucketList];
 			storageTransfers.nameBuckets(bucketList);
 			picker.prune();
+			if (list.some((att) => att.kind === 1)) {
+				try {
+					encryptedNames = await encryptedFileNames();
+				} catch (err) {
+					// Not now (encrypted conversations aren't open on this device): they show as encrypted files.
+					console.error("[e2e] Encrypted files weren't named from this device:", err);
+				}
+			}
 		} catch (err) {
 			if (loadId === attachmentsLoadId) attachmentsError = getApiError(err, t("settings_load_failed"));
 		} finally {
@@ -945,6 +974,50 @@
 			saveSuccess = false;
 		}
 	});
+
+	// Settings → Devices (Task 24): the user's devices, read as the section opens and again as the engine's state changes
+	// (a change of keys saved takes its devices off), and on the web whether the browser agreed to keep this device's data.
+	let devices = $state<Device[] | null>(null);
+	let devicesFailed = $state(false);
+	let storageKept = $state<boolean | null>(null);
+	let signOutOpen = $state(false);
+
+	async function loadDevices() {
+		devicesFailed = false;
+		try {
+			devices = await e2eApi().devices();
+		} catch (error) {
+			console.error("[e2e] The devices weren't read:", error);
+			devicesFailed = true;
+		}
+	}
+
+	$effect(() => {
+		const state = e2e?.encryption.state;
+		if (!open || !e2e || activeSection !== "devices") return;
+		untrack(() => {
+			void state;
+			void loadDevices();
+			if (desktopApp) return;
+			void navigator.storage
+				?.persisted?.()
+				.then((kept) => (storageKept = kept))
+				.catch(() => (storageKept = null));
+		});
+	});
+
+	// Signing out keeps this device and its data (decision 13); deleting them is the dialog's other way out, which asks
+	// first with what it loses, by the devices it reads as it opens.
+	function askToSignOut() {
+		if (!e2e) return signOut();
+		signOutOpen = true;
+		void loadDevices();
+	}
+
+	function deleteThisDevice() {
+		signOutOpen = false;
+		if (e2e) void askToDeleteThisDevice(devices, e2e.removeThisDevice);
+	}
 
 	// Load attachments when switching to that section, and again for each location picked
 	$effect(() => {
@@ -1614,7 +1687,7 @@
 	{/snippet}
 
 	{#snippet foot()}
-		<button type="button" class={navItemClass(false, true)} onclick={signOut}>
+		<button type="button" class={navItemClass(false, true)} onclick={askToSignOut}>
 			<span class={NAV_ICON_SLOT}><LogOutIcon size={16} /></span>
 			{t("settings_sign_out")}
 		</button>
@@ -1854,6 +1927,26 @@
 			</SettingsRow>
 		</SettingsGroup>
 		<p class={NOTE}>{t("settings_email_change_note")}</p>
+	{:else if activeSection === "devices" && e2e}
+		{@const engine = e2e}
+		<DevicesSettings
+			{devices}
+			failed={devicesFailed}
+			encryption={engine.encryption.state}
+			backup={engine.encryption.backup}
+			web={!desktopApp}
+			{storageKept}
+			keyStorage={engine.encryption.keyStorage}
+			onReload={() => void loadDevices()}
+			onRemove={async (deviceId, keys, named) => {
+				await engine.removeDevice(deviceId, keys, named);
+				await loadDevices();
+			}}
+			onChangeKeys={engine.changeKeys}
+			onFinishWithout={engine.finishKeysWithout}
+			onAlsoRemoved={engine.alsoRemoved}
+			onRemoveThis={engine.removeThisDevice}
+		/>
 	{:else if activeSection === "audio"}
 		{#snippet soundRow(key: SoundEvent | "master", label: string)}
 			{@const value = key === "master" ? audioStore.settings.master : audioStore.settings[key]}
@@ -2011,6 +2104,8 @@
 				/>
 			</SettingsRow>
 		</SettingsGroup>
+	{:else if activeSection === "licenses"}
+		<Licenses />
 	{:else if activeSection === "activity"}
 		<SettingsGroup>
 			<SettingsRow label={t("settings_activity_spotify")} line={t("settings_activity_spotify_line")}>
@@ -2130,9 +2225,9 @@
 				{/if}
 				<div class="{CARD} divide-duvet-line divide-y">
 					{#each picker.shown as att (att.id)}
-						{@const isImage = isImageAttachment(att.content_type)}
-						{@const isText = isTextAttachment(att.content_type, att.filename)}
-						{@const isAudio = att.content_type.startsWith("audio/")}
+						{@const isImage = att.kind !== 1 && isImageAttachment(att.content_type)}
+						{@const isText = att.kind !== 1 && isTextAttachment(att.content_type, att.filename)}
+						{@const isAudio = att.kind !== 1 && att.content_type.startsWith("audio/")}
 						{@const src = `${attachmentHost}${att.url ?? `/attachments/${att.id}`}`}
 						<div
 							class="group hover:bg-duvet-hover-soft transition-colors motion-reduce:transition-none"
@@ -2188,7 +2283,7 @@
 								{/if}
 								<!-- Info -->
 								<div class="min-w-0 flex-1">
-									<p class="truncate text-[14.5px] font-medium">{att.filename}</p>
+									<p class="truncate text-[14.5px] font-medium">{nameOf(att)}</p>
 									<p class="text-duvet-ink2 text-[13px]">
 										{formatFileSize(att.size_bytes)}
 										<span class="mx-1 opacity-60">·</span>
@@ -2207,15 +2302,17 @@
 											<SearchIcon size={16} />
 										</IconButton>
 									{/if}
-									<a
-										href={src}
-										download={att.filename}
-										class={iconButtonClass()}
-										title={t("settings_attachment_download")}
-										aria-label={t("settings_attachment_download_named", { name: att.filename })}
-									>
-										<DownloadIcon size={16} />
-									</a>
+									{#if att.kind !== 1}
+										<a
+											href={src}
+											download={att.filename}
+											class={iconButtonClass()}
+											title={t("settings_attachment_download")}
+											aria-label={t("settings_attachment_download_named", { name: att.filename })}
+										>
+											<DownloadIcon size={16} />
+										</a>
+									{/if}
 									<IconButton
 										label={t("settings_attachment_delete")}
 										title={t("settings_attachment_delete")}
@@ -3052,3 +3149,15 @@
 	onMove={(bucket) => openMoveBucket(bucket)}
 	onDelete={deleteBucketWithFiles}
 />
+<Dialog bind:open={signOutOpen} title={t("settings_sign_out_title")}>
+	{t("settings_sign_out_text")}
+	{#snippet body()}
+		{#if e2e && hasDeviceData(e2e.encryption.state)}
+			<Button variant="danger" class="w-full" onclick={deleteThisDevice}>{t("e2e_delete_device")}</Button>
+		{/if}
+	{/snippet}
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (signOutOpen = false)}>{t("settings_cancel")}</Button>
+		<Button onclick={signOut}>{t("settings_sign_out")}</Button>
+	{/snippet}
+</Dialog>

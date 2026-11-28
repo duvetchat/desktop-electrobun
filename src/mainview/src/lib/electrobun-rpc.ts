@@ -1,5 +1,6 @@
 import { activityThumbnail, base64Bytes } from "$lib/activity-thumbnail";
 import { secondWindowOfPath } from "$lib/app-windows";
+import type { E2eMessage, E2eReply } from "$lib/e2e/host";
 import type { MessageLink } from "$lib/urls";
 import type { OpenAppWindow } from "$lib/settings-windows";
 import type { WindowAnswer, WindowCommand, WindowStateMessage } from "$lib/window-link";
@@ -52,6 +53,10 @@ export type AppRPCSchema = {
 			// (src/bun/copy-image.ts), in base64, for the page to put on the clipboard (lib/copy-picture.ts); null when it
 			// can't be had. The main window's only.
 			pictureForCopy: { params: { url: string }; response: string | null };
+			// A secret the person copies (the recovery key, #569), which Bun puts on Windows' clipboard out of its history
+			// and the cloud clipboard (src/bun/secret-clipboard.ts): true once it's there, false when the clipboard took
+			// nothing, null where Bun doesn't copy it (lib/e2e/secret-copy.ts).
+			copySecret: { params: { text: string }; response: boolean | null };
 			// What the title bar offers of the app's own updates (lib/app-update.ts, #456); null for nothing.
 			pendingUpdate: { params: void; response: UpdateOffer | null };
 			// Where the YouTube relay listens (src/bun/player-relay.ts), or null.
@@ -84,6 +89,9 @@ export type AppRPCSchema = {
 			windowTheme: { theme: "light" | "dark" };
 			// "Restart to update": Bun applies the version it verified, and the app opens again on it (#456).
 			applyUpdate: void;
+			// From the main window: a request for the end-to-end encryption core, which Bun answers with e2eReply
+			// (lib/e2e/host-desktop.ts, src/bun/e2e/rpc.ts). A message, not a request: those share one time limit.
+			e2e: E2eMessage;
 			// From the main window: the language its page is in, at its start and at each change, which the menu bar and
 			// the windows' titles take (src/bun/i18n.ts, lib/i18n/bun-link.ts; #464).
 			appLanguage: { locale: string };
@@ -104,6 +112,8 @@ export type AppRPCSchema = {
 			windowState: WindowStateMessage;
 			// What the title bar offers of the app's own updates, at each change: null for nothing (#456).
 			updateReady: UpdateOffer | null;
+			// To the main window: the core's answer to an e2e request, by its id.
+			e2eReply: E2eReply;
 		};
 	};
 };
@@ -123,6 +133,7 @@ export type AppRPCClient = {
 		openAppWindow: (request: OpenAppWindow) => void;
 		windowTheme: (params: { theme: "light" | "dark" }) => void;
 		applyUpdate: () => void;
+		e2e: (message: E2eMessage) => void;
 		appLanguage: (params: { locale: string }) => void;
 	};
 	request: {
@@ -131,6 +142,7 @@ export type AppRPCClient = {
 		nativeWindowDrag: () => Promise<boolean>;
 		windowCommand: (command: WindowCommand) => Promise<WindowAnswer>;
 		pictureForCopy: (params: { url: string }) => Promise<string | null>;
+		copySecret: (params: { text: string }) => Promise<boolean | null>;
 		pendingUpdate: () => Promise<UpdateOffer | null>;
 		playerRelay: () => Promise<string | null>;
 		systemLanguages: () => Promise<string[]>;
@@ -144,6 +156,8 @@ export type AppRPCClient = {
 		windowCommand: (handler: (command: WindowCommand) => WindowAnswer | Promise<WindowAnswer>) => void;
 		/** What the title bar offers of the app's own updates, at each change (#456). */
 		updateReady: (handler: (offer: UpdateOffer | null) => void) => void;
+		/** In the main window: each of the core's answers (lib/e2e/host-desktop.ts). */
+		e2eReply: (handler: (reply: E2eReply) => void) => void;
 	};
 };
 
@@ -157,6 +171,7 @@ const activityListeners: ((data: ActivityPayload[] | null) => void)[] = [];
 const clickListeners: (() => void)[] = [];
 const stateListeners: ((message: WindowStateMessage) => void)[] = [];
 const updateListeners: ((offer: UpdateOffer | null) => void)[] = [];
+const e2eListeners: ((reply: E2eReply) => void)[] = [];
 let commandAnswerer: ((command: WindowCommand) => WindowAnswer | Promise<WindowAnswer>) | null = null;
 
 async function createRpcClient(): Promise<AppRPCClient | null> {
@@ -194,6 +209,9 @@ async function createRpcClient(): Promise<AppRPCClient | null> {
 				updateReady: (offer: UpdateOffer | null) => {
 					for (const listener of updateListeners) listener(offer);
 				},
+				e2eReply: (reply: E2eReply) => {
+					for (const listener of e2eListeners) listener(reply);
+				},
 			},
 		},
 	});
@@ -209,6 +227,7 @@ async function createRpcClient(): Promise<AppRPCClient | null> {
 			nativeWindowDrag: () => rpc.request.nativeWindowDrag(),
 			windowCommand: (command) => rpc.request.windowCommand(command),
 			pictureForCopy: (params) => rpc.request.pictureForCopy(params),
+			copySecret: (params) => rpc.request.copySecret(params),
 			pendingUpdate: () => rpc.request.pendingUpdate(),
 			playerRelay: () => rpc.request.playerRelay(),
 			systemLanguages: () => rpc.request.systemLanguages(),
@@ -230,6 +249,9 @@ async function createRpcClient(): Promise<AppRPCClient | null> {
 			},
 			updateReady: (handler) => {
 				updateListeners.push(handler);
+			},
+			e2eReply: (handler) => {
+				e2eListeners.push(handler);
 			},
 		},
 	};

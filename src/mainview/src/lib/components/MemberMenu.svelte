@@ -5,10 +5,12 @@
 		BadgeCheck,
 		Ban,
 		Copy,
+		History,
 		MessageCircle,
 		Pencil,
 		Phone,
 		Shield,
+		ShieldCheck,
 		User,
 		UserCheck,
 		UserMinus,
@@ -28,8 +30,10 @@
 		chatWith,
 		removeFriend,
 		removeFromGroup,
+		shareHistoryRequest,
 	} from "$lib/member-actions";
 	import { banRequest, kickFromSpace } from "$lib/moderation";
+	import { encryption, safetyNumberRequest } from "$lib/e2e/encryption.svelte";
 	import {
 		activeCall,
 		conversations,
@@ -55,10 +59,13 @@
 		onProfile = undefined,
 		onMention = undefined,
 		onRemoveFromGroup = undefined,
+		conversationId = null,
 	}: {
 		person: MenuPerson;
 		/** The Space the list is of: its roles, Kick and Ban. A conversation's list has none. */
 		space?: GatewaySpace | null;
+		/** The conversation the list is of, whose history the user may share with its other members (Task 30). */
+		conversationId?: string | null;
 		/** Opens their profile beside them. */
 		onProfile?: () => void;
 		/** Mentions them in the list's chat's message box. */
@@ -67,7 +74,7 @@
 		onRemoveFromGroup?: (userId: string) => Promise<void>;
 	} = $props();
 
-	const STRANGER = { friend: false, askedMe: false, askedThem: false, dm: false };
+	const STRANGER = { friend: false, askedMe: false, askedThem: false, dm: false, shared: false };
 
 	const items = $derived(
 		memberMenuItems({
@@ -83,15 +90,23 @@
 					})
 				: STRANGER,
 			busy: $activeCall !== null,
-			can: { profile: !!onProfile, mention: !!onMention, removeFromGroup: !!onRemoveFromGroup },
+			can: {
+				...{ profile: !!onProfile, mention: !!onMention, removeFromGroup: !!onRemoveFromGroup },
+				// Of a member of the conversation: whether this device can share now, the dialog says (Space settings'
+				// window shows this menu, and never loads the engine).
+				shareHistory:
+					!!conversationId &&
+					!!$conversations.find((c) => c.id === conversationId)?.members.some((m) => m.user_id === person.id),
+			},
+			encrypted: encryption.state.name === "ready",
 		}),
 	);
 
 	// Its groups, in order, and whether each has an item: who they are to the user (a profile, a mention, a chat, a
-	// call), the friendship, what's theirs in the Space or the user's own (roles, the display name), what removes them,
-	// their ID, and staff's editor. A line comes before each group shown after another.
+	// call, their security number), the friendship, what's theirs in the Space or the user's own (roles, the display
+	// name), what removes them, their ID, and staff's editor. A line comes before each group shown after another.
 	const groups = $derived([
-		items.profile || items.mention || items.message || items.call,
+		items.profile || items.mention || items.message || items.call || items.shareHistory || items.verify,
 		items.friend !== null,
 		items.roles.length > 0 || items.displayName,
 		!!items.moderation || items.removeFromGroup,
@@ -144,6 +159,20 @@
 {/if}
 {#if items.call}
 	<MenuItem icon={Phone} onSelect={() => chatWith(person.id, true)}>{t("people_menu_call")}</MenuItem>
+{/if}
+{#if items.shareHistory && conversationId}
+	{@const shared = { conversationId, userId: person.id, name: person.name }}
+	<MenuItem icon={History} onSelect={() => afterClose(() => shareHistoryRequest.set(shared))}>
+		{t("e2e_share_history")}
+	</MenuItem>
+{/if}
+{#if items.verify}
+	<MenuItem
+		icon={ShieldCheck}
+		onSelect={() => afterClose(() => safetyNumberRequest.set({ id: person.id, name: person.name }))}
+	>
+		{t("e2e_verify_number")}
+	</MenuItem>
 {/if}
 
 {#if lineBefore(1)}<MenuSeparator />{/if}

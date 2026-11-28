@@ -13,17 +13,24 @@
 	import { emojiSuggestions, type PickerGroup } from "$lib/space-emojis";
 	import type { CustomEmojiMap } from "$lib/markdown";
 	import type { GatewayRoom, MemberOnSidebar, SpaceEmoji } from "$lib/types";
+	import { editBoxOf } from "$lib/edit-box.svelte";
 
 	// A message's own text, edited where it is (#357): a rich box on the message's place, with Save and Discard beside
 	// it. Its mentions, rooms, custom emoji and Unicode emoji draw as the message draws them, and the raw text they stand
 	// for is what Save keeps. Typing @, # or : suggests the same people, rooms and emoji the composer does. Esc discards;
-	// Ctrl or ⌘ with Enter saves, as the message box's own edit did.
+	// Enter saves, as it sends a message, and so does Ctrl or ⌘ with Enter, as the message box's own edit did;
+	// Shift+Enter starts a line (#632). A save whose answer is words was refused: the box stays, with what was typed, and
+	// says them (T-M1). While a save waits for that answer, the box takes nothing more: no second Save, no Discard, its
+	// text as it was saved (#578, lib/edit-box.svelte.ts). From its first save the chat keeps it, so a box mounted again
+	// for the message (#584) is the one kept.
 	type Suggestion =
 		| { kind: "mention"; member: MemberOnSidebar }
 		| { kind: "room"; room: GatewayRoom }
 		| { kind: "emoji"; token: string; name: string; glyph: string; customUrl?: string };
 
 	let {
+		chat,
+		message,
 		content,
 		mentionMap = {},
 		customEmojiMap = {},
@@ -34,6 +41,8 @@
 		onSave,
 		onCancel,
 	}: {
+		chat: string;
+		message: string;
 		content: string;
 		/** What each mentioned member reads, by user ID. */
 		mentionMap?: Record<string, string>;
@@ -46,14 +55,14 @@
 		emojiGroups?: PickerGroup<SpaceEmoji>[];
 		/** The Space the message is in, whose custom emoji : suggests first; none in a conversation. */
 		spaceId?: string | null;
-		onSave: (text: string) => void;
+		onSave: (text: string) => void | string | false | Promise<void | string | false>;
 		onCancel: () => void;
 	} = $props();
 
 	const attachmentHost = getHostURL();
 	const uid = $props.id();
 	const customEmojis = $derived(emojiGroups.flatMap((group) => group.items));
-	let text = $state(untrack(() => content));
+	const box = untrack(() => editBoxOf(chat, message, content));
 	let editor: HTMLDivElement | null = $state(null);
 	let suggestions = $state<Suggestion[]>([]);
 	let selected = $state(0);
@@ -71,8 +80,9 @@
 		});
 	}
 
+	// What's typed, into the box, which takes none of it while a save waits (the editor isn't editable then either).
 	function read() {
-		if (editor) text = rawOf(editor);
+		if (editor) box.type(rawOf(editor));
 	}
 
 	function closeSuggestions() {
@@ -191,7 +201,7 @@
 	}
 
 	function applySuggestion(suggestion: Suggestion) {
-		if (!editor || queryStart < 0) return;
+		if (!editor || queryStart < 0 || box.saving) return;
 		const raw = rawOf(editor);
 		const offset = caretOffset() ?? raw.length;
 		const token =
@@ -201,17 +211,23 @@
 					? `<#${suggestion.room.id}> `
 					: suggestion.token;
 		const next = raw.slice(0, queryStart) + token + raw.slice(offset);
-		text = next;
+		box.type(next);
 		editor.innerHTML = html(next);
 		editor.focus();
 		setCaret(queryStart + token.length);
 		closeSuggestions();
 	}
 
-	function save() {
+	// Refused, the box stays: back to its text, which the disabled Save took the focus from.
+	async function save() {
 		read();
 		closeSuggestions();
-		onSave(text);
+		await box.save(onSave);
+		if (!box.refused) return;
+		// Editable again once it's drawn so.
+		await tick();
+		editor?.focus();
+		placeCaretAtEnd();
 	}
 
 	function onKeydown(event: KeyboardEvent) {
@@ -220,12 +236,12 @@
 			event.preventDefault();
 			event.stopPropagation();
 			if (suggestions.length > 0) closeSuggestions();
-			else onCancel();
+			else box.discard(onCancel);
 			return;
 		}
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
-			save();
+			void save();
 			return;
 		}
 		if (event.key === "Enter" && event.shiftKey) {
@@ -244,6 +260,12 @@
 				const picked = suggestions[selected];
 				if (picked) applySuggestion(picked);
 			}
+			return;
+		}
+		// Enter alone saves, as it sends a message (#632); Shift+Enter, above, starts a line as the browser does.
+		if (event.key === "Enter") {
+			event.preventDefault();
+			void save();
 		}
 	}
 
@@ -266,21 +288,23 @@
 	onMount(async () => {
 		await tick();
 		if (!editor) return;
-		editor.innerHTML = html(text);
+		editor.innerHTML = html(box.text);
 		editor.focus();
 		placeCaretAtEnd();
 	});
 </script>
 
 <div
+	aria-busy={box.saving}
 	class="bg-duvet-card shadow-duvet-raised ring-duvet-accent/35 flex w-full max-w-[760px] flex-col gap-1 rounded-2xl p-2 ring-1"
 >
 	<div
 		bind:this={editor}
-		contenteditable="true"
+		contenteditable={box.saving ? "false" : "true"}
 		role="textbox"
 		tabindex="0"
 		aria-multiline="true"
+		aria-readonly={box.saving}
 		aria-label={t("chat_edit_message")}
 		aria-autocomplete="list"
 		aria-controls={suggestions.length > 0 ? `${uid}-suggestions` : undefined}
@@ -290,11 +314,14 @@
 		oncompositionend={handleInput}
 		onkeydown={onKeydown}
 		onblur={closeSuggestions}
-		class="focus-override font-content text-duvet-ink caret-duvet-ink relative block max-h-[45vh] min-h-14 w-full overflow-y-auto bg-transparent px-1 py-1 text-[16px] leading-[1.45] wrap-anywhere whitespace-pre-wrap outline-none select-text {text ===
+		class="focus-override font-content text-duvet-ink caret-duvet-ink relative block max-h-[45vh] min-h-14 w-full overflow-y-auto bg-transparent px-1 py-1 text-[16px] leading-[1.45] wrap-anywhere whitespace-pre-wrap outline-none select-text {box.text ===
 		''
 			? 'before:text-duvet-ink2 before:pointer-events-none before:absolute before:top-1 before:left-1 before:content-[attr(data-placeholder)]'
 			: ''}"
 	></div>
+	{#if box.refused}
+		<p role="alert" class="text-duvet-danger px-1 text-[12px]">{box.refused}</p>
+	{/if}
 
 	{#if suggestions.length > 0}
 		<div
@@ -349,11 +376,19 @@
 	{/if}
 
 	<div class="flex items-center gap-1">
-		<span class="text-duvet-ink2 min-w-0 flex-1 truncate px-1 text-[11px]">{t("chat_edit_keys")}</span>
-		<IconButton label={t("chat_edit_cancel")} title={t("chat_edit_discard")} size="sm" onclick={onCancel}>
+		<span class="text-duvet-ink2 min-w-0 flex-1 truncate px-1 text-[11px]">
+			{box.saving ? t("chat_edit_saving") : t("chat_edit_keys")}
+		</span>
+		<IconButton
+			label={t("chat_edit_cancel")}
+			title={t("chat_edit_discard")}
+			size="sm"
+			disabled={box.saving}
+			onclick={() => box.discard(onCancel)}
+		>
 			<X size={15} />
 		</IconButton>
-		<Button size="sm" onclick={save}>
+		<Button size="sm" disabled={box.saving} onclick={() => void save()}>
 			<Check size={14} />
 			{t("chat_edit_save")}
 		</Button>
