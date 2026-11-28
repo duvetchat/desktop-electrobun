@@ -3,6 +3,9 @@ import { t } from "$lib/i18n";
 import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
 import type { Conversation, DirectMessage } from "$lib/api/conversations";
+import { drawnAs } from "$lib/e2e/conventions";
+import { drawnRow, shownOf, type MessageContent, type ShownMessage } from "$lib/e2e/engine/content";
+import { shownFile, type SealedFile } from "$lib/e2e/engine/files";
 import type { UserActivity } from "$lib/stores.svelte";
 
 export interface EmbedMedia {
@@ -76,6 +79,9 @@ export interface Attachment {
 	deleted?: boolean;
 	pending?: boolean;
 	url?: string;
+	/** A conversation's encrypted file, as this device's database holds its message (lib/e2e/engine/files.ts): what opens
+	 * it. Its other fields are what its sender says of it, which only lays it out. */
+	sealed?: SealedFile;
 }
 
 export const MessageReferenceType = {
@@ -119,6 +125,8 @@ export const MessageType = {
 	PinNotice: 2,
 	/** A conversation's notice that a call in it ended, by its caller; no content, and its call says who was in it. */
 	Call: 3,
+	/** A conversation's notice that its author shared its history with another member; its history_share says whom. */
+	HistoryShare: 4,
 } as const;
 
 export type MessageType = (typeof MessageType)[keyof typeof MessageType];
@@ -353,6 +361,8 @@ export interface MessageReaction {
 
 export interface GatewayMessage {
 	id: string;
+	/** A conversation's encrypted message's number in its conversation, which a conversation's thread gives. */
+	seq?: number;
 	room_id: string | null;
 	/** Null for webhook messages, which carry webhook_id instead. */
 	author_id: string | null;
@@ -381,6 +391,8 @@ export interface GatewayMessage {
 
 export interface Message {
 	id: string;
+	/** A conversation's encrypted message's number in its conversation, where its thread has it. */
+	seq?: number;
 	content: string | null;
 	type: MessageType;
 	author_id: string;
@@ -392,6 +404,8 @@ export interface Message {
 	created_at: string;
 	updated_at: string;
 	nonce?: string;
+	/** A message that didn't send whose only way on is its Dismiss: why, which shows under it. Client-only. */
+	unsent_note?: string;
 	/** A message being sent: the newest message of its room the client knew of when it sent it (withPresent). */
 	known_newest?: string;
 	referenced_message?: ReferencedMessage | null;
@@ -408,6 +422,15 @@ export interface Message {
 	interaction_metadata?: InteractionMetadata;
 	/** A call notice's call; no other message has one. */
 	call?: CallNotice;
+	/** A conversation's encrypted message this device doesn't hold, past what its engine applied: it shows as waiting for
+	 * it (WaitingMessage). */
+	waiting?: boolean;
+	/** A conversation's encrypted message the engine hasn't applied yet, or not read from the device yet: a placeholder. */
+	loading?: boolean;
+	/** Who shared a conversation's message with this device, when a shared history brought it. */
+	shared_by?: string | null;
+	/** A shared history's notice (MessageType.HistoryShare): whom its author shared it with, and how far back. */
+	history_share?: { to_user_id: string; range: string };
 }
 
 export interface GatewayMessageDelete {
@@ -452,18 +475,13 @@ export interface MessageUpdateEvent {
 	user?: GatewayUser;
 }
 
-/** DM_MESSAGE_UPDATE: like MESSAGE_UPDATE, for a conversation. */
+/** DM_MESSAGE_UPDATE: an encrypted message was edited (PLAN-E2E-API.md, its events): when, and the edit's entry in the
+ * conversation's queue, which the core opens. No text: the device's own database has it. */
 export interface DMMessageUpdateEvent {
 	id: string;
-	conversation_id: string | null;
-	author_id: string | null;
-	content: string | null;
-	type: MessageType;
-	created_at: string;
-	updated_at: string;
-	sticker_attachment_id: string | null;
-	embeds: Embed[] | null;
-	user?: GatewayUser;
+	conversation_id: string;
+	edited_at: string;
+	entry: MlsEventEntry;
 }
 
 /** SPACE_UPDATE: the space itself, without its rooms, roles or members. */
@@ -982,6 +1000,111 @@ export interface ConversationMemberRemoveEvent {
 export interface DMMessageDeleteEvent {
 	id: string;
 	conversation_id: string;
+	/** An encrypted message's tombstone, its entry in the queue; a notice's deletion has none. */
+	entry?: MlsEventEntry;
+}
+
+// End-to-end encryption's events (PLAN-E2E-API.md, its events; duvet-api's internal/domain/events/e2e.go), which only the
+// encryption engine reads (lib/e2e/events.ts). Binary fields are standard base64, as the core takes them.
+
+/** An entry of a conversation's queue, what the core's apply takes: its number, its kind and its MLS message, when the
+ * API took it (Unix ms), the group's generation and epoch it's of, and who sent it but for the API's own proposals,
+ * which carry the leave statement of whoever left. A message's, an edit's and a deletion's message_id is the message's;
+ * a message's also says whom it mentions and what it answers. `deleted` marks a deleted message, or an edit of one, whose
+ * bytes are gone. */
+export interface MlsEntry {
+	seq: number;
+	kind: "commit" | "welcome" | "proposal" | "message" | "edit" | "delete";
+	data: string | null;
+	sent_at: number;
+	generation: number;
+	epoch: number;
+	message_id?: string;
+	sender_user?: string;
+	sender_device?: string;
+	statement?: string;
+	deleted?: boolean;
+	mentions?: string[];
+	reply_to?: string;
+}
+
+/** An entry as an event carries it: without its data past 16 KiB, which the engine then reads from the queue. */
+export interface MlsEventEntry extends Omit<MlsEntry, "data"> {
+	data?: string | null;
+}
+
+/** MLS_COMMIT: a commit entered a conversation's group, to its members: the group's generation and epoch after it. */
+export interface MlsCommitEvent {
+	conversation_id: string;
+	generation: number;
+	epoch: number;
+	entry: MlsEventEntry;
+}
+
+/** MLS_PROPOSAL: the API proposed a leaf's removal, to the group's members: the generation and epoch it's of. */
+export type MlsProposalEvent = MlsCommitEvent;
+
+/** MLS_WELCOME: a welcome brings devices into a conversation's group, to each user it brings devices of. */
+export interface MlsWelcomeEvent {
+	conversation_id: string;
+	generation: number;
+	/** The epoch they join at. */
+	epoch: number;
+	devices: string[];
+	entry: MlsEventEntry;
+}
+
+/** DEVICE_MESSAGE: a message waits in a device's inbox, to that device's connections alone. Nothing of it: the engine
+ * reads it from the inbox. */
+export interface DeviceMessageEvent {
+	device_id: string;
+	id: string;
+}
+
+/** KEY_PACKAGES_LOW: a device has fewer than 20 single-use key packages left to hand out, to its own connections. */
+export interface KeyPackagesLowEvent {
+	device_id: string;
+	remaining: number;
+}
+
+/** A device of the user's, as DEVICE_ADD gives it to every session of theirs; GET …/devices adds `current`. */
+export interface UserDevice {
+	id: string;
+	name: string;
+	/** What registered it, as its X-Duvet-Client said. */
+	client: string;
+	/** On the user's signed device list. */
+	listed: boolean;
+	created_at: string;
+	last_seen_at: string;
+}
+
+/** DEVICE_REMOVE: a device of the user's was removed. */
+export interface DeviceRemoveEvent {
+	device_id: string;
+}
+
+/** IDENTITY_UPDATE: a user's identity or device list changed, to them, their friends and whoever shares a conversation
+ * with them, who read it again to observe it. */
+export interface IdentityUpdateEvent {
+	user_id: string;
+	identity_key: string;
+	device_list_version: number;
+}
+
+/** A shared history as its recipient gets it (HISTORY_SHARE_CREATE, GET …/history-shares; PLAN-E2E-API.md, I): a
+ * share or a catch-up, from whom, how far back (`range`: day, week, month or all; null for a catch-up) and from when
+ * (`starts_at`, an RFC 3339 time), its size and its parts.
+ * Its key comes by the inbox. */
+export interface HistoryShare {
+	id: string;
+	conversation_id: string;
+	from_user_id: string;
+	kind: "share" | "catch_up";
+	range: string | null;
+	starts_at: string;
+	size: number;
+	parts: number;
 }
 
 /** A room's message was pinned (pinned_at set) or unpinned (pinned_at null). */
@@ -1133,7 +1256,16 @@ export type GatewayEventPayload =
 	| { type: "CALL_DECLINED"; data: CallDeclinedEvent }
 	| { type: "CALL_ENDED"; data: CallEndedEvent }
 	| { type: "TEAM_INVITE_CREATE"; data: TeamInviteCreateEvent }
-	| { type: "STORAGE_TRANSFER_UPDATE"; data: StorageTransfer };
+	| { type: "STORAGE_TRANSFER_UPDATE"; data: StorageTransfer }
+	| { type: "MLS_COMMIT"; data: MlsCommitEvent }
+	| { type: "MLS_WELCOME"; data: MlsWelcomeEvent }
+	| { type: "MLS_PROPOSAL"; data: MlsProposalEvent }
+	| { type: "DEVICE_MESSAGE"; data: DeviceMessageEvent }
+	| { type: "KEY_PACKAGES_LOW"; data: KeyPackagesLowEvent }
+	| { type: "DEVICE_ADD"; data: UserDevice }
+	| { type: "DEVICE_REMOVE"; data: DeviceRemoveEvent }
+	| { type: "IDENTITY_UPDATE"; data: IdentityUpdateEvent }
+	| { type: "HISTORY_SHARE_CREATE"; data: HistoryShare };
 
 export interface GatewayEvent {
 	op: number;
@@ -1346,6 +1478,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 		author_is_bot,
 		created_at: sentAt(msg),
 		updated_at: msg.updated_at,
+		seq: msg.seq,
 		nonce: msg.nonce,
 		referenced_message: msg.referenced_message ?? null,
 		ref_message_id:
@@ -1377,10 +1510,14 @@ export function isEphemeral(message: Pick<Message, "flags">): boolean {
 	return ((message.flags ?? 0) & MessageFlag.Ephemeral) !== 0;
 }
 
-/** Whether a message is a notice the API posts, a pin's or a call's, rather than one someone wrote: nobody edits or
- * pins it, and a reply to it mentions nobody. */
+/** Whether a message is a notice the API posts, a pin's, a call's or a shared history's, rather than one someone wrote:
+ * nobody edits or pins it, and a reply to it mentions nobody. */
 export function isNotice(message: Pick<Message, "type">): boolean {
-	return message.type === MessageType.PinNotice || message.type === MessageType.Call;
+	return (
+		message.type === MessageType.PinNotice ||
+		message.type === MessageType.Call ||
+		message.type === MessageType.HistoryShare
+	);
 }
 
 /** When a message was sent, as the chat shows it and orders it by: its creation, but a call notice's call's end, when
@@ -1390,14 +1527,85 @@ export function sentAt(message: { created_at: string; call?: CallNotice }): stri
 	return message.call?.ended_at ?? message.created_at;
 }
 
-/** A conversation's message as the chat shows it: its author as the message names them, or else as the conversation's
- * members do, or by the start of their ID. */
-export function directMessageToMessage(msg: DirectMessage, members: Conversation["members"]): Message {
+/** What a caller that reads nothing of this device has of a conversation: no row, and nothing left to apply. */
+const NOTHING_HELD: MessageContent = {
+	held: () => null,
+	typed: () => undefined,
+	through: () => Number.POSITIVE_INFINITY,
+};
+
+/**
+ * What a conversation's encrypted text or voice message draws (PLAN-E2E-CLIENTES.md, «La vista de una conversación»):
+ * only what this device's own database holds of it, from a row the author the API names sent, or the text the person
+ * typed of their own just sent; never what the API writes. Until the engine applied its number (`seq`; unknown, any)
+ * and its row was read, it's loading; applied and not held, it waits.
+ */
+export function heldText(
+	content: MessageContent,
+	message: { id: string; author_id: string; created_at: string },
+	seq?: number,
+): Pick<Message, "content" | "waiting" | "loading" | "shared_by" | "updated_at"> {
+	const shown = shownOf(content, message.id, message.author_id);
+	const typed = shown ? undefined : content.typed(message.id, message.author_id);
+	let loading = false;
+	if (!shown && typed === undefined) {
+		const held = content.held(message.id);
+		const through = content.through();
+		// Not applied this session (undefined), or not this far: it may come. Out of its group (null), it waits.
+		const toApply = through === undefined || (through !== null && (seq ?? 0) > through);
+		loading = held === undefined || (held === null && toApply);
+	}
+	return {
+		content: shown?.text ?? typed ?? null,
+		waiting: !shown && typed === undefined && !loading,
+		loading,
+		shared_by: shown?.shared_by ?? null,
+		// Its edit shows as the device's database says it was edited.
+		updated_at: shown?.edited_at ? new Date(shown.edited_at).toISOString() : message.created_at,
+	};
+}
+
+/** A conversation's quote's text: only what this device holds of the quoted message, sent by the author it names. */
+export function quotedText(content: MessageContent, ref: ReferencedMessage): string | null {
+	if (!ref.message_id || !ref.author_id || !ref.created_at) return null;
+	return shownOf(content, ref.message_id, ref.author_id)?.text ?? null;
+}
+
+/**
+ * A conversation's message as the chat shows it: its author as the message names them, or else as the conversation's
+ * members do, or by the start of their ID. A text or voice message, and every quote, draw what this device holds
+ * (heldText, quotedText); one without its number (the person's own being sent) only the text they typed, and its own
+ * files' bars. The API's previews aren't drawn: its own text never reaches it. None for a row that's neither numbered
+ * nor a notice but the person's own (#575): no message a member sent, wherever it would show (a list, a pin, a thread,
+ * a result, a card).
+ */
+export function directMessageToMessage(
+	msg: DirectMessage,
+	members: Conversation["members"],
+	content: MessageContent = NOTHING_HELD,
+): Message | null {
+	if (!drawnRow(msg, (id, author) => content.typed(id, author))) return null;
 	const member = members.find((m) => m.user_id === msg.author_id);
+	const type = msg.type ?? 0;
+	const written = type === MessageType.Text || type === MessageType.Voice;
+	let text: Partial<Message> = {};
+	if (written && msg.seq !== undefined) text = heldText(content, msg, msg.seq);
+	else if (written) text = { content: content.typed(msg.id, msg.author_id) ?? null, updated_at: msg.created_at };
+	const ref = msg.referenced_message ?? null;
+	// An encrypted message's files, and whether it's a voice note, are what this device holds of it: the API keeps sealed
+	// bytes it can't open. A row being sent keeps its own, for its upload's bars.
+	const held = msg.seq === undefined ? null : shownOf(content, msg.id, msg.author_id);
+	const files = held ? heldFiles(held, msg) : null;
+	const voice =
+		held && files && drawnAs({ text: held.text, attachments: files.map(saidOf) }, !!msg.sticker_attachment_id);
 	return {
 		id: msg.id,
-		content: msg.content,
-		type: msg.type ?? 0,
+		// Only a text or voice row has text, the device's (heldText): a notice's words come from its own fields.
+		content: null,
+		waiting: false,
+		loading: false,
+		shared_by: null,
+		type: voice === "voice_note" ? MessageType.Voice : type,
 		author_id: msg.author_id,
 		author_name:
 			msg.user?.alias ??
@@ -1410,16 +1618,58 @@ export function directMessageToMessage(msg: DirectMessage, members: Conversation
 		created_at: sentAt(msg),
 		updated_at: msg.updated_at,
 		nonce: msg.nonce,
-		ref_message_id: msg.referenced_message?.message_id ?? null,
-		referenced_message: msg.referenced_message ?? null,
-		attachments: msg.attachments ?? null,
+		unsent_note: msg.unsent_note,
+		ref_message_id: ref?.message_id ?? null,
+		referenced_message: ref && { ...ref, content: quotedText(content, ref) },
+		attachments: msg.seq !== undefined ? files : written ? ownFiles(msg) : null,
 		reactions: mergedByKey(msg.reactions),
-		embeds: msg.embeds ?? null,
+		embeds: null,
 		sticker_attachment_id: msg.sticker_attachment_id ?? null,
 		pinned_at: msg.pinned_at ?? null,
 		call: msg.call,
+		history_share: msg.history_share,
+		...text,
 	};
 }
+
+/**
+ * A conversation's message's files as the chat draws them (lib/e2e/engine/files.ts): what this device's database holds
+ * of each, at the API's signed URL of the file of its ID, and its thumbnail's. Never the API's own list, which has them
+ * as sealed bytes. They're laid out by what their sender calls them, and nothing more: each is drawn by its bytes.
+ */
+function heldFiles(row: ShownMessage, msg: DirectMessage): Attachment[] {
+	const urlOf = (id: string) => msg.attachments?.find((a) => a.id === id)?.url ?? null;
+	return row.attachments.flatMap((raw): Attachment[] => {
+		const file = shownFile(raw);
+		if (!file) return [];
+		return [
+			{
+				...{ id: file.id, message_id: msg.id, filename: file.name, size_bytes: file.size },
+				content_type: /^(image|video|audio)\//.test(file.said) ? file.said : "application/octet-stream",
+				...{ width: file.width ?? null, height: file.height ?? null, created_at: msg.created_at },
+				sealed: {
+					...file,
+					url: urlOf(file.id),
+					thumbnailUrl: file.thumbnail_ref ? urlOf(file.thumbnail_ref.id) : null,
+				},
+			},
+		];
+	});
+}
+
+/**
+ * The files of the person's own message being sent, as its row lays them out for its upload's bars: never a sealed
+ * one, which only the core's row of a numbered message gives (heldFiles, #575).
+ */
+const ownFiles = (msg: DirectMessage): Attachment[] | null =>
+	msg.attachments?.map(({ sealed: _sealed, ...file }) => file) ?? null;
+
+/** What a voice note's convention reads of a drawn file (drawnAs): its sender's word on it. */
+const saidOf = (file: Attachment) => ({
+	type: file.sealed?.said,
+	duration_ms: file.sealed?.duration_ms,
+	waveform: file.sealed?.waveform,
+});
 
 /** The text a message shows: its content, or its text displays' when its components are all of it. */
 export function messageText(message: Pick<Message, "flags" | "content" | "components">): string {

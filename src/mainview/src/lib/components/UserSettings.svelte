@@ -8,6 +8,14 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { ownMobileOnly } from "$lib/api/ws/connection";
+	import {
+		alsoRemoved,
+		changeKeys,
+		encryption,
+		finishKeysWithout,
+		removeDevice,
+		removeThisDevice,
+	} from "$lib/e2e/engine.svelte";
 	import { isElectrobunWindow } from "$lib/electrobun-rpc";
 	import { t } from "$lib/i18n";
 	import { whenIdle } from "$lib/lazy";
@@ -27,6 +35,8 @@
 	} = $props();
 
 	const inWindow = isElectrobunWindow() && currentShell().settingsInWindows;
+	// The page's encryption engine, for Settings → Devices: a sheet of this page has it, a window of its own doesn't.
+	const e2e = { encryption, removeDevice, changeKeys, finishKeysWithout, alsoRemoved, removeThisDevice };
 	let Screen = $state.raw(screen.value);
 
 	function show() {
@@ -63,5 +73,5 @@
 </script>
 
 {#if !inWindow && Screen}
-	<Screen bind:open mobileOnly={$ownMobileOnly} />
+	<Screen bind:open mobileOnly={$ownMobileOnly} {e2e} />
 {/if}

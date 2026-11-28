@@ -10,6 +10,7 @@
 		LoaderCircle as SpinnerIcon,
 		MessagesSquare as ThreadIcon,
 		Pencil as PencilIcon,
+		History as HistoryIcon,
 		Phone as PhoneIcon,
 		PhoneMissed as PhoneMissedIcon,
 		Pin as PinIcon,
@@ -27,6 +28,7 @@
 		getConversationMessageThread,
 		pinConversationMessage,
 		unpinConversationMessage,
+		type DirectMessage,
 	} from "$lib/api/conversations";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { keyboard } from "$lib/keyboard.svelte";
@@ -55,7 +57,10 @@
 	import { t } from "$lib/i18n";
 	import { formatNumber, formatRelativeTime } from "$lib/i18n/format";
 	import { belowIndicator } from "$lib/jumps";
-	import { threadNow } from "$lib/threads";
+	import { conversationThread, threadNow } from "$lib/threads";
+	import { contentOf, want } from "$lib/e2e/conversation-content.svelte";
+	import { sharedLine } from "$lib/e2e/sharing";
+	import WaitingMessage from "$lib/components/e2e/WaitingMessage.svelte";
 	import { keepPlace, takePlace } from "$lib/kept-places";
 	import { largeEmojis, renderEmoji } from "$lib/emoji";
 	import { mentionMapOf, sameNames } from "$lib/markdown";
@@ -197,8 +202,8 @@
 		failedNonces?: Set<string>;
 		/** The message being edited in its own row: its text becomes a box, and its hover bar goes. */
 		editingMessageId?: string | null;
-		/** Saves the edit of a message, in its own row. */
-		onSaveEdit?: (messageId: string, content: string) => void | Promise<void>;
+		/** Saves the edit of a message, in its own row: words for a refusal, false for the person's no. */
+		onSaveEdit?: (messageId: string, content: string) => void | string | false | Promise<void | string | false>;
 		isAtBottom?: boolean;
 		onUnreadMark?: (messageId: string) => void;
 		/** The custom emojis of every Space the user is in, by Space, as the reaction pickers show them. */
@@ -309,6 +314,9 @@
 		return true;
 	}
 
+	// A member's name as the list shows them, by their user ID: the start of the ID for one it doesn't know.
+	const memberName = (userId: string) => members.find((m) => m.id === userId)?.username ?? userId.slice(0, 8);
+
 	// The author a menu is about, as the member menu takes them: the member the list has, else (one who left, or whose
 	// page isn't here) the name their message has.
 	function authorOf(userId: string): MenuPerson {
@@ -347,9 +355,19 @@
 	let threadLoading = $state(false);
 	let threadError = $state("");
 	let threadMessages = $state.raw<Message[]>([]);
+	// A conversation's thread as the API answers it: its rows become messages as they draw, as the list's do (#613).
+	let threadRows = $state.raw<DirectMessage[]>([]);
 	let threadRootMessage = $state.raw<Message | null>(null);
-	// The thread as it is now, with the replies the list has since it loaded, the user's own being sent among them.
-	const threadShown = $derived(threadNow(threadMessages, messages));
+	// The thread as it is now, with the replies the list has since it loaded, the user's own being sent among them. A
+	// conversation's messages and their quotes come without their text, which this device's database holds: asked for
+	// as the thread draws, so a row its list let go is read again.
+	const threadShown = $derived.by(() => {
+		if (spaceId) return threadNow(threadMessages, messages);
+		const quoted = threadRows.flatMap((m) => m.referenced_message?.message_id ?? []);
+		want(channelId, [...threadRows.map((m) => m.id), ...quoted]);
+		const inConversation = $conversations.find((c) => c.id === channelId)?.members ?? [];
+		return threadNow(conversationThread(threadRows, inConversation, contentOf(channelId, $currentUser?.id)), messages);
+	});
 	// A reply that comes while the thread shows goes at its end, which scrolls into view.
 	let threadScrollEl = $state<HTMLElement | null>(null);
 	let threadCount = 0;
@@ -1078,14 +1096,16 @@
 		threadLoading = true;
 		threadError = "";
 		threadMessages = [];
+		threadRows = [];
 		threadRootMessage = message;
 
 		try {
 			// A conversation's thread has an endpoint of its own: channelId is the conversation there.
-			const thread = isConversation
-				? await getConversationMessageThread(channelId, message.id)
-				: await getMessageThread(channelId, message.id);
-			threadMessages = thread.map((m) => gatewayMessageToMessage(m, $gatewaySpaces));
+			if (isConversation) threadRows = await getConversationMessageThread(channelId, message.id);
+			else {
+				const thread = await getMessageThread(channelId, message.id);
+				threadMessages = thread.map((m) => gatewayMessageToMessage(m, $gatewaySpaces));
+			}
 		} catch (e) {
 			threadError = getApiError(e, t("chat_thread_load_failed"));
 		} finally {
@@ -1259,8 +1279,12 @@
 						!!$currentUser &&
 						editingMessageId !== message.id}
 					{@const cursorOn = keyboard.cursor === message.id}
-					{#if message.type === MessageType.PinNotice || callLine}
-						<!-- A notice: who pinned which message, or a call of the conversation that ended -->
+					{@const shareLine =
+						message.type === MessageType.HistoryShare && message.history_share
+							? sharedLine(message.author_name, message.history_share, $currentUser?.id, memberName)
+							: null}
+					{#if message.type === MessageType.PinNotice || callLine || shareLine}
+						<!-- A notice: who pinned which message, a call of the conversation that ended, or its history shared -->
 						<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
 						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<div
@@ -1275,6 +1299,8 @@
 								<PhoneMissedIcon class="text-duvet-danger size-3.5 shrink-0" />
 							{:else if callLine}
 								<PhoneIcon class="text-duvet-ink2 size-3.5 shrink-0" />
+							{:else if shareLine}
+								<HistoryIcon class="text-duvet-ink2 size-3.5 shrink-0" />
 							{:else}
 								<PinIcon class="text-duvet-ink2 size-3.5 shrink-0" />
 							{/if}
@@ -1287,6 +1313,8 @@
 							<p class="min-w-0 text-center">
 								{#if callLine}
 									<Rich key={callLine.key} values={callLine.values} tags={{ b: noticeName }} />
+								{:else if shareLine}
+									{shareLine}
 								{:else}
 									<Rich
 										key="chat_pin_notice"
@@ -1366,6 +1394,9 @@
 								{#if ephemeral}
 									{@render ephemeralNote(message)}
 								{/if}
+								{#if isFailed && message.unsent_note}
+									{@render unsentLine(message)}
+								{/if}
 							</div>
 							{#if isFailed}
 								{@render failedBar(message, mine)}
@@ -1416,6 +1447,9 @@
 										{channelId}
 									/>
 									{@render content(message, mine, isFailed, isMention, isHighlighted)}
+									{#if isFailed && message.unsent_note}
+										{@render unsentLine(message)}
+									{/if}
 									{#if isFailed}
 										{@render failedBar(message, mine)}
 									{:else if barShown}
@@ -1568,9 +1602,22 @@
 			onPreview={openPreview}
 			onInteract={isConversation ? undefined : (use) => interact(message, use)}
 		/>
+	{:else if message.loading}
+		<!-- A conversation's message the engine hasn't applied or read yet: neither empty nor waiting -->
+		<div class={flat ? "" : `${MESSAGE_CARD} px-3 py-2`}>
+			<div class="bg-duvet-secondary-fill h-4 w-40 animate-pulse rounded-full" aria-hidden="true"></div>
+			<span class="sr-only">{t("e2e_loading_message")}</span>
+		</div>
+	{:else if message.waiting}
+		<!-- A conversation's message this device doesn't hold yet -->
+		<div class={flat ? "" : `${MESSAGE_CARD} px-3 py-2`}>
+			<WaitingMessage />
+		</div>
 	{:else}
 		{#if editingMessageId === message.id}
 			<InlineMessageEditor
+				chat={channelId}
+				message={message.id}
 				content={message.content ?? ""}
 				{mentionMap}
 				{customEmojiMap}
@@ -1619,6 +1666,14 @@
 						: null}
 				/>
 			</div>
+		{/if}
+		{#if message.shared_by}
+			<!-- A conversation's message a shared history brought to this device -->
+			<span class="text-duvet-ink2 px-1 text-[11px]"
+				>{t("e2e_shared_by", {
+					name: memberName(message.shared_by),
+				})}</span
+			>
 		{/if}
 		<MessageCards content={message.content ?? ""} embeds={message.embeds} onPreview={(src) => openPreview(src)} />
 		<MessageAttachments {message} {channelName} onPreview={openPreview} />
@@ -1677,13 +1732,20 @@
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'
 				: 'top-1/2 left-full ml-2 -translate-y-1/2 data-above:top-auto data-above:bottom-full data-above:left-0 data-above:-mb-1 data-above:ml-0 data-above:translate-y-0'}"
 	>
-		<button type="button" class={buttonClass("quiet", "sm")} onclick={() => onRetry(message)}
-			>{t("chat_message_retry")}</button
-		>
+		{#if !message.unsent_note}
+			<button type="button" class={buttonClass("quiet", "sm")} onclick={() => onRetry(message)}
+				>{t("chat_message_retry")}</button
+			>
+		{/if}
 		<button type="button" class={buttonClass("quiet", "sm")} onclick={() => onDismiss(message.nonce!)}
 			>{t("chat_message_dismiss")}</button
 		>
 	</div>
+{/snippet}
+
+<!-- Why a message that didn't send can only be dismissed -->
+{#snippet unsentLine(message: Message)}
+	<p class="text-duvet-danger px-1 text-xs">{message.unsent_note}</p>
 {/snippet}
 
 <!-- The hover bar: the time of a bubble that isn't its group's last (that one has it under it), three reactions at
@@ -1871,6 +1933,7 @@
 		onProfile={member ? () => openAuthorProfile(member, anchor, messageId) : undefined}
 		{onMention}
 		onRemoveFromGroup={onRemoveMember}
+		conversationId={isConversation ? channelId : null}
 	/>
 {/snippet}
 

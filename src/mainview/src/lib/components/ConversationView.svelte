@@ -1,27 +1,40 @@
 <script lang="ts" module>
 	import { dmMessages } from "$lib/stores.svelte";
 	import { forgetUnlisted } from "$lib/uploads";
+	import { myFileLimit } from "$lib/api/user";
+	import type { OutgoingFile } from "$lib/e2e/engine/files";
 	import type { AllowedMentions, MessageReference } from "$lib/types";
 
 	// Which sends failed, and what each message being sent was sent with besides its text (its files, reply, sticker,
-	// and the reply's mention, or a voice note's audio), so that a retry sends it whole, as Chat's retryData does for a
-	// room's. By nonce, and apart from the view, which goes with its tab: a failure can come after it's gone, and its
-	// message stays in the conversation's list, for its Retry when the conversation shows again.
+	// and the reply's mention), so that a retry sends it whole, as Chat's retryData does for a room's. By nonce, and
+	// apart from the view, which goes with its tab: a failure can come after it's gone, and its message stays in the
+	// conversation's list, for its Retry when the conversation shows again.
 	let failedNonces = $state(new Set<string>());
 	const dmRetryData = new Map<
 		string,
 		{
 			ref?: MessageReference;
 			files?: File[];
+			/** Its files as they go (lib/e2e/thumbnails.ts), worked out at its first send, which a Retry sends again. */
+			outgoing?: OutgoingFile[];
 			stickerAttachmentId?: string;
 			allowedMentions?: AllowedMentions;
-			voiceNote?: Blob;
 			/** The draft it came from: the conversation's, or one of its threads'. */
 			draft?: string;
 		}
 	>();
 	// A send's retry data goes once its message is in no list any more: nothing could retry or dismiss it (#323).
 	dmMessages.subscribe((all) => forgetUnlisted(dmRetryData, all));
+
+	// The cap of where the person's files go (their active bucket's, else their storage's), which the message box holds
+	// each sealed file to; read again a minute on, for a bucket made active meanwhile. Unknown, the API's 413 says it.
+	let fileLimitRead: { at: number; limit: Promise<number | null> } | null = null;
+	function fileLimitNow(): Promise<number | null> {
+		if (!fileLimitRead || Date.now() - fileLimitRead.at > 60_000) {
+			fileLimitRead = { at: Date.now(), limit: myFileLimit().catch(() => null) };
+		}
+		return fileLimitRead.limit;
+	}
 </script>
 
 <script lang="ts">
@@ -58,16 +71,10 @@
 		getDirectMessages,
 		getDirectMessageById,
 		getDirectMessagesAfter,
-		sendDirectMessage,
-		sendDMVoiceNote,
 		sendConversationTyping,
 		sendConversationRecording,
-		updateDirectMessage,
 		deleteDirectMessage,
-		addConversationMember,
-		removeConversationMember,
 		updateConversation,
-		leaveConversation,
 		ackConversation,
 		type Conversation,
 		type ConversationMember,
@@ -78,13 +85,21 @@
 	import { toast } from "$lib/stores/toast.svelte";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { promptDialog } from "$lib/stores/prompt.svelte";
-	import { getApiError } from "$lib/api/api";
+	import { FetchError, getApiError, PausedError } from "$lib/api/api";
+	import { CoreError } from "$lib/e2e/errors";
+	import { confirmRestart, refusalWords } from "$lib/e2e/member-changes";
+	import { drawnRows, pageRows } from "$lib/e2e/engine/content";
+	import { FilesGone, gifFile, sealedSize, shownFile } from "$lib/e2e/engine/files";
+	import { gifBytes, outgoingFiles } from "$lib/e2e/thumbnails";
+	import { decryptedFiles } from "$lib/e2e/decrypted-files.svelte";
+	import { voiceNoteFacts } from "$lib/audio/waveform";
+	import { putBack, withoutDeletedReply, type SentDraft } from "$lib/drafts";
+	import { CANCELLED, sendFollowed, sentBeforeCancel, withoutSending } from "$lib/uploads";
+	import { contentOf, dropTyped, keepTyped, letGo, moveTyped, want } from "$lib/e2e/conversation-content.svelte";
 	import { t } from "$lib/i18n";
 	import { formatList, formatNumber } from "$lib/i18n/format";
 	import { groupActions } from "$lib/groups";
 	import { withSentMessage } from "$lib/arrivals";
-	import { putBack, withoutDeletedReply, type SentDraft } from "$lib/drafts";
-	import { CANCELLED, sendFollowed, withoutSending } from "$lib/uploads";
 	import {
 		dividerPastWindow,
 		inWindow,
@@ -113,6 +128,37 @@
 	import { getAvatarURL } from "$lib/common/common";
 	import { activityLine, shownActivities } from "$lib/activity";
 	import ChatIntro from "$lib/components/ChatIntro.svelte";
+	import ConversationState from "$lib/components/e2e/ConversationState.svelte";
+	import ConversationStart from "$lib/components/e2e/ConversationStart.svelte";
+	import ConversationUnavailable, { unavailableHere } from "$lib/components/e2e/ConversationUnavailable.svelte";
+	import { isElectrobunWindow } from "$lib/electrobun-rpc";
+	import KeyChangeNotice from "$lib/components/e2e/KeyChangeNotice.svelte";
+	import SharedHistoryOffer from "$lib/components/e2e/SharedHistoryOffer.svelte";
+	import VerifiedMark from "$lib/components/e2e/VerifiedMark.svelte";
+	import { safetyNumberRequest } from "$lib/e2e/encryption.svelte";
+	import { changedIn, waitingForYes, type KeyChange } from "$lib/e2e/engine/contacts";
+	import {
+		acceptMembers,
+		addMember,
+		closeKeyChange,
+		confirmKeyChanges,
+		keyChangesIn,
+		deleteEncrypted,
+		discardEncrypted,
+		dismissShared,
+		editEncrypted,
+		encryption,
+		heldBeforeEncrypted,
+		importShared,
+		leaveConversation,
+		openConversation,
+		pendingEncrypted,
+		removeMember as removeGroupMember,
+		restartGroup,
+		sendEncrypted,
+	} from "$lib/e2e/engine.svelte";
+	import { MAX_MEMBERS } from "$lib/e2e/engine/members";
+	import { getBotUser } from "$lib/api/developer";
 	import { buttonClass, pillClass } from "$lib/components/ui/recipes";
 	import Menu from "$lib/components/ui/Menu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
@@ -147,6 +193,8 @@
 	let loadFailed = $state(false);
 	let isLoadingMore = $state(false);
 	let hasMore = $state(true);
+	// The cap of where the person's files go, once read (fileLimitNow).
+	let fileLimit = $state<number | null>(null);
 	let isAtBottom = $state(false);
 	let convUnreadAfter = $state<string | null>(null);
 	const ackedConvMsgId = new Map<string, string>();
@@ -160,6 +208,63 @@
 	const actionsOnGroup = $derived(groupActions(conversation, me?.id));
 	const isInCall = $derived($activeCall?.state === "connected" && $activeCall?.conversationId === conversation.id);
 	const hasOngoingCall = $derived($conversationsWithCalls.has(conversation.id));
+
+	// Its encrypted group (PLAN-E2E-CLIENTES.md, «Entrar a un grupo»): it goes on as the view opens, made here where this
+	// user may; what the conversation says of it shows over its message box.
+	$effect(() => {
+		const convId = conversation.id;
+		untrack(() => {
+			openConversation(convId).catch((error: unknown) =>
+				console.error("[e2e] The conversation's group didn't open:", error),
+			);
+		});
+	});
+	const groupState = $derived(encryption.conversations[conversation.id] ?? null);
+	// Where this app can't open encrypted conversations (a platform or a browser without the core, a client too old), its
+	// messages can't load and its box can't send: the conversation says why in their place.
+	const unavailable = $derived(unavailableHere(encryption.state));
+	/** A member's name as the app shows it, by their user ID. */
+	function memberName(userId: string): string {
+		const member = conversation.members.find((m) => m.user_id === userId)?.user;
+		return member?.alias ?? member?.username ?? userId;
+	}
+	// The other person of a DM, whose mark shows among its actions once the person verified them (Task 28): as the
+	// engine observes them when the conversation opens.
+	const dmPartner = $derived(
+		conversation.type === 2 ? null : (conversation.members.find((m) => m.user_id !== me?.id)?.user_id ?? null),
+	);
+
+	// The changed keys of this conversation's people, as the engine says them: its group's users on this device, with
+	// those the API lists (Task 28's review, I1). Asked again as the contacts or the members change.
+	let changesHere = $state.raw<Record<string, KeyChange>>({});
+	$effect(() => {
+		const convId = conversation.id;
+		void encryption.contacts;
+		void conversation.members;
+		void keyChangesIn(convId).then((changes) => {
+			if (conversation.id === convId) changesHere = changes;
+		});
+	});
+
+	// A verified contact's changed key (Task 28, decision 25): before what goes here next, the person is asked, naming
+	// them; their yes, to the changes they were shown, lets it go, and what waited with it. True when nothing waits.
+	async function askBeforeSend(): Promise<boolean> {
+		const changes = await keyChangesIn(conversation.id);
+		const waiting = waitingForYes(changes, Object.keys(changes));
+		if (!waiting.length) return true;
+		let yes = false;
+		await confirmAction(heldFor(waiting), t("e2e_send_anyway"), async () => {
+			await confirmKeyChanges(waiting.map((user) => ({ user, change: changes[user]?.change ?? "" })));
+			yes = true;
+		});
+		return yes;
+	}
+	/** What waits for the person's yes says, naming whom it waits for. */
+	const heldFor = (users: string[]) => t("e2e_key_changed_verified", { name: formatList(users.map(memberName)) });
+	const ownerName = $derived.by(() => {
+		const owner = conversation.members.find((member) => member.user_id === conversation.owner_id)?.user;
+		return owner?.alias ?? owner?.username ?? "";
+	});
 	// Not for the call this client shows, in it or on the call card (offersJoin).
 	const canJoinCall = $derived(offersJoin(conversation.id, hasOngoingCall, $activeCall));
 	// The user's own call, placed on another device, still rings the others: it shows as calling from there, and Join
@@ -231,25 +336,51 @@
 		return friend.sender_id === user?.id ? friend.recipient_id : friend.sender_id;
 	}
 
+	// A group has 20 members at most, its owner among them (decision 17): a full one takes no one, which the sheet says
+	// before anything is asked.
+	const groupFull = $derived(conversation.members.length >= MAX_MEMBERS);
+
 	function openAddMemberModal() {
 		const memberIds = new Set(conversation.members.map((m) => m.user_id));
 		eligibleFriends = get(friends).filter((f) => !memberIds.has(getFriendOtherId(f)));
 		showAddMemberModal = true;
-		addMemberError = "";
+		addMemberError = groupFull ? t("e2e_group_full") : "";
 	}
 
+	// The owner's addition, one commit of exactly that user through the encryption engine (PLAN-E2E-CLIENTES.md, Task
+	// 22), whose devices come in by its welcome.
 	async function handleAddMember(userId: string) {
 		addMemberLoading = true;
 		addMemberError = "";
 		try {
-			const newMember = await addConversationMember(conversation.id, userId);
+			const newMember = await addMember(conversation.id, userId);
 			onMemberAdded?.(newMember);
 			showAddMemberModal = false;
 		} catch (err) {
-			addMemberError = getApiError(err, t("people_group_add_member_failed"));
+			addMemberError = refusalWords(err, t("people_group_add_member_failed"));
 		} finally {
 			addMemberLoading = false;
 		}
+	}
+
+	// A user's name as the app shows it: a member's; one who left, as the API has them, or their ID without that.
+	async function nameOf(userId: string): Promise<string> {
+		const member = conversation.members.find((m) => m.user_id === userId)?.user;
+		if (member) return member.alias ?? member.username;
+		const user = await getBotUser(userId).catch(() => null);
+		return user?.alias ?? user?.username ?? userId;
+	}
+
+	// Restart encryption (#46's client rule): whom it leaves out named first, and it goes only on the person's yes
+	// (lib/e2e/member-changes.ts), in the app's dialog; a refusal is a toast.
+	function restartEncryption() {
+		const convId = conversation.id;
+		return confirmRestart({
+			restart: (confirmed) => restartGroup(convId, confirmed),
+			nameOf,
+			confirm: confirmAction,
+			refused: (text) => toast(text, "error"),
+		});
 	}
 
 	async function renameGroup() {
@@ -272,50 +403,113 @@
 		}
 	}
 
-	// A failure shows in the dialog, which stays. Done, the group goes here, its call too, whatever the gateway has said.
+	// A failure shows in the dialog, which stays, in the app's words. Done, the group goes here, its call too, whatever
+	// the gateway has said.
 	function leaveGroup() {
 		const convId = conversation.id;
 		void confirmAction(
 			t("people_group_leave_confirm"),
 			t("people_group_leave_action"),
 			async () => {
-				await leaveConversation(convId);
+				await leaveConversation(convId).catch((err: unknown) => {
+					throw new Error(refusalWords(err, t("e2e_leave_failed")), { cause: err });
+				});
 				conversationLeft(convId);
 			},
 			t("people_group_leave_busy"),
 		);
 	}
 
-	// Map DirectMessage → Message for MessageList
-	function toMessage(msg: DirectMessage): Message {
-		return directMessageToMessage(msg, conversation.members);
+	// What this device holds of the conversation's messages, the person's typed text of their own, and how far its queue
+	// is applied (PLAN-E2E-CLIENTES.md, «La vista de una conversación»).
+	const onDevice = $derived(contentOf(conversation.id, me?.id));
+
+	// Map DirectMessage → Message for MessageList: an encrypted message's text, and its quote's, are what this device's
+	// own database holds of them, asked for as they show.
+	function toMessage(msg: DirectMessage): Message | null {
+		const quoted = msg.referenced_message?.message_id;
+		want(conversation.id, [...(msg.seq === undefined ? [] : [msg.id]), ...(quoted ? [quoted] : [])]);
+		return directMessageToMessage(msg, conversation.members, onDevice);
 	}
 
-	// Cache mapped messages to avoid re-creating objects on every store update
-	const messageCache = new Map<string, Message>();
-	const messages = $derived.by(() => {
+	// The rows the chat draws: an encrypted row from before the user joined that this device doesn't hold gives way to
+	// the notice at the chat's start (Ruling 15), and what's older than it is all from before too.
+	const drawn = $derived.by(() => {
 		const all = $dmMessages[conversation.id] ?? [];
 		// While newer messages are still to load below a jump's pages, what came live past them waits for the pages.
 		const raw = hasMoreBelow ? inWindow(all, loadedBelowTo) : all;
+		want(
+			conversation.id,
+			raw.filter((m) => m.seq !== undefined).map((m) => m.id),
+		);
+		const joined = conversation.members.find((m) => m.user_id === me?.id)?.id;
+		return drawnRows(raw, joined, onDevice);
+	});
+	const beforeJoining = $derived(drawn.beforeJoining);
+
+	// The oldest numbered row loaded, which the pages go on from while the device holds something older (I4: a member
+	// who left and came back holds their messages from before, past the rows of their absence the notice stands for).
+	const oldestSeq = $derived.by(() => {
+		let oldest: number | null = null;
+		for (const m of $dmMessages[conversation.id] ?? [])
+			if (m.seq !== undefined && (oldest === null || m.seq < oldest)) oldest = m.seq;
+		return oldest;
+	});
+	let olderHeld = $state(false);
+	$effect(() => {
+		const convId = conversation.id;
+		const oldest = oldestSeq;
+		// Asked again as the rows the device holds change: a shared history brings older ones (Task 30).
+		void drawn.rows.length;
+		if (!beforeJoining || oldest === null) {
+			olderHeld = false;
+			return;
+		}
+		let current = true;
+		heldBeforeEncrypted(convId, oldest)
+			.then((held) => {
+				if (current) olderHeld = held;
+			})
+			.catch(() => {
+				if (current) olderHeld = false;
+			});
+		return () => {
+			current = false;
+		};
+	});
+
+	// Cache mapped messages to avoid re-creating objects on every store update: again when the API's row changed (the
+	// list's rows are never changed in place), or what the device holds of it or of its quote, its typed text, or, for a
+	// row it doesn't hold, how far the queue is applied.
+	const messageCache = new Map<
+		string,
+		{ message: Message; raw: DirectMessage; held: unknown; typed: unknown; quoted: unknown; through: unknown }
+	>();
+	const messages = $derived.by(() => {
+		const raw = drawn.rows;
 		const seen = new Set<string>();
 		const result: Message[] = [];
 		for (const msg of raw) {
 			seen.add(msg.id);
-			const cached = messageCache.get(msg.id);
+			const held = onDevice.held(msg.id);
+			const typed = onDevice.typed(msg.id, msg.author_id);
+			const quotedId = msg.referenced_message?.message_id;
+			const quoted = quotedId ? onDevice.held(quotedId) : undefined;
+			const through = held === null ? onDevice.through() : null;
+			const entry = messageCache.get(msg.id);
 			if (
-				cached &&
-				cached.content === msg.content &&
-				cached.updated_at === msg.updated_at &&
-				cached.attachments === msg.attachments &&
-				cached.reactions === msg.reactions &&
-				cached.embeds === msg.embeds &&
-				cached.pinned_at === (msg.pinned_at ?? null) &&
-				cached.referenced_message === (msg.referenced_message ?? null)
+				entry?.raw === msg &&
+				entry.held === held &&
+				entry.typed === typed &&
+				entry.quoted === quoted &&
+				entry.through === through
 			) {
-				result.push(cached);
+				result.push(entry.message);
 			} else {
 				const mapped = toMessage(msg);
-				messageCache.set(msg.id, mapped);
+				// A row the conversation doesn't draw (#575) isn't listed.
+				if (!mapped) continue;
+				messageCache.set(msg.id, { message: mapped, raw: msg, held, typed, quoted, through });
 				result.push(mapped);
 			}
 		}
@@ -347,7 +541,7 @@
 			dmMessages.update((all) => {
 				const existing = all[convId] ?? [];
 				const existingIds = new Set(existing.map((m) => m.id));
-				const newMsgs = fetched.filter((m) => !existingIds.has(m.id));
+				const newMsgs = pageRows(fetched).filter((m) => !existingIds.has(m.id));
 				return { ...all, [convId]: [...newMsgs, ...existing] };
 			});
 			// The newest page: the list reaches the present.
@@ -443,7 +637,7 @@
 
 			const allIds = new Set<string>();
 			const combined: DirectMessage[] = [];
-			for (const m of [...rawAbove, anchor, ...rawBelow]) {
+			for (const m of pageRows([...rawAbove, anchor, ...rawBelow])) {
 				if (!allIds.has(m.id)) {
 					allIds.add(m.id);
 					combined.push(m);
@@ -485,7 +679,7 @@
 			dmMessages.update((all) => {
 				const existing = all[convId] ?? [];
 				const existingIds = new Set(existing.map((m) => m.id));
-				return { ...all, [convId]: [...existing, ...fetched.filter((m) => !existingIds.has(m.id))] };
+				return { ...all, [convId]: [...existing, ...pageRows(fetched).filter((m) => !existingIds.has(m.id))] };
 			});
 			hasMoreBelow = fetched.length >= 100;
 		} catch (err) {
@@ -521,13 +715,53 @@
 			hasMoreBelow = false;
 			loadedBelowTo = "";
 			belowFailedAt = 0;
-			dmMessages.update((all) => ({ ...all, [convId]: withPresent(all[convId] ?? [], fetched) }));
+			dmMessages.update((all) => ({ ...all, [convId]: withPresent(all[convId] ?? [], pageRows(fetched)) }));
 			listFetched = true;
 			return true;
 		} catch (err) {
 			console.error("[DM] Failed to load the newest messages:", err);
 			return false;
 		}
+	}
+
+	// The row a send of the person's shows until the API's message takes its place: its text kept apart from the row, in
+	// memory alone, and its reply to the message the list has (whose quote's text is the device's).
+	function pendingRow(
+		convId: string,
+		nonce: string,
+		content: string,
+		ref: MessageReference | undefined,
+		stickerAttachmentId: string | undefined,
+		at = new Date().toISOString(),
+	): DirectMessage {
+		const refMsg = ref?.message_id ? (get(dmMessages)[convId] ?? []).find((m) => m.id === ref.message_id) : null;
+		// What the person typed shows from memory, never from the row (lib/e2e/conversation-content.svelte.ts).
+		keepTyped(convId, nonce, content);
+		return {
+			id: nonce,
+			conversation_id: convId,
+			author_id: get(currentUser)?.id ?? "",
+			content: null,
+			type: 0,
+			created_at: at,
+			updated_at: at,
+			nonce,
+			known_newest: newestKnownIn(convId),
+			referenced_message: refMsg
+				? {
+						type: 0,
+						message_id: refMsg.id,
+						room_id: null,
+						space_id: null,
+						content: null,
+						author_id: refMsg.author_id,
+						author_name: refMsg.user?.alias ?? refMsg.user?.username ?? refMsg.author_id.slice(0, 8),
+						author_avatar: refMsg.user?.avatar ?? null,
+						created_at: refMsg.created_at,
+					}
+				: null,
+			sticker_attachment_id: stickerAttachmentId ?? null,
+		};
 	}
 
 	async function dmHandleSend(
@@ -539,57 +773,21 @@
 		allowedMentions?: AllowedMentions,
 		draft = conversation.id,
 	) {
-		const user = get(currentUser);
-		if (!user) return;
+		if (!get(currentUser)) return;
 		const convId = conversation.id;
-		const isoNow = new Date().toISOString();
-		const allMsgs = get(dmMessages)[convId] ?? [];
-		const refMsg = ref?.message_id ? allMsgs.find((m) => m.id === ref.message_id) : null;
-		const pending: DirectMessage = {
-			id: nonce,
-			conversation_id: convId,
-			author_id: user.id,
-			content,
-			type: 0,
-			created_at: isoNow,
-			updated_at: isoNow,
-			nonce,
-			known_newest: newestKnownIn(convId),
-			referenced_message: refMsg
-				? {
-						type: 0,
-						message_id: refMsg.id,
-						room_id: null,
-						space_id: null,
-						content: refMsg.content,
-						author_id: refMsg.author_id,
-						author_name: refMsg.user?.alias ?? refMsg.user?.username ?? refMsg.author_id.slice(0, 8),
-						author_avatar: refMsg.user?.avatar ?? null,
-						created_at: refMsg.created_at,
-					}
-				: null,
-			attachments:
-				files?.map((f) => ({
-					id: "",
-					message_id: "",
-					filename: f.name,
-					content_type: f.type || "application/octet-stream",
-					size_bytes: f.size,
-					created_at: isoNow,
-					pending: true,
-				})) ?? null,
-			sticker_attachment_id: stickerAttachmentId ?? null,
-		};
-		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), pending] }));
+		const row = { ...pendingRow(convId, nonce, content, ref, stickerAttachmentId), attachments: pendingFiles(files) };
+		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), row] }));
 		dmRetryData.set(nonce, { ref, files, stickerAttachmentId, allowedMentions, draft });
-		// What a Cancel of its upload gives back to the draft, its reply as the list shows it: read now, as the view can be
-		// gone by then.
-		const fromDraft = sentDraft(content, files, ref, allowedMentions);
-		const real = await sendFollowed(nonce, files, (upload) =>
-			sendDirectMessage(convId, content, nonce, ref, files, undefined, stickerAttachmentId, allowedMentions, upload),
-		);
-		if (real === CANCELLED) dmCancelled(convId, nonce, fromDraft, draft);
-		else showSent(convId, nonce, real);
+		await sendHere(convId, nonce, content, sentDraft(content, files, ref, allowedMentions));
+	}
+
+	// A send's files as its row shows them while they go up: its bars measure what goes, their sealed bytes.
+	function pendingFiles(files: File[] | undefined, at = new Date().toISOString()): DirectMessage["attachments"] {
+		if (!files?.length) return null;
+		return files.map((f) => ({
+			...{ id: "", message_id: "", filename: f.name, content_type: f.type || "application/octet-stream" },
+			...{ size_bytes: sealedSize(f.size), created_at: at, pending: true },
+		}));
 	}
 
 	// What a send took from the conversation's draft, for its Cancel: the reply's message is found in the list by its
@@ -608,24 +806,67 @@
 		};
 	}
 
-	// What follows a send of this window's that the API took: its retry data goes, and the API's copy takes the place of
-	// its pending one, by its nonce, as DM_MESSAGE_CREATE's does. That event can be missed, and the message would stay
-	// pending.
-	function showSent(convId: string, nonce: string, real: DirectMessage) {
-		dmRetryData.delete(nonce);
-		knowMessage(convId, real.id);
-		dmMessages.update((all) => {
-			const existing = all[convId] ?? [];
-			const shown = withSentMessage(existing, nonce, real);
-			return shown === existing ? all : { ...all, [convId]: shown };
-		});
+	// What the person reads of a message that didn't send: the pause's and the size's own words, else the API's.
+	function unsentNote(err: unknown): string {
+		if (err instanceof PausedError) return t("e2e_paused");
+		if (err instanceof FilesGone) return t("e2e_files_gone");
+		if (err instanceof CoreError && err.code === "not_ready") return t("e2e_not_ready");
+		if (err instanceof CoreError && err.code === "too_many_waiting") return t("e2e_too_many_waiting");
+		if (err instanceof CoreError && err.code === "too_large") return t("e2e_too_long");
+		if (err instanceof CoreError && err.code === "key_changed") return heldFor(err.users ?? []);
+		if (err instanceof CoreError && err.code === "other_members") return t("e2e_members_changed");
+		if (err instanceof CoreError && err.code === "other_tab") return t("e2e_other_tab");
+		return err instanceof FetchError ? getApiError(err, t("people_dm_send_failed")) : t("people_dm_send_failed");
 	}
 
-	// As a room's (Chat's cancelled): a send whose upload was cancelled leaves the conversation's list, and what it took
-	// from its draft (into: the conversation's, or one of its threads') goes back, unless DM_MESSAGE_CREATE has replaced
-	// it, the message posted after all.
-	function dmCancelled(convId: string, nonce: string, fromDraft: SentDraft, into = convId) {
+	// A message of the person's, through the encryption engine (PLAN-E2E-CLIENTES.md, «Enviar»): encrypted, sent after
+	// what waits here, and the API's copy in its pending row's place; one that went already leaves it. One that didn't
+	// go stays on the device and in the list, with Retry and Dismiss (what this rejects with says why). Its files go
+	// sealed («Adjuntos»), their upload followed (lib/uploads), and a Cancel of it is the message's Dismiss.
+	async function sendHere(convId: string, nonce: string, text: string, fromDraft?: SentDraft) {
+		const saved = dmRetryData.get(nonce);
+		let real: DirectMessage | null | typeof CANCELLED;
+		try {
+			real = await sendFollowed(nonce, saved?.files, async (upload) => {
+				// Followed from the start, so its Cancel is there while its thumbnails are made (a video's frame takes time).
+				if (saved && !saved.outgoing && saved.files?.length) saved.outgoing = await outgoingFiles(saved.files);
+				upload?.signal?.throwIfAborted();
+				const files = saved?.outgoing;
+				return sendEncrypted(
+					{
+						...{ conversation_id: convId, nonce },
+						...(text ? { text } : {}),
+						...(saved?.ref ? { message_reference: saved.ref } : {}),
+						...(saved?.allowedMentions ? { allowed_mentions: saved.allowedMentions } : {}),
+						...(saved?.stickerAttachmentId ? { sticker_attachment_id: saved.stickerAttachmentId } : {}),
+						...(files?.length ? { files } : {}),
+					},
+					upload,
+				);
+			});
+		} catch (err) {
+			throw new Error(unsentNote(err), { cause: err });
+		}
+		if (real === CANCELLED) return dmCancelled(convId, nonce, fromDraft, saved?.draft);
+		if (real) showSent(convId, nonce, real);
+		else dropPending(convId, nonce);
+	}
+
+	// A Cancel of a send's upload: the message lets go of this device too (its Dismiss), it leaves the list, and what it
+	// took from its draft (into: the conversation's, or one of its threads') goes back. One the conversation's queue says
+	// went after all, its whole body up before the Cancel, shows as the API's copy, and the person is told.
+	async function dmCancelled(convId: string, nonce: string, fromDraft: SentDraft | undefined, into = convId) {
 		dmRetryData.delete(nonce);
+		const went = await discardEncrypted(convId, nonce).catch((error: unknown) => {
+			console.error("[e2e] A cancelled message wasn't dropped from this device:", error);
+			return null;
+		});
+		if (went) {
+			toast(sentBeforeCancel(), "info");
+			const real = await getDirectMessageById(convId, went).catch(() => null);
+			if (real) showSent(convId, nonce, real);
+			return;
+		}
 		let sending: DirectMessage | undefined;
 		dmMessages.update((all) => {
 			const list = all[convId] ?? [];
@@ -634,116 +875,184 @@
 			sending = list.find((m) => m.id === nonce);
 			return { ...all, [convId]: kept };
 		});
-		if (sending) putBack(convId, nonce, withoutDeletedReply(fromDraft, sending), into);
+		dropTyped(convId, nonce);
+		if (sending && fromDraft) putBack(convId, nonce, withoutDeletedReply(fromDraft, sending), into);
 	}
 
-	async function dmSaveEdit(messageId: string, content: string) {
-		const convId = conversation.id;
-		const updated = await updateDirectMessage(convId, messageId, content);
+	// What follows a send of this window's that the API took: its retry data goes, and the API's copy takes the place of
+	// its pending one, by its nonce, as DM_MESSAGE_CREATE's does. That event can be missed, and the message would stay
+	// pending.
+	function showSent(convId: string, nonce: string, real: DirectMessage) {
+		dmRetryData.delete(nonce);
+		moveTyped(convId, nonce, real.id);
+		knowMessage(convId, real.id);
 		dmMessages.update((all) => {
 			const existing = all[convId] ?? [];
-			return { ...all, [convId]: existing.map((m) => (m.id === messageId ? { ...m, ...updated } : m)) };
+			const shown = withSentMessage(existing, nonce, real);
+			return shown === existing ? all : { ...all, [convId]: shown };
 		});
 	}
 
+	// A pending row leaves the list: dismissed, or its message went already.
+	function dropPending(convId: string, nonce: string) {
+		dmRetryData.delete(nonce);
+		dropTyped(convId, nonce);
+		dmMessages.update((all) => ({ ...all, [convId]: (all[convId] ?? []).filter((m) => m.id !== nonce) }));
+	}
+
+	// The person's messages this device still sends here, which no send of this window's shows (the app started again,
+	// or another tab sent them): at the list's end, with Retry and Dismiss, as a send that failed. The engine may send
+	// them on its own meanwhile, and the API's copy then takes their place (lib/e2e/engine.svelte.ts).
+	async function showWaiting(convId: string) {
+		let waiting: Awaited<ReturnType<typeof pendingEncrypted>>;
+		try {
+			waiting = await pendingEncrypted(convId);
+		} catch {
+			return;
+		}
+		const listed = new Set((get(dmMessages)[convId] ?? []).map((m) => m.nonce));
+		const rows: DirectMessage[] = [];
+		for (const row of waiting) {
+			const nonce = row.nonce ?? "";
+			if (gone || !nonce || listed.has(nonce)) continue;
+			const { message_reference: ref, sticker_attachment_id: sticker, allowed_mentions: allowedMentions } = row;
+			dmRetryData.set(nonce, { ref, stickerAttachmentId: sticker, allowedMentions, draft: convId });
+			const at = new Date(row.sent_at).toISOString();
+			// Its files by the names and sizes its message gives them, as they wait to go up.
+			const files = row.attachments.flatMap((raw) => {
+				const file = shownFile(raw);
+				if (!file) return [];
+				return [
+					{
+						...{ id: "", message_id: "", filename: file.name, content_type: file.said },
+						...{ size_bytes: sealedSize(file.size), created_at: at, pending: true },
+					},
+				];
+			});
+			const waitingRow = pendingRow(convId, nonce, row.text ?? "", ref, sticker, at);
+			// Its files went with the app: it can only be dismissed, which it says at once (task 18's review, M5).
+			if (row.files_gone) rows.push({ ...waitingRow, attachments: null, unsent_note: t("e2e_files_gone") });
+			else rows.push({ ...waitingRow, attachments: files.length ? files : null });
+		}
+		if (rows.length === 0) return;
+		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), ...rows] }));
+		failedNonces = new Set([...failedNonces, ...rows.map((row) => row.id)]);
+	}
+
+	// An edit of the person's message: this device's database shows it at once, and the engine sends it, whose answer
+	// this doesn't wait for. A no to the question before it keeps the edit box, and what was typed in it (Chat's
+	// saveEdit); so does the engine's refusal, which the box says (T-M1), as nothing was made of it.
+	async function dmSaveEdit(messageId: string, content: string): Promise<boolean | string> {
+		if (!(await askBeforeSend())) return false;
+		try {
+			await editEncrypted(conversation.id, messageId, content);
+			return true;
+		} catch (error) {
+			console.error("[e2e] An edit wasn't made:", error);
+			return editRefusal(error);
+		}
+	}
+
+	// What an edit the engine didn't make says at its message: the view's words when its group differs.
+	function editRefusal(err: unknown): string {
+		if (err instanceof CoreError && err.code === "other_members") return t("e2e_members_changed");
+		return t("e2e_edit_failed");
+	}
+
+	// A notice (no seq: a pin's, a call's, a share's) is deleted as before; an encrypted message with its author's
+	// tombstone, which this device's database takes at once.
 	async function dmDelete(messageId: string) {
 		const convId = conversation.id;
-		await deleteDirectMessage(convId, messageId);
+		const row = (get(dmMessages)[convId] ?? []).find((m) => m.id === messageId);
+		if (row && row.seq === undefined) await deleteDirectMessage(convId, messageId);
+		else await deleteEncrypted(convId, messageId);
+		// What this device decrypted of its files goes with it.
+		decryptedFiles.forgetMessage(messageId);
 		dmMessages.update((all) => ({
 			...all,
 			[convId]: (all[convId] ?? []).filter((m) => m.id !== messageId),
 		}));
 	}
 
-	function dmRetry(message: Message) {
+	// Retry: the same nonce, so the device sends the same bytes again, or makes them again when no member could open
+	// them any more.
+	async function dmRetry(message: Message) {
+		if (!(await askBeforeSend())) return;
 		const convId = conversation.id;
-		const nonce = message.nonce!;
+		const nonce = message.nonce ?? message.id;
 		const saved = dmRetryData.get(nonce);
+		const fromDraft = sentDraft(message.content ?? "", saved?.files, saved?.ref, saved?.allowedMentions);
 		failedNonces = new Set([...failedNonces].filter((n) => n !== nonce));
-		// A voice note goes again as one: its audio, not its empty text.
-		if (saved?.voiceNote) {
-			sendDMVoiceNote(convId, saved.voiceNote, nonce)
-				.then((real) => showSent(convId, nonce, real))
-				.catch((err) => {
-					failedNonces = new Set(failedNonces).add(nonce);
-					toast(getApiError(err, t("people_dm_voice_note_failed")), "error");
-				});
+		sendHere(convId, nonce, message.content ?? "", fromDraft).catch((err) => {
+			failedNonces = new Set(failedNonces).add(nonce);
+			toast(getApiError(err, t("people_dm_send_failed")), "error");
+		});
+	}
+
+	// Dismiss: the message never reached the API, and the device drops its copy too.
+	function dmDismiss(nonce: string) {
+		const convId = conversation.id;
+		failedNonces = new Set([...failedNonces].filter((n) => n !== nonce));
+		dropPending(convId, nonce);
+		void dismissed(convId, nonce);
+	}
+
+	// One the conversation's queue says went after all (its answer and its event lost) shows as the API's copy, as its
+	// answer would have shown it.
+	async function dismissed(convId: string, nonce: string) {
+		try {
+			const went = await discardEncrypted(convId, nonce);
+			if (!went) return;
+			const real = await getDirectMessageById(convId, went);
+			knowMessage(convId, real.id);
+			dmMessages.update((all) => {
+				const existing = all[convId];
+				if (!existing || existing.some((m) => m.id === real.id)) return all;
+				return { ...all, [convId]: [...existing, real] };
+			});
+		} catch (error) {
+			console.error("[e2e] A dismissed message wasn't dropped from this device, or its copy wasn't shown:", error);
+		}
+	}
+
+	// A voice note, as its convention has it (PLAN-E2E-CLIENTES.md, its conventions between clients): a message without
+	// text, its one audio file sealed with its duration and its waveform. Without them (its audio didn't decode here) it
+	// goes as an audio file.
+	async function dmVoiceNote(blob: Blob) {
+		const convId = conversation.id;
+		if (!get(currentUser)) return;
+		const nonce = crypto.randomUUID();
+		const note = { ...pendingRow(convId, nonce, "", undefined, undefined), type: MessageType.Voice };
+		const attachments = pendingFiles([new File([blob], "voice-note.webm", { type: blob.type || "audio/webm" })]);
+		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), { ...note, attachments }] }));
+		const facts = await voiceNoteFacts(blob).catch(() => null);
+		dmRetryData.set(nonce, { outgoing: [{ file: blob, name: "voice-note.webm", ...facts }], draft: convId });
+		// A no keeps the note, waiting with Retry and Dismiss.
+		if (!(await askBeforeSend())) {
+			failedNonces = new Set(failedNonces).add(nonce);
 			return;
 		}
-		const fromDraft = sentDraft(message.content ?? "", saved?.files, saved?.ref, saved?.allowedMentions);
-		sendFollowed(nonce, saved?.files, (upload) =>
-			sendDirectMessage(
-				convId,
-				message.content ?? "",
-				nonce,
-				saved?.ref,
-				saved?.files,
-				undefined,
-				saved?.stickerAttachmentId,
-				saved?.allowedMentions,
-				upload,
-			),
-		)
-			.then((real) =>
-				real === CANCELLED ? dmCancelled(convId, nonce, fromDraft, saved?.draft) : showSent(convId, nonce, real),
-			)
-			.catch((err) => {
-				failedNonces = new Set(failedNonces).add(nonce);
-				toast(getApiError(err, t("people_dm_send_failed")), "error");
-			});
+		sendHere(convId, nonce, "").catch((err) => {
+			failedNonces = new Set(failedNonces).add(nonce);
+			toast(getApiError(err, t("people_dm_voice_note_failed")), "error");
+		});
 	}
 
-	function dmDismiss(nonce: string) {
-		dmRetryData.delete(nonce);
-		failedNonces = new Set([...failedNonces].filter((n) => n !== nonce));
-		dmMessages.update((all) => ({
-			...all,
-			[conversation.id]: (all[conversation.id] ?? []).filter((m) => m.nonce !== nonce),
-		}));
+	// A GIF of the picker's goes as a file of its own, sealed, never as a link (Ruling 12): the chat sends it as one,
+	// with the draft's reply. One whose bytes can't be had, or aren't a GIF's, isn't sent.
+	async function dmGif(url: string): Promise<File | null> {
+		const picked = await gifFile(url, gifBytes);
+		if (!picked) toast(t("e2e_gif_failed"), "error");
+		return picked;
 	}
 
-	async function dmVoiceNote(blob: Blob) {
-		const nonce = crypto.randomUUID();
-		const user = get(currentUser);
-		if (!user) return;
-		const convId = conversation.id;
-
-		const isoNow = new Date().toISOString();
-		const pending: DirectMessage = {
-			id: nonce,
-			conversation_id: convId,
-			author_id: user.id,
-			content: "",
-			type: MessageType.Voice,
-			created_at: isoNow,
-			updated_at: isoNow,
-			nonce,
-			known_newest: newestKnownIn(convId),
-			attachments: [
-				{
-					id: "",
-					message_id: "",
-					filename: "voice-note.webm",
-					content_type: "audio/webm;codecs=opus",
-					size_bytes: blob.size,
-					created_at: isoNow,
-					pending: true,
-				},
-			],
-		};
-		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), pending] }));
-
-		dmRetryData.set(nonce, { voiceNote: blob });
-		sendDMVoiceNote(convId, blob, nonce)
-			.then((real) => showSent(convId, nonce, real))
-			.catch((err) => {
-				failedNonces = new Set(failedNonces).add(nonce);
-				toast(getApiError(err, t("people_dm_voice_note_failed")), "error");
-			});
-	}
-
+	// The owner's removal, one commit that takes the member's devices out with them. A refusal shows in its dialog.
 	async function handleRemoveMember(userId: string) {
-		await removeConversationMember(conversation.id, userId);
+		try {
+			await removeGroupMember(conversation.id, userId);
+		} catch (err) {
+			throw new Error(refusalWords(err, t("e2e_remove_failed")), { cause: err });
+		}
 	}
 	// A group's owner takes members out of it, from their profile and their menu (#423).
 	const removeMember = $derived(conversation.type === 2 && isOwner ? handleRemoveMember : undefined);
@@ -887,6 +1196,7 @@
 
 	onMount(() => {
 		const convId = conversation.id;
+		void fileLimitNow().then((limit) => (fileLimit = limit));
 		// The gateway session this view comes in, which the list it leaves is of.
 		const session = listSession();
 		activeDMConvId.set(convId);
@@ -895,8 +1205,11 @@
 		// Its list stays in the store while this view shows it (#320).
 		const release = dmMessages.keep(convId);
 		// A list cut back has older messages to load again (#326).
+		// The device's rows it no longer lists go from memory too, read again if they show again (M1).
 		const unhear = dmMessages.onTrim((chat) => {
-			if (chat === convId) hasMore = true;
+			if (chat !== convId) return;
+			hasMore = true;
+			letGo(convId, new Set((get(dmMessages)[convId] ?? []).map((m) => m.id)));
 		});
 		hadUnread = get(unreadConversations).has(convId);
 		unreadConversations.update((s) => {
@@ -924,6 +1237,7 @@
 		} else {
 			loadFirstPage();
 		}
+		void showWaiting(convId);
 		return () => {
 			// What the view still waits for (its first page, a jump's pages, a page below) is dropped as it comes.
 			gone = true;
@@ -946,6 +1260,7 @@
 			hide();
 			release();
 			unhear();
+			letGo(convId);
 		};
 	});
 
@@ -960,8 +1275,47 @@
 	});
 </script>
 
-<!-- The start of the conversation: who it's with and the Spaces shared with them, or the group's people -->
+<!-- What the conversation says of its encrypted group, over its message box -->
+{#snippet groupNotice()}
+	<!-- A contact's changed key, in each conversation with them until it's closed (Task 28) -->
+	{#each changedIn(changesHere, Object.keys(changesHere)) as user (user)}
+		<KeyChangeNotice
+			name={memberName(user)}
+			verified={changesHere[user]?.verified === true}
+			onVerify={() => safetyNumberRequest.set({ id: user, name: memberName(user) })}
+			onClose={() => void closeKeyChange(user, changesHere[user]?.change ?? "")}
+		/>
+	{/each}
+	<ConversationState
+		conversationState={groupState}
+		{ownerName}
+		{memberName}
+		onRestart={restartEncryption}
+		onAccept={(people) => acceptMembers(conversation.id, people)}
+	/>
+	<!-- What other members shared of its history with this person, added on their word (Task 30) -->
+	<SharedHistoryOffer
+		offers={encryption.offers[conversation.id] ?? []}
+		nameOf={(userId) => {
+			const member = conversation.members.find((m) => m.user_id === userId)?.user;
+			return member?.alias ?? member?.username ?? userId.slice(0, 8);
+		}}
+		onAdd={(shareId) => importShared(conversation.id, shareId).then(() => {})}
+		onDismiss={(shareId) => dismissShared(conversation.id, shareId)}
+	/>
+{/snippet}
+
+<!-- The start of the conversation: who it's with and the Spaces shared with them, or the group's people; then what its
+     encryption says there: when the messages from before it went, and that those from before the user joined aren't
+     on this device. One block, as the list draws its rows bottom up. -->
 {#snippet intro()}
+	<div class="flex flex-col">
+		{@render people()}
+		<ConversationStart legacy={conversation.legacy ?? false} cutoverAt={encryption.cutoverAt} {beforeJoining} />
+	</div>
+{/snippet}
+
+{#snippet people()}
 	{@const other = conversation.type === 2 ? null : conversation.members.find((m) => m.user_id !== me?.id)}
 	{@const status = other ? convMembers.find((m) => m.id === other.user_id)?.status : undefined}
 	{@const mobileOnly = other ? (convMembers.find((m) => m.id === other.user_id)?.mobile_only ?? false) : false}
@@ -1042,6 +1396,10 @@
 {#snippet actions()}
 	{@const buttonClass =
 		"text-duvet-ink2 hover:bg-duvet-card hover:text-duvet-ink focus-visible:outline-duvet-accent flex items-center gap-1 rounded-lg p-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"}
+	<!-- A DM with a contact the person verified wears their mark (Task 28) -->
+	{#if dmPartner && encryption.contacts.verified[dmPartner]}
+		<VerifiedMark class="px-1" />
+	{/if}
 	<!-- One press on the phone places a voice call, as before; the chevron beside it opens Voice call and Video call
 	     (#370): one control, not a second button beside it. -->
 	<div class="flex gap-px">
@@ -1095,7 +1453,7 @@
 	/>
 	{#key conversation.id}
 		<PinnedMessages channelId={conversation.id} conversation members={convMembers} toDirectMessage={toMessage} />
-		<MessageSearch conversationId={conversation.id} members={convMembers} toDirectMessage={toMessage} />
+		<MessageSearch conversationId={conversation.id} members={convMembers} />
 	{/key}
 	<!-- The group's own menu, only in the view's own header: a pane's bar has one More, the pane's, which holds these
 	     too (#368). -->
@@ -1181,41 +1539,51 @@
 
 	<!-- Body: the messages, and a group's members column at their right -->
 	<div class="flex flex-1 overflow-hidden">
-		<Chat
-			bind:this={chatView}
-			{intro}
-			{messages}
-			channelId={conversation.id}
-			channelName={conversationTitle()}
-			placeholder={t("people_conversation_placeholder", { name: conversationTitle() })}
-			isInitialLoading={isLoading}
-			retryFirstPage={loadFailed ? loadFirstPage : null}
-			{isLoadingMore}
-			hasMoreMessages={hasMore}
-			hasMoreMessagesBelow={hasMoreBelow}
-			{isLoadingMoreBelow}
-			{highlightedMessageId}
-			onLoadMore={handleLoadMore}
-			onLoadMoreBelow={handleLoadMoreBelow}
-			onJumpToPresent={jumpToPresent}
-			bind:failedNonces
-			bind:isAtBottom
-			onSend={dmHandleSend}
-			onSaveEdit={dmSaveEdit}
-			onDeleteMsg={dmDelete}
-			onRetry={dmRetry}
-			onDismiss={dmDismiss}
-			sendTyping={() => sendConversationTyping(conversation.id).catch(() => {})}
-			sendRecording={() => sendConversationRecording(conversation.id).catch(() => {})}
-			onVoiceNoteOverride={dmVoiceNote}
-			members={convMembers}
-			unreadAfterMessageId={convUnreadAfter}
-			onUnreadMark={(msgId) => {
-				if (convUnreadAfter == null) convUnreadAfter = msgId;
-			}}
-			onRemoveMember={removeMember}
-			{paneFocused}
-		/>
+		{#if unavailable}
+			<div class="flex min-w-0 flex-1 items-center justify-center overflow-y-auto">
+				<ConversationUnavailable encryption={encryption.state} web={!isElectrobunWindow()} />
+			</div>
+		{:else}
+			<Chat
+				bind:this={chatView}
+				{intro}
+				notice={groupNotice}
+				{messages}
+				channelId={conversation.id}
+				channelName={conversationTitle()}
+				placeholder={t("people_conversation_placeholder", { name: conversationTitle() })}
+				isInitialLoading={isLoading}
+				retryFirstPage={loadFailed ? loadFirstPage : null}
+				{isLoadingMore}
+				hasMoreMessages={hasMore && (!beforeJoining || olderHeld)}
+				hasMoreMessagesBelow={hasMoreBelow}
+				{isLoadingMoreBelow}
+				{highlightedMessageId}
+				onLoadMore={handleLoadMore}
+				onLoadMoreBelow={handleLoadMoreBelow}
+				onJumpToPresent={jumpToPresent}
+				bind:failedNonces
+				bind:isAtBottom
+				onSend={dmHandleSend}
+				beforeSend={askBeforeSend}
+				onSaveEdit={dmSaveEdit}
+				onDeleteMsg={dmDelete}
+				onRetry={dmRetry}
+				onDismiss={dmDismiss}
+				sendTyping={() => sendConversationTyping(conversation.id).catch(() => {})}
+				sendRecording={() => sendConversationRecording(conversation.id).catch(() => {})}
+				onVoiceNoteOverride={dmVoiceNote}
+				gifFile={dmGif}
+				{fileLimit}
+				members={convMembers}
+				unreadAfterMessageId={convUnreadAfter}
+				onUnreadMark={(msgId) => {
+					if (convUnreadAfter == null) convUnreadAfter = msgId;
+				}}
+				onRemoveMember={removeMember}
+				{paneFocused}
+			/>
+		{/if}
 		{#if column && layoutPrefs.membersColumn[column]}
 			<MembersColumn
 				members={convMembers}
@@ -1240,7 +1608,7 @@
 					type="button"
 					class="hover:bg-duvet-hover focus-visible:outline-duvet-accent flex items-center gap-2.5 rounded-[11px] px-2.5 py-2 text-left transition-colors focus-visible:outline-2 disabled:opacity-45 motion-reduce:transition-none"
 					onclick={() => handleAddMember(uid)}
-					disabled={addMemberLoading}
+					disabled={addMemberLoading || groupFull}
 				>
 					<UserAvatar src={getAvatarURL(other.id, other.avatar)} name={other.alias ?? other.username} size={32} />
 					<span class="flex min-w-0 flex-col">

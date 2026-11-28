@@ -64,6 +64,7 @@ import type {
 	CallNotice,
 	DMTypingEvent,
 	GatewayEvent,
+	GatewayEventPayload,
 	GatewaySpace,
 	Message,
 	MessageReaction,
@@ -149,6 +150,11 @@ import { forgetMemberPages, memberJoined, withMemberPage, withMemberRole } from 
 import { toast } from "$lib/stores/toast.svelte";
 import { getElectrobunRpc, type ActivityPayload } from "$lib/electrobun-rpc";
 import { identifyData } from "$lib/api/ws/identify";
+import { identifyDevice, keepDevice, keepUser, ownSession } from "$lib/e2e/client";
+import { decryptedFiles } from "$lib/e2e/decrypted-files.svelte";
+import { isEngineEvent, toEngine } from "$lib/e2e/events";
+import { deviceText, moveTyped } from "$lib/e2e/conversation-content.svelte";
+import { drawnRow } from "$lib/e2e/engine/content";
 
 // The user's activities as this app's Bun process reports them: the IPC apps' (VS Code, etc.) and Spotify's. The
 // gateway keeps them 2 minutes and shares only a change, so they go again every 45 s, and on each new session.
@@ -358,6 +364,29 @@ export function gatewayConnection(): number | null {
  * resume would replay what its earlier connection was sent. */
 export function wantFreshSession() {
 	freshSessionWanted = true;
+}
+
+// The device the gateway session was identified with (its first identify's, which a resume keeps), and the one the
+// latest identify named: the gateway hands a device's events only to the connections identified with it.
+let sessionDevice: string | null = null;
+let sentDevice: string | null = null;
+// Whether that identify asked to resume: the gateway keeps a resumed session's device, whatever its identify names.
+let sentResume = false;
+
+/** A session identified without the device its next identify names (lib/e2e/client.ts) starts again as a new one,
+ * which names it: a resume would keep the device it had (PLAN-E2E-CLIENTES.md, Ruling 30). Once: then it has it. */
+function nameDevice() {
+	const device = identifyDevice();
+	if (!device || device === sessionDevice || (device === sentDevice && !sentResume)) return;
+	wantFreshSession();
+	activeSocket?.close();
+}
+
+/** The engine registered this installation's device for the user, or bound this session to it: every identify names it
+ * from now on, and a gateway session identified without it starts again, once, to name it. */
+export function deviceRegistered(userId: string, deviceId: string) {
+	keepDevice(userId, deviceId);
+	nameDevice();
 }
 
 // The CALL_ACCEPT still waiting for the gateway's CALL_ACCEPTED, and the connection it went out on.
@@ -724,7 +753,8 @@ async function showNotification(target: NotifyTarget, messageId: string, kind: "
 			: await conversationNotice(target.conversationId, messageId, target.message);
 	if (!shown || get(currentUser)?.status === 2) return;
 	if (kind === "system" && systemNotifier) {
-		if (!claimNotice(messageId)) return;
+		// Decided as the message came: its chat may have come on screen while its text was waited for.
+		if (onScreen(chatOf(target)) || !claimNotice(messageId)) return;
 		// One the system couldn't show (Bun's toasts not set up or failing, a browser refusing it) is Duvet's notice.
 		const showedBySystem = await systemNotifier.show(shown.notice, shown.place, silent);
 		if (!showedBySystem && !onScreen(chatOf(target))) showClaimedNotice(shown.notice);
@@ -764,7 +794,11 @@ async function conversationNotice(conversationId: string, messageId: string, kno
 	const conversation = get(conversations).find((c) => c.id === conversationId);
 	const author = directMessageAuthor(message, conversation);
 	const place = conversationPlace(conversation, conversationId, messageId, get(currentUser)?.id);
-	const shown = { ...message, author_name: author.name, author_avatar_url: author.avatar };
+	// Its text is the one this device's database holds of it, once its engine applied it (2 s at most), and nothing of
+	// the API's message (its content, its components) is copied, which a server could write under a member's name.
+	// Without it in time, the notice says who wrote and that a message came.
+	const content = message.seq === undefined ? null : await deviceText(conversationId, message.id, message.author_id);
+	const shown = { id: message.id, content, author_name: author.name, author_avatar_url: author.avatar };
 	return { notice: mentionNoticeOf(shown, place, knownPeople(), get(everyEmoji)), place: place.name };
 }
 
@@ -788,12 +822,27 @@ function handleEvent(event: GatewayEvent) {
 	}
 	if (import.meta.env.DEV) console.log("[WS] Received event:", event);
 	const payload = event.d;
+	// The encryption engine hears its events (lib/e2e/events.ts): a DM's messages first, so their entries reach the core
+	// before the views ask it for their text; the others once the app took what's its own of them, however its case ended.
+	const engineFirst = isEngineEvent(payload) && payload.type.startsWith("DM_MESSAGE_");
+	if (engineFirst) toEngine(payload);
+	takeEvent(payload, event);
+	if (!engineFirst && isEngineEvent(payload)) toEngine(payload);
+}
+
+/** The app's own handling of a dispatched event: its case may end with `return`. */
+function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 	switch (payload.type) {
 		case "READY": {
 			markStartup("ready");
+			// Another page switched accounts since this one identified: what it names of storage is that page's (#612).
+			if (!ownSession()) return;
 			const { user, sessionToken, unread_rooms } = payload.data;
 			lastSeq = 0;
 			freshSessionWanted = false;
+			// A new session, with the device its identify named; and whose it is, which the next page's identify reads.
+			sessionDevice = sentDevice;
+			keepUser(user.id);
 			// Per-space statuses are set via SPACE_CREATE member_statuses.
 			currentUser.set(user);
 			wsSessionToken.set(sessionToken);
@@ -931,6 +980,8 @@ function handleEvent(event: GatewayEvent) {
 			});
 			// Nor this app's activities, which the gateway may have let expire meanwhile.
 			if (localActivities?.length || activitiesUnsent) sendActivities();
+			// A session of a user this installation has a device of, identified without it (another account's page).
+			nameDevice();
 			break;
 		}
 		case "SPACE_CREATE": {
@@ -1754,7 +1805,8 @@ function handleEvent(event: GatewayEvent) {
 			if (raw.user_id !== get(currentUser)?.id) noteConversationMemberStatus(userStatusCache, raw.user_id, raw);
 			conversations.update((list) =>
 				list.map((c) => {
-					if (c.id !== raw.conversation_id) return c;
+					// A DM is its two people, whom its view shows (N-I1): an addition to one isn't taken.
+					if (c.id !== raw.conversation_id || c.type === 1) return c;
 					const alreadyHas = c.members.some((m) => m.id === raw.member_id || m.user_id === raw.user_id);
 					// Shown again with the presence just kept.
 					if (alreadyHas) return { ...c };
@@ -1825,14 +1877,19 @@ function handleEvent(event: GatewayEvent) {
 			});
 			if (msg.author_id === get(currentUser)?.id) endOwnTyping(conversationId);
 			dmMessages.update((all) => {
-				// As a room's (MESSAGE_CREATE): only into a list there is, or one a view holds.
+				// As a room's (MESSAGE_CREATE): only into a list there is, or one a view holds. Never a row that's neither
+				// numbered nor a notice, which no member sent (#575).
+				if (!drawnRow(msg, () => undefined)) return all;
 				if (!all[conversationId] && !dmMessages.holds(conversationId)) return all;
 				const existing = all[conversationId] ?? [];
-				if (msg.nonce) {
+				// A pending row is the person's own: only their own message takes its place, and its typed text (#575, M2).
+				if (msg.nonce && msg.author_id === get(currentUser)?.id) {
 					const pendingIdx = existing.findIndex((m) => m.nonce === msg.nonce);
 					if (pendingIdx !== -1) {
 						// And a page's copy of it listed meanwhile goes (see MESSAGE_CREATE).
 						const updated = existing.flatMap((m, i) => (i === pendingIdx ? [msg] : m.id === msg.id ? [] : [m]));
+						// The text typed shows until the device's database has it: by the message's ID now.
+						moveTyped(conversationId, existing[pendingIdx]!.id, msg.id);
 						return { ...all, [conversationId]: updated };
 					}
 				}
@@ -1860,32 +1917,13 @@ function handleEvent(event: GatewayEvent) {
 			break;
 		}
 		case "DM_MESSAGE_UPDATE": {
-			const msg = payload.data;
-			if (!msg.conversation_id) {
-				return;
-			}
-			const conversationId = msg.conversation_id;
+			// An encrypted message's edit carries its entry, which the engine opens, and no text: its row keeps what it
+			// showed, and says when it was edited.
+			const { id, conversation_id: conversationId, edited_at } = payload.data;
 			dmMessages.update((all) => {
 				const existing = all[conversationId];
 				if (!existing) return all;
-				return {
-					...all,
-					// The update payload carries what an edit changes, not attachments, reactions or reply data.
-					[conversationId]: existing.map((m) => {
-						if (m.id === msg.id)
-							return {
-								...m,
-								content: msg.content,
-								updated_at: msg.updated_at,
-								embeds: msg.embeds,
-								sticker_attachment_id: msg.sticker_attachment_id,
-							};
-						if (m.referenced_message?.message_id === msg.id) {
-							return { ...m, referenced_message: { ...m.referenced_message, content: msg.content } };
-						}
-						return m;
-					}),
-				};
+				return { ...all, [conversationId]: existing.map((m) => (m.id === id ? { ...m, edited_at } : m)) };
 			});
 			break;
 		}
@@ -1902,6 +1940,8 @@ function handleEvent(event: GatewayEvent) {
 		case "DM_MESSAGE_DELETE": {
 			const raw = payload.data;
 			arrivedDMs.delete(raw.id);
+			// What this device decrypted of its files goes from memory with it.
+			decryptedFiles.forgetMessage(raw.id);
 			dropReplyTo(raw.conversation_id, raw.id);
 			dropMentionNotice(raw.id);
 			callNoticeDeleted(raw.id);
@@ -2035,6 +2075,17 @@ function handleEvent(event: GatewayEvent) {
 			storageTransfers.set(payload.data, true);
 			break;
 		}
+		case "MLS_COMMIT":
+		case "MLS_WELCOME":
+		case "MLS_PROPOSAL":
+		case "DEVICE_MESSAGE":
+		case "KEY_PACKAGES_LOW":
+		case "DEVICE_ADD":
+		case "DEVICE_REMOVE":
+		case "IDENTITY_UPDATE":
+		case "HISTORY_SHARE_CREATE":
+			// End-to-end encryption's own: the engine's alone, handed to it below.
+			break;
 		default:
 			if (import.meta.env.DEV) console.log("[WS] Unhandled event:", event);
 	}
@@ -2105,6 +2156,8 @@ export function createWebSocketConnection(): GatewayConnection {
 		if (destroyed) {
 			return;
 		}
+		// The stored token is another account's once another page switched accounts: the page loads again (#612).
+		if (!ownSession()) return;
 
 		let socket: WebSocket;
 		let early: WebSocket | null = null;
@@ -2139,10 +2192,13 @@ export function createWebSocketConnection(): GatewayConnection {
 			markStartup("socket", typeof openedAt === "number" ? openedAt : Date.now());
 			if (import.meta.env.DEV) console.log("[WS] Connected");
 			reconnectAttempts = 0;
+			if (!ownSession()) return;
 			const identify = identifyData(
 				localStorage.getItem("duvet_session_token"),
 				lastSeq > 0 && !freshSessionWanted ? { lastSeq, sessionToken: get(wsSessionToken) } : null,
 			);
+			sentDevice = identify.device_id ?? null;
+			sentResume = Boolean(identify.session_token);
 			connectionCount++;
 			socket.send(JSON.stringify({ type: "identify", data: identify }));
 			listsAhead = identify.session_token ? null : askForLists();

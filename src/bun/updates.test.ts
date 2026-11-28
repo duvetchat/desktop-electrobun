@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import config from "../../electrobun.config";
+import {
+	getAppFileName,
+	getPlatformPrefix,
+	getTarballFileName,
+} from "../../node_modules/electrobun/dist/api/shared/naming";
 import { signManifest, type UpdateFacts } from "./update-manifest";
 import {
 	fileSha256,
 	platformPrefix,
+	shellCanQuote,
 	updateBatCanName,
 	UpdateChecker,
+	updateTarball,
 	type UpdateOffer,
 	type UpdaterLike,
 } from "./updates";
@@ -76,10 +84,22 @@ type SetUp = {
 	bytes?: Uint8Array;
 	hashes?: string[];
 	folder?: string;
-	windows?: boolean;
+	platform?: string;
+	/** The running app's bundle, which macOS's rules read; a writable one beside the data folder when it's left out. */
+	bundle?: string;
 };
 
-/** A checker over a release of the build BUILD at newbuild01, 1.2.0, signed for this platform, on a stable 1.1.0. */
+/** A Mac app's bundle in a folder, its own folders inside as Electrobun's build makes them, writable. */
+function macBundle(parent: string, name = "Duvet.app"): string {
+	const bundle = join(parent, name);
+	for (const folder of ["MacOS", "Resources/app/views"])
+		mkdirSync(join(bundle, "Contents", folder), { recursive: true });
+	writeFileSync(join(bundle, "Contents", "MacOS", "bun"), "");
+	return bundle;
+}
+
+/** A checker over a release of the build BUILD at newbuild01, 1.2.0, signed for this platform, on a stable 1.1.0. Its
+ * app data folder is under no system's rules unless the case names the system. */
 async function setUp(opts: SetUp = {}) {
 	const { privateKey, publicKey } = await keyPair();
 	const facts: UpdateFacts = {
@@ -106,7 +126,9 @@ async function setUp(opts: SetUp = {}) {
 			fetched.push(url);
 			return Response.json(release.manifest);
 		},
-		opts.windows ?? false,
+		// A system Electrobun doesn't build for, so no folder rule applies.
+		opts.platform ?? "freebsd",
+		opts.bundle ?? macBundle(appData),
 	);
 	return { checker, updater, did, extraction, offers, fetched };
 }
@@ -140,7 +162,8 @@ describe("the app's own updates (#456)", () => {
 		const cases: SetUp[] = [
 			{ otherKey: true },
 			{ facts: { hash: "otherbuild" } },
-			{ facts: { platform: "stable-macos-arm64" } },
+			// Another system than the one the test runs on: on a Mac, stable-macos-<arch> is its own.
+			{ facts: { platform: platformPrefix("stable", process.platform === "darwin" ? "linux" : "darwin") } },
 			{ facts: { platform: "canary-win-x64" } },
 			{ facts: { version: "1.1.0" } },
 			{ hashes: ["../../evil"], facts: { hash: "newbuild01" } },
@@ -173,7 +196,7 @@ describe("the app's own updates (#456)", () => {
 	});
 
 	test("on Windows, an app folder update.bat can't name gets Download update, and nothing downloads", async () => {
-		const { checker, did, offers } = await setUp({ folder: "duvet-José-", windows: true });
+		const { checker, did, offers } = await setUp({ folder: "duvet-José-", platform: "win32" });
 		await checker.check();
 		expect(offers).toEqual([{ version: "1.2.0", how: "download" }]);
 		expect(did).toEqual(["check newbuild01"]);
@@ -187,6 +210,95 @@ describe("the app's own updates (#456)", () => {
 		// Electrobun hands the folder to schtasks through cmd, outside cmd's quotes.
 		expect(updateBatCanName("C:/Users/a&b/AppData/Local/com.duvet.desktop/stable")).toBe(false);
 		expect(updateBatCanName("C:/Users/a^b/AppData/Local/com.duvet.desktop/stable")).toBe(false);
+	});
+
+	test("a Linux data folder a shell would misread gets Download update", async () => {
+		// Electrobun puts the new build in <appData>/app, runs `chmod +x "<launcher>"` there, and opens it with
+		// sh -c "\"<launcher>\" &": between a shell's double quotes, $ ` \ and " don't stand for themselves.
+		const { checker, did, offers } = await setUp({ folder: "duvet-$HOME-", platform: "linux" });
+		await checker.check();
+		expect(offers).toEqual([{ version: "1.2.0", how: "download" }]);
+		expect(did).toEqual(["check newbuild01"]);
+		await checker.apply();
+		expect(did).toEqual(["check newbuild01"]);
+
+		// What Windows' update.bat can't name, a shell's quotes can.
+		const linux = await setUp({ folder: "duvet-José & (x) 'y' !-", platform: "linux" });
+		await linux.checker.check();
+		expect(linux.offers).toEqual([RESTART]);
+
+		expect(shellCanQuote("/home/ana/.local/share/com.duvet.desktop/stable")).toBe(true);
+		expect(shellCanQuote("/home/José Smith/data & more (x) 'y' %^!/com.duvet.desktop/stable")).toBe(true);
+		for (const odd of ['"', "$", "`", "\\"]) {
+			expect(shellCanQuote(`/home/a${odd}b/.local/share/com.duvet.desktop/stable`)).toBe(false);
+		}
+	});
+
+	// Electrobun deletes the running .app, moves the new one into its place from the app's data folder, and opens it with
+	// sh -c '… open "<bundle>"' (#619): where any of it can't be done, the app would be left half deleted, or gone.
+	test("a translocated or unwritable bundle gets Download update", async () => {
+		const DOWNLOAD: UpdateOffer[] = [{ version: "1.2.0", how: "download" }];
+		const root = mkdtempSync(join(tmpdir(), "duvet-bundle-"));
+		// What macOS runs an app from when it's opened where it was downloaded, never moved: a read-only copy.
+		const translocated = await setUp({
+			platform: "darwin",
+			bundle: macBundle(join(root, "AppTranslocation", "4F1D", "d")),
+		});
+		await translocated.checker.check();
+		expect(translocated.offers).toEqual(DOWNLOAD);
+		expect(translocated.did).toEqual(["check newbuild01"]);
+
+		// This user can't write the folder it's in, the bundle, or a folder inside it: the deletion stops there.
+		const bundle = macBundle(join(root, "Applications"));
+		for (const locked of [join(root, "Applications"), bundle, join(bundle, "Contents", "Resources")]) {
+			chmodSync(locked, 0o555);
+			try {
+				const { checker, did, offers } = await setUp({ platform: "darwin", bundle });
+				await checker.check();
+				expect(offers).toEqual(DOWNLOAD);
+				expect(did).toEqual(["check newbuild01"]);
+				await checker.apply();
+				expect(did).toEqual(["check newbuild01"]);
+			} finally {
+				chmodSync(locked, 0o755);
+			}
+		}
+		// The same bundle, writable, is replaced in place.
+		const writable = await setUp({ platform: "darwin", bundle });
+		await writable.checker.check();
+		expect(writable.offers).toEqual([RESTART]);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	test("a bundle path a shell would misread gets Download update", async () => {
+		const root = mkdtempSync(join(tmpdir(), "duvet-bundle-"));
+		for (const odd of ['"', "$", "`", "\\"]) {
+			const { checker, offers } = await setUp({ platform: "darwin", bundle: macBundle(join(root, `a${odd}b`)) });
+			await checker.check();
+			expect(offers).toEqual([{ version: "1.2.0", how: "download" }]);
+		}
+		// What a shell's double quotes keep as it is.
+		const { checker, offers } = await setUp({
+			platform: "darwin",
+			bundle: macBundle(join(root, "José's apps & (x) %!")),
+		});
+		await checker.check();
+		expect(offers).toEqual([RESTART]);
+		rmSync(root, { recursive: true, force: true });
+	});
+
+	// A rename can't cross volumes, and Electrobun renames the new bundle into place once the old one is deleted.
+	const otherVolume = existsSync("/dev/shm") && statSync("/dev/shm").dev !== statSync(tmpdir()).dev;
+	test.skipIf(!otherVolume)("a bundle on another volume than the app's data gets Download update", async () => {
+		const elsewhere = mkdtempSync(join("/dev/shm", "duvet-bundle-"));
+		try {
+			const { checker, did, offers } = await setUp({ platform: "darwin", bundle: macBundle(elsewhere) });
+			await checker.check();
+			expect(offers).toEqual([{ version: "1.2.0", how: "download" }]);
+			expect(did).toEqual(["check newbuild01"]);
+		} finally {
+			rmSync(elsewhere, { recursive: true, force: true });
+		}
 	});
 
 	test("applying runs once at a time, and one that fails hands the offer back for another try", async () => {
@@ -208,6 +320,26 @@ describe("the app's own updates (#456)", () => {
 		expect(platformPrefix("stable", "win32", "x64")).toBe("stable-win-x64");
 		expect(platformPrefix("stable", "darwin", "arm64")).toBe("stable-macos-arm64");
 		expect(platformPrefix("canary", "linux", "x64")).toBe("canary-linux-x64");
+	});
+
+	// The tarball sign-update.ts hashes is the one Electrobun's build leaves in artifacts/ for this system.
+	test("the update's tar is named as Electrobun names it, on each system", async () => {
+		const systems = [
+			["win32", "win", "x64"],
+			["linux", "linux", "x64"],
+			["darwin", "macos", "arm64"],
+		] as const;
+		for (const [platform, os, arch] of systems) {
+			for (const channel of ["stable", "canary"]) {
+				const tarball = getTarballFileName(getAppFileName(config.app.name, channel), os);
+				expect(updateTarball(channel, platform, arch)).toBe(`${getPlatformPrefix(channel, os, arch)}-${tarball}`);
+			}
+		}
+		expect(updateTarball("stable", "linux", "x64")).toBe("stable-linux-x64-Duvet.tar.zst");
+		expect(updateTarball("stable", "win32", "x64")).toBe("stable-win-x64-Duvet.tar.zst");
+		expect(await Bun.file(join(import.meta.dir, "../../scripts/sign-update.ts")).text()).toContain(
+			'updateTarball("stable")',
+		);
 	});
 
 	test("a file's SHA-256 is read as it's stored", async () => {

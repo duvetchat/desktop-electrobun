@@ -1,7 +1,7 @@
-import api, { type UploadOptions } from "$lib/api/api";
+import api from "$lib/api/api";
 import { createAckThrottle } from "$lib/api/ack";
 import { messageSearchParams, type MessageSearch, type MessageSearchResponse } from "$lib/api/messages";
-import type { CallNotice, GatewayMessage, MessageType, Presence } from "$lib/types";
+import type { CallNotice, MessageType, Presence } from "$lib/types";
 
 export type ConversationType = 1 | 2; // 1 = DM, 2 = group
 
@@ -27,6 +27,17 @@ export interface ConversationMember extends Partial<Presence> {
 	};
 }
 
+/** A conversation's MLS group (PLAN-E2E-API.md, E): its generation and epoch, its queue's last number and the number
+ * it's whole from, and the number from which this session's device has had a leaf in it, null without one. Only a REST
+ * answer has it: an event's conversation is a new one, with no group yet. */
+export interface ConversationGroup {
+	generation: number;
+	epoch: number;
+	last_seq: number;
+	floor_seq: number;
+	joined_seq: number | null;
+}
+
 export interface Conversation {
 	id: string;
 	type: ConversationType;
@@ -36,6 +47,10 @@ export interface Conversation {
 	updated_at: string;
 	deleted_at: string | null;
 	members: ConversationMember[];
+	/** Made before end-to-end encryption came: any member may make its group (PLAN-E2E-API.md, E). The API always says. */
+	legacy?: boolean;
+	/** Its group, null without one. The API always says. */
+	mls?: ConversationGroup | null;
 }
 
 export interface DirectMessage {
@@ -48,6 +63,9 @@ export interface DirectMessage {
 	created_at: string;
 	updated_at: string;
 	nonce?: string;
+	/** A message that didn't send whose only way on is its Dismiss: why, which shows under it (its files went with the
+	 * app). Client-only. */
+	unsent_note?: string;
 	/** A message being sent: the newest message of its conversation the client knew of when it sent it (withPresent). */
 	known_newest?: string;
 	referenced_message?: import("$lib/types").ReferencedMessage | null;
@@ -67,6 +85,22 @@ export interface DirectMessage {
 	pinned_at?: string | null;
 	/** A call notice's call: who was in it, and when. No other message has one. */
 	call?: CallNotice;
+	// An encrypted message's own (PLAN-E2E-API.md, G); a notice has none of them.
+	/** Its MLS message, standard base64, which the core opens. */
+	ciphertext?: string;
+	/** Its number in its conversation's queue, and when the API took it (Unix ms): its entry's. */
+	seq?: number;
+	sent_at?: number;
+	/** The group's generation and epoch it was made in. */
+	generation?: number;
+	epoch?: number;
+	sender_device_id?: string;
+	/** When its author last edited it. */
+	edited_at?: string;
+	/** Whom it mentions, as its sender listed them. */
+	mentions?: string[];
+	/** A shared history's notice (type 4): whom it was shared with, and how far back. */
+	history_share?: { to_user_id: string; range: string };
 }
 
 export async function getConversations(): Promise<Conversation[]> {
@@ -74,34 +108,12 @@ export async function getConversations(): Promise<Conversation[]> {
 	return res.data;
 }
 
-export async function createDM(userId: string): Promise<Conversation> {
-	const res = await api.post("/api/users/@me/conversations", { type: 1, user_id: userId });
-	return res.data;
-}
-
-export async function createGroup(name: string, userIds: string[]): Promise<Conversation> {
-	const res = await api.post("/api/users/@me/conversations", { type: 2, name, user_ids: userIds });
-	return res.data;
-}
+// A conversation's creation, its members' changes and leaving it go through the encryption engine, with their groups'
+// commits and statements (lib/e2e/engine.svelte.ts: createDM, createGroup, addMember, removeMember, leaveConversation).
 
 export async function updateConversation(conversationId: string, name: string): Promise<Conversation> {
 	const res = await api.patch(`/api/users/@me/conversations/${conversationId}`, { name });
 	return res.data;
-}
-
-export async function addConversationMember(conversationId: string, userId: string): Promise<ConversationMember> {
-	const res = await api.post(`/api/users/@me/conversations/${conversationId}/members`, {
-		user_id: userId,
-	});
-	return res.data;
-}
-
-export async function removeConversationMember(conversationId: string, userId: string): Promise<void> {
-	await api.delete(`/api/users/@me/conversations/${conversationId}/members/${userId}`);
-}
-
-export async function leaveConversation(conversationId: string): Promise<void> {
-	await api.delete(`/api/users/@me/conversations/${conversationId}/members/@me`);
 }
 
 export async function getDirectMessages(
@@ -143,7 +155,7 @@ export async function getConversationMessageThread(
 	conversationId: string,
 	messageId: string,
 	signal?: AbortSignal,
-): Promise<GatewayMessage[]> {
+): Promise<DirectMessage[]> {
 	const res = await api.get(`/api/users/@me/conversations/${conversationId}/messages/${messageId}/thread`, { signal });
 	return res.data;
 }
@@ -187,60 +199,6 @@ export async function getDirectMessagesAfter(
 	return res.data;
 }
 
-/** Sends a message to a conversation: with files, as a form, its text and files together, which upload follows. */
-export async function sendDirectMessage(
-	conversationId: string,
-	content: string,
-	nonce?: string,
-	messageReference?: import("$lib/types").MessageReference,
-	files?: File[],
-	msgEmbeds?: import("$lib/types").Embed[],
-	stickerAttachmentId?: string,
-	allowedMentions?: import("$lib/types").AllowedMentions,
-	upload?: UploadOptions,
-): Promise<DirectMessage> {
-	if (files && files.length > 0) {
-		const form = new FormData();
-		form.append("content", content);
-		if (nonce) form.append("nonce", nonce);
-		if (messageReference) form.append("message_reference", JSON.stringify(messageReference));
-		if (allowedMentions) form.append("allowed_mentions", JSON.stringify(allowedMentions));
-		for (const f of files) form.append("files", f);
-
-		const res = await api.post(`/api/users/@me/conversations/${conversationId}/messages`, form, upload);
-		return res.data;
-	}
-
-	const res = await api.post(`/api/users/@me/conversations/${conversationId}/messages`, {
-		content,
-		nonce,
-		...(messageReference ? { message_reference: messageReference } : {}),
-		...(allowedMentions ? { allowed_mentions: allowedMentions } : {}),
-		...(msgEmbeds && msgEmbeds.length > 0 ? { embeds: msgEmbeds } : {}),
-		...(stickerAttachmentId ? { sticker_attachment_id: stickerAttachmentId } : {}),
-	});
-	return res.data;
-}
-
-export async function sendDMVoiceNote(conversationId: string, audioBlob: Blob, nonce?: string): Promise<DirectMessage> {
-	const form = new FormData();
-	form.append("type", "1");
-	if (nonce) form.append("nonce", nonce);
-	form.append("files", audioBlob, "voice-note.webm");
-
-	const res = await api.post(`/api/users/@me/conversations/${conversationId}/messages`, form);
-	return res.data;
-}
-
-export async function updateDirectMessage(
-	conversationId: string,
-	messageId: string,
-	content: string,
-): Promise<DirectMessage> {
-	const res = await api.patch(`/api/users/@me/conversations/${conversationId}/messages/${messageId}`, { content });
-	return res.data;
-}
-
 /** Tells the conversation the user is typing. */
 export async function sendConversationTyping(conversationId: string): Promise<void> {
 	await api.post(`/api/users/@me/conversations/${conversationId}/typing`);
@@ -251,6 +209,8 @@ export async function sendConversationRecording(conversationId: string): Promise
 	await api.post(`/api/users/@me/conversations/${conversationId}/recording`);
 }
 
+/** Deletes a conversation's notice (a pin's, a call's, a share's), its group's owner's, or either member's in a DM. An
+ * encrypted message is its author's, deleted with their device's tombstone (lib/e2e: PLAN-E2E-CLIENTES.md, «Enviar»). */
 export async function deleteDirectMessage(conversationId: string, messageId: string): Promise<void> {
 	await api.delete(`/api/users/@me/conversations/${conversationId}/messages/${messageId}`);
 }

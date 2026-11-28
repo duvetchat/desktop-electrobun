@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import api, { FetchError, NetworkError } from "$lib/api/api";
-import { logIn, logout, resetPassword, signIn, verifyEmail } from "$lib/api/auth";
+import { logIn, logout, onSignOut, resetPassword, signIn, signOutLimits, verifyEmail } from "$lib/api/auth";
+import { identifyData } from "$lib/api/ws/identify";
+import { keepDevice, keepUser, lastUser } from "$lib/e2e/client";
 
 // Where the page goes: there's no window outside a browser.
 const location = { href: "views://mainview/app.html" };
@@ -65,6 +67,34 @@ describe("a refusal", () => {
 	});
 });
 
+// Task 24 (decision 13): a new password removes every device only when the person asks for it.
+test("a new password takes every device with it only when asked", async () => {
+	await resetPassword("t", "12345678");
+	expect(posted.mock.calls.at(-1)).toEqual(["/api/auth/reset-password", { token: "t", password: "12345678" }]);
+	await resetPassword("t", "12345678", true);
+	expect(posted.mock.calls.at(-1)).toEqual([
+		"/api/auth/reset-password",
+		{ token: "t", password: "12345678", remove_devices: true },
+	]);
+});
+
+// An identify names the device of the user the page last connected as, until READY says whose session it is
+// (lib/e2e/client.ts): a sign-in may be another account's, so the identify after it names no device of the one before.
+test("a sign-in forgets whose session the page had, so the identify after it names none of their devices", async () => {
+	const other = "0193a4b2-0000-7000-8000-00000000b0b0";
+	keepUser(other);
+	keepDevice(other, "0193a4b2-0000-7000-8000-0000000d0001");
+	posted.mockResolvedValue({
+		data: { token: "access-2", session_token: "session-2", device_challenge: "Y2hhbGxlbmdl" },
+		status: 200,
+		statusText: "",
+		headers: new Headers(),
+	});
+	await logIn({ email: "a@b.c", password: "p" });
+	expect(lastUser()).toBeNull();
+	expect(identifyData("access-2", null)).not.toHaveProperty("device_id");
+});
+
 describe("logout", () => {
 	// On Windows Electrobun has no file for views://mainview/ ("/"): the window stays on the app until the gateway's minute
 	// sweep closes the connection.
@@ -79,6 +109,43 @@ describe("logout", () => {
 	test("goes there too when the API doesn't answer", async () => {
 		posted.mockRejectedValue(new Error("no answer"));
 		await logout();
+		expect(location.href).toBe("/sign-in.html");
+		expect(localStorage.getItem("duvet_session_token")).toBeNull();
+	});
+
+	// Decision 13: signing out only ends the session. The encryption engine closes its core, whose database stays.
+	test("closes the encryption engine's core first, and goes even when it can't", async () => {
+		const steps: string[] = [];
+		const stop = onSignOut(async () => {
+			steps.push(`closed at ${location.href}`);
+			throw new Error("the core didn't answer");
+		});
+		const logged = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			await logout();
+		} finally {
+			stop();
+			logged.mockRestore();
+		}
+		expect(steps).toEqual(["closed at views://mainview/app.html"]);
+		expect(location.href).toBe("/sign-in.html");
+		// Once taken off, nothing closes at the next sign-out.
+		await logout();
+		expect(steps).toHaveLength(1);
+	});
+
+	// A core call that never answers mustn't keep anyone signed in.
+	test("waits a few seconds at most for the engine's core to close", async () => {
+		expect(signOutLimits.closeMs).toBe(3_000);
+		const { closeMs } = signOutLimits;
+		signOutLimits.closeMs = 20;
+		const stop = onSignOut(() => new Promise<void>(() => {}));
+		try {
+			await logout();
+		} finally {
+			stop();
+			signOutLimits.closeMs = closeMs;
+		}
 		expect(location.href).toBe("/sign-in.html");
 		expect(localStorage.getItem("duvet_session_token")).toBeNull();
 	});
