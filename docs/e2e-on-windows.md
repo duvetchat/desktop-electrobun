@@ -109,9 +109,18 @@ bottom (Set up, the recovery key saved, Continue). Friends first: a DM takes a f
 5. **A player's frame holds nothing of the window's RPC.** In a dev build, play a YouTube and a TikTok embed in a
    room. In DevTools' console (F12), pick each of the player's frames in the context menu at the top (top ▾), and run
    `[typeof __electrobunSecretKeyBytes, typeof __electrobunRpcSocketPort]`: every frame says
-   `['undefined', 'undefined']`, where the top one says `['object', 'number']` (desktop-electrobun#556). Then, in each
-   frame, `[typeof __electrobunBunBridge, typeof __electrobunInternalBridge, typeof __electrobunEventBridge]` says
-   `undefined` three times: the bun bridge carries the RPC with no key at all.
+   `['undefined', 'undefined']`, where the top one says `['object', 'number']` (desktop-electrobun#556). The three
+   bridges, `__electrobunBunBridge`, `__electrobunInternalBridge` and `__electrobunEventBridge`, are `function` in every
+   frame too: the preload, which WebView2 runs in each, takes them from `chrome.webview.hostObjects`, whose names are
+   proxies in any frame. A frame can't use them, and that's what to check, as the bun bridge carries the RPC with no
+   key at all:
+   - calling any member of one from a frame fails with `0x80070490` (element not found), or never answers in a frame
+     inside a frame (YouTube's embed in its wrapper), where the top window's call reaches the object (`0x80020006`,
+     unknown name, for a member it hasn't);
+   - a message posted through the bun bridge reaches Bun from the top window alone:
+     `__electrobunBunBridge.postMessage(JSON.stringify({ type: "message", id: "startupTimings", payload: { marks: { probe: Date.now() } } }))`
+     adds a line to `startup.log` in the app's data when the top window runs it, and nothing when a frame does
+     (desktop-electrobun#631).
 6. **The recovery key's Copy stays out of the clipboard's history, and comes off it a minute later.** Turn on Win+V's
    clipboard history (and, to see its sync, Settings → System → Clipboard's «Sync across your devices»). On a first
    device's key, or a change of keys', press Copy: the key pastes into Notepad, but Win+V doesn't list it, and a synced
