@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "你的加密備份已暫停：某一天的訊息太大，無法備份。",
 	"e2e_backup_up_to_date": "已是最新",
 	"e2e_backup_uploading": "備份中…",
+	"e2e_before_device": "不在這部裝置上",
+	"e2e_before_device_detail": "這則訊息是在這部裝置加入之前傳送的。任何擁有它的人都可以與你分享。",
 	"e2e_before_joining": "你加入之前的訊息不在這部裝置上。任何成員都可以分享這些訊息。",
 	"e2e_blocked": "此對話無法再安全地繼續。",
 	"e2e_blocked_restart": "重新啟動加密",

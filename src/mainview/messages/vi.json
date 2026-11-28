@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Bản sao lưu mã hóa của bạn đang tạm dừng: tin nhắn của một ngày quá lớn nên không sao lưu được.",
 	"e2e_backup_up_to_date": "Đã cập nhật",
 	"e2e_backup_uploading": "Đang sao lưu…",
+	"e2e_before_device": "Không có trên thiết bị này",
+	"e2e_before_device_detail": "Tin nhắn này được gửi trước khi thiết bị này tham gia. Bất kỳ ai có tin nhắn này cũng có thể chia sẻ với bạn.",
 	"e2e_before_joining": "Các tin nhắn từ trước khi bạn tham gia không có trên thiết bị này. Bất kỳ thành viên nào cũng có thể chia sẻ chúng.",
 	"e2e_blocked": "Cuộc trò chuyện này không thể tiếp tục một cách an toàn.",
 	"e2e_blocked_restart": "Khởi động lại mã hóa",

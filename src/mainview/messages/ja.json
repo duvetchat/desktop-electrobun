@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "1日分のメッセージが大きすぎてバックアップできないため、暗号化バックアップを一時停止しています。",
 	"e2e_backup_up_to_date": "最新の状態",
 	"e2e_backup_uploading": "バックアップ中…",
+	"e2e_before_device": "このデバイスにはありません",
+	"e2e_before_device_detail": "このデバイスが参加する前に送信されました。持っている人なら誰でも共有できます。",
 	"e2e_before_joining": "参加する前のメッセージはこのデバイスにありません。メンバーなら誰でも共有できます。",
 	"e2e_blocked": "この会話は安全に続けられません。",
 	"e2e_blocked_restart": "暗号化をやり直す",
