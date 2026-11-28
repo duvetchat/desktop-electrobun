@@ -199,7 +199,7 @@
 	"chat_cursor_edit": "[short] A hint by a message the keyboard is on: the key that edits it. {key} is the key (e), drawn as a key; edit is a verb.",
 	"chat_cursor_reply": "[short] A hint by a message the keyboard is on: the key that replies to it. {key} is the key (r), drawn as a key; reply is a verb.",
 	"chat_day_today": "A day's separator between messages.",
-	"chat_day_today_at": "Beside the author's name on a message of today. {time} is the time, e.g. 9:14 AM.",
+	"chat_day_today_at": "Beside the author's name on a message of today. {time} is the time, e.g. 9:14 AM. Its 'at' is of a time of day, as in 'at nine o'clock', never of a place.",
 	"chat_day_yesterday": "A day's separator between messages.",
 	"chat_delete_busy": "[short] The confirm button of the question before deleting a message, while that is on its way: chat_delete_confirm_button in the form your language gives work in progress (Spanish: Eliminando…), with an ellipsis. The English is the button's label and an ellipsis.",
 	"chat_delete_confirm": "The question before a message is deleted.",

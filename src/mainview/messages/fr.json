@@ -248,7 +248,7 @@
 	"chat_cursor_edit": "<kbd>{key}</kbd> modifier",
 	"chat_cursor_reply": "<kbd>{key}</kbd> réponse",
 	"chat_day_today": "Aujourd’hui",
-	"chat_day_today_at": "Aujourd’hui chez {time}",
+	"chat_day_today_at": "Aujourd’hui à {time}",
 	"chat_day_yesterday": "Hier",
 	"chat_delete_busy": "Supprimer…",
 	"chat_delete_confirm": "Supprimer ce message ? Cela ne peut pas être annulé.",

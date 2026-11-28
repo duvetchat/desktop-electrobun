@@ -248,7 +248,7 @@
 	"chat_cursor_edit": "<kbd>{key}</kbd> editar",
 	"chat_cursor_reply": "<kbd>{key}</kbd> resposta",
 	"chat_day_today": "Hoje",
-	"chat_day_today_at": "Hoje em {time}",
+	"chat_day_today_at": "Hoje às {time}",
 	"chat_day_yesterday": "Ontem",
 	"chat_delete_busy": "Excluindo…",
 	"chat_delete_confirm": "Excluir esta mensagem? Isso não pode ser desfeito.",

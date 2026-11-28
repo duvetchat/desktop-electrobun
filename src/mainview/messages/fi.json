@@ -248,7 +248,7 @@
 	"chat_cursor_edit": "<kbd>{key}</kbd> muokkaa",
 	"chat_cursor_reply": "<kbd>{key}</kbd> vastaus",
 	"chat_day_today": "Tänään",
-	"chat_day_today_at": "Tänään osoitteessa {time}",
+	"chat_day_today_at": "Tänään klo {time}",
 	"chat_day_yesterday": "Eilen",
 	"chat_delete_busy": "Poista…",
 	"chat_delete_confirm": "Poistetaanko tämä viesti? Tätä ei voi kumota.",
