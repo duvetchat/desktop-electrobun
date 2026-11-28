@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Your encrypted backup is paused: a day of messages is too large to back up.",
 	"e2e_backup_up_to_date": "Up to date",
 	"e2e_backup_uploading": "Backing up…",
+	"e2e_before_device": "Not on this device",
+	"e2e_before_device_detail": "It was sent before this device joined. Anyone who has it can share it with you.",
 	"e2e_before_joining": "Messages from before you joined aren't on this device. Any member can share them.",
 	"e2e_blocked": "This conversation can't go on securely.",
 	"e2e_blocked_restart": "Restart encryption",

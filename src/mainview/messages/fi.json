@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Salattu varmuuskopiosi on keskeytetty: yhden päivän viestit ovat liian suuret varmuuskopioitaviksi.",
 	"e2e_backup_up_to_date": "Ajan tasalla",
 	"e2e_backup_uploading": "Varmuuskopioidaan…",
+	"e2e_before_device": "Ei tällä laitteella",
+	"e2e_before_device_detail": "Se lähetettiin ennen kuin tämä laite liittyi. Kuka tahansa, jolla se on, voi jakaa sen kanssasi.",
 	"e2e_before_joining": "Liittymistäsi edeltäviä viestejä ei ole tällä laitteella. Kuka tahansa jäsen voi jakaa ne.",
 	"e2e_blocked": "Tätä keskustelua ei voi jatkaa turvallisesti.",
 	"e2e_blocked_restart": "Aloita salaus alusta",

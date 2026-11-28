@@ -266,8 +266,10 @@ export async function startEngine(userId: string, platform: EnginePlatform = pag
 	pageUser = userId;
 	onSignOut(stopEngine);
 	const read = (conversationId: string, ids: string[]) =>
-		onMessages<{ rows: ShownMessage[]; through?: number | null }>("read", { conversationId, ids }, (made) =>
-			made.read(conversationId, ids),
+		onMessages<{ rows: ShownMessage[]; through?: number | null; joined?: number | null }>(
+			"read",
+			{ conversationId, ids },
+			(made) => made.read(conversationId, ids),
 		);
 	useReader(read);
 	// The searches read the device too (lib/search.ts): its own search of the conversations, the rows of what the API's

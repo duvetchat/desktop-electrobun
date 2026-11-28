@@ -479,11 +479,19 @@
 	});
 
 	// Cache mapped messages to avoid re-creating objects on every store update: again when the API's row changed (the
-	// list's rows are never changed in place), or what the device holds of it or of its quote, its typed text, or, for a
-	// row it doesn't hold, how far the queue is applied.
+	// list's rows are never changed in place), or what the device holds of it or of its quote, its typed text, for a row
+	// it doesn't hold how far the queue is applied, and from which number this device has been in the group (#643).
 	const messageCache = new Map<
 		string,
-		{ message: Message; raw: DirectMessage; held: unknown; typed: unknown; quoted: unknown; through: unknown }
+		{
+			message: Message;
+			raw: DirectMessage;
+			held: unknown;
+			typed: unknown;
+			quoted: unknown;
+			through: unknown;
+			joined: unknown;
+		}
 	>();
 	const messages = $derived.by(() => {
 		const raw = drawn.rows;
@@ -496,20 +504,23 @@
 			const quotedId = msg.referenced_message?.message_id;
 			const quoted = quotedId ? onDevice.held(quotedId) : undefined;
 			const through = held === null ? onDevice.through() : null;
+			// Any row's, as one the device holds that didn't open draws by it too.
+			const joined = onDevice.joined();
 			const entry = messageCache.get(msg.id);
 			if (
 				entry?.raw === msg &&
 				entry.held === held &&
 				entry.typed === typed &&
 				entry.quoted === quoted &&
-				entry.through === through
+				entry.through === through &&
+				entry.joined === joined
 			) {
 				result.push(entry.message);
 			} else {
 				const mapped = toMessage(msg);
 				// A row the conversation doesn't draw (#575) isn't listed.
 				if (!mapped) continue;
-				messageCache.set(msg.id, { message: mapped, raw: msg, held, typed, quoted, through });
+				messageCache.set(msg.id, { message: mapped, raw: msg, held, typed, quoted, through, joined });
 				result.push(mapped);
 			}
 		}

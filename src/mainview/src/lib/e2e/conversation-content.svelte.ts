@@ -1,21 +1,23 @@
 // What this device's own database holds of the conversations' messages, by conversation and the API's IDs, as the views
 // draw them (PLAN-E2E-CLIENTES.md, «La vista de una conversación»): the rows a view shows are asked for together, in the
 // next batch, and asked again when the engine says it touched them (an apply, a send, an edit, a deletion), with how
-// far it applied the conversation's queue. The person's own text, as typed, waits beside them until its row is there:
-// never in a message the API wrote. Reads are reactive (createSubscriber, as lib/i18n.ts's t()), so what draws a message
-// draws it again when its row comes; a row read the same keeps its object. The text lives in memory alone, and goes as
-// its list lets it go or the engine stops. No rune: Bun's tests load it as it is, through the components that read it.
+// far it applied the conversation's queue and from which number this device has been in its group (#643). The person's
+// own text, as typed, waits beside them until its row is there: never in a message the API wrote. Reads are reactive
+// (createSubscriber, as lib/i18n.ts's t()), so what draws a message draws it again when its row comes; a row read the
+// same keeps its object. The text lives in memory alone, and goes as its list lets it go or the engine stops. No rune:
+// Bun's tests load it as it is, through the components that read it.
 import { createSubscriber } from "svelte/reactivity";
 import type { Held, MessageContent, ShownMessage } from "./engine/content";
 
 /**
  * Reads the device's rows of these messages of the conversation, and how far its queue is applied: none (undefined)
- * before this session's first apply, null while this device is out of its group.
+ * before this session's first apply, null while this device is out of its group; and from which number this device has
+ * had a leaf in its group (its joined_seq, #643), null while that's unknown.
  */
 export type Reader = (
 	conversationId: string,
 	ids: string[],
-) => Promise<{ rows: ShownMessage[]; through?: number | null }>;
+) => Promise<{ rows: ShownMessage[]; through?: number | null; joined?: number | null }>;
 
 /** By conversation, then message ID: its row, or null for one this device doesn't hold. */
 const held = new Map<string, Map<string, ShownMessage | null>>();
@@ -23,6 +25,8 @@ const held = new Map<string, Map<string, ShownMessage | null>>();
 const typed = new Map<string, Map<string, string>>();
 /** By conversation: how far the engine applied its queue (null: out of its group), once a read or an apply said. */
 const through = new Map<string, number | null>();
+/** By conversation: from which number this device has had a leaf in its group (#643), once a read said; it only moves on. */
+const joinedSeq = new Map<string, number>();
 /** The IDs asked for, by conversation, which a change asks for again. */
 const asked = new Map<string, Set<string>>();
 /** The IDs the next batch asks for, by conversation. */
@@ -54,7 +58,7 @@ const setOf = (sets: Map<string, Set<string>>, key: string): Set<string> => {
 export function useReader(read: Reader | null) {
 	reader = read;
 	if (read) return refreshAll();
-	for (const kept of [held, typed, through, asked, next]) kept.clear();
+	for (const kept of [held, typed, through, joinedSeq, asked, next]) kept.clear();
 	changed();
 }
 
@@ -68,7 +72,7 @@ export function heldRow(conversationId: string, id: string): Held {
  * What a view reads of the conversation's messages (lib/types' directMessageToMessage, lib/threads' conversationThread), for
  * `user`, the person: their typed text only under a row naming them its author (#575, N-M5), whatever another names.
  */
-export function contentOf(conversationId: string, user: string | undefined): MessageContent {
+export function contentOf(conversationId: string, user: string | undefined): Required<MessageContent> {
 	return {
 		held: (id) => heldRow(conversationId, id),
 		typed: (id, author) => {
@@ -78,6 +82,10 @@ export function contentOf(conversationId: string, user: string | undefined): Mes
 		through: () => {
 			track();
 			return through.get(conversationId);
+		},
+		joined: () => {
+			track();
+			return joinedSeq.get(conversationId) ?? null;
 		},
 	};
 }
@@ -188,7 +196,7 @@ export function letGo(conversationId: string, keep?: ReadonlySet<string>) {
 	}
 	const rows = held.get(conversationId);
 	for (const id of rows?.keys() ?? []) if (!keep?.has(id)) rows?.delete(id);
-	if (!keep) through.delete(conversationId);
+	if (!keep) for (const kept of [through, joinedSeq]) kept.delete(conversationId);
 	changed();
 }
 
@@ -214,6 +222,14 @@ async function readNext() {
 			const fills = now !== undefined && (was === undefined || (was !== null && now !== null && now > was));
 			let any = fills;
 			if (fills) through.set(conversationId, now);
+			// From which number this device has been in the group moves on only (#643): a read taken before a listing
+			// moved it, or one that no longer has it (the device out of the group again), never sets it back.
+			const leaf = answer.joined;
+			const known = joinedSeq.get(conversationId);
+			if (typeof leaf === "number" && (known === undefined || leaf > known)) {
+				joinedSeq.set(conversationId, leaf);
+				any = true;
+			}
 			for (const id of ids) {
 				// Asked meanwhile no more (its list let it go): not kept.
 				if (!asked.get(conversationId)?.has(id)) continue;

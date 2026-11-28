@@ -305,6 +305,30 @@ describe("what a conversation draws", () => {
 		});
 	});
 
+	// #643: a row this device doesn't hold, numbered before it joined the conversation's group (its joined_seq), comes
+	// from no queue of this device's: it isn't on this device. From that number on, or while it's unknown, it waits.
+	test("a row from before this device joined the group isn't on it; from then on, or unknown, it waits", () => {
+		const joinedAt = (joined: number | null, reader = holding(held({}))): MessageContent => ({
+			...reader,
+			joined: () => joined,
+		});
+		const drawnAt = (seq: number, reader: MessageContent) => directMessageToMessage(row(ID, { seq }), members, reader);
+		expect(drawnAt(4, joinedAt(5))).toMatchObject({ content: null, waiting: true, before_device: true });
+		expect(drawnAt(5, joinedAt(5))).toMatchObject({ waiting: true, before_device: false });
+		expect(drawnAt(6, joinedAt(5))).toMatchObject({ waiting: true, before_device: false });
+		// Unknown: none yet, or a reader that doesn't say.
+		expect(drawnAt(4, joinedAt(null))).toMatchObject({ waiting: true, before_device: false });
+		expect(drawnAt(4, holding(held({})))).toMatchObject({ waiting: true, before_device: false });
+		// Held (shared with this device), or not applied yet: neither says it isn't here.
+		const shared = { [ID]: { ...shownRow(ID), seq: 4, text: "shared" } };
+		expect(drawnAt(4, joinedAt(5, holding(held(shared))))).toMatchObject({
+			...{ content: "shared", waiting: false, before_device: false },
+		});
+		expect(drawnAt(4, joinedAt(5, holding(held({}), {}, 3)))).toMatchObject({
+			...{ loading: true, waiting: false, before_device: false },
+		});
+	});
+
 	test("one conversation's rows never show in another's, and a change reads again only what it touched", async () => {
 		const reads: string[][] = [];
 		content.useReader(async (conversationId, ids) => {
@@ -369,6 +393,28 @@ describe("what a conversation draws", () => {
 		answer({ rows: [], through: 5 });
 		await settled();
 		expect(content.contentOf("C", "a").through()).toBe(9);
+		content.useReader(null);
+	});
+
+	// #643: where this device joined the conversation's group comes with a read, and only moves on: a read that began
+	// before a listing moved it, or one that no longer has it, never sets it back; the view letting go forgets it.
+	test("from which number this device has been in the group comes with a read, and never goes back", async () => {
+		const answers = [5, null, 3, 8];
+		content.useReader(async () => ({ rows: [], joined: answers.shift() ?? null }));
+		const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+		const view = content.contentOf("J", "a");
+		expect(view.joined()).toBeNull();
+		content.want("J", ["x"]);
+		await settled();
+		expect(view.joined()).toBe(5);
+		for (const kept of [5, 5, 8]) {
+			content.refresh("J");
+			await settled();
+			expect(view.joined()).toBe(kept);
+		}
+		expect(content.contentOf("K", "a").joined()).toBeNull();
+		content.letGo("J");
+		expect(view.joined()).toBeNull();
 		content.useReader(null);
 	});
 

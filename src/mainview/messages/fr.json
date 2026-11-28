@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Ta sauvegarde chiffrée est en pause : une journée de messages est trop volumineuse pour être sauvegardée.",
 	"e2e_backup_up_to_date": "À jour",
 	"e2e_backup_uploading": "Sauvegarde…",
+	"e2e_before_device": "Pas sur cet appareil",
+	"e2e_before_device_detail": "Il a été envoyé avant l’arrivée de cet appareil. Quiconque l’a peut le partager avec toi.",
 	"e2e_before_joining": "Les messages d’avant ton arrivée ne sont pas sur cet appareil. N’importe quel membre peut les partager.",
 	"e2e_blocked": "Cette conversation ne peut pas continuer de façon sûre.",
 	"e2e_blocked_restart": "Relancer le chiffrement",

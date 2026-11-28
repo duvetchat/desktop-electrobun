@@ -425,6 +425,9 @@ export interface Message {
 	/** A conversation's encrypted message this device doesn't hold, past what its engine applied: it shows as waiting for
 	 * it (WaitingMessage). */
 	waiting?: boolean;
+	/** Of those, one numbered before this device joined the conversation's group (its joined_seq): no queue brings it
+	 * here, and it shows as not on this device (WaitingMessage's `beforeDevice`, #643). */
+	before_device?: boolean;
 	/** A conversation's encrypted message the engine hasn't applied yet, or not read from the device yet: a placeholder. */
 	loading?: boolean;
 	/** Who shared a conversation's message with this device, when a shared history brought it. */
@@ -1538,13 +1541,14 @@ const NOTHING_HELD: MessageContent = {
  * What a conversation's encrypted text or voice message draws (PLAN-E2E-CLIENTES.md, «La vista de una conversación»):
  * only what this device's own database holds of it, from a row the author the API names sent, or the text the person
  * typed of their own just sent; never what the API writes. Until the engine applied its number (`seq`; unknown, any)
- * and its row was read, it's loading; applied and not held, it waits.
+ * and its row was read, it's loading; applied and not held, it waits, but one numbered before this device joined the
+ * conversation's group (its joined_seq, once known) isn't on this device, which no queue of its brings (#643).
  */
 export function heldText(
 	content: MessageContent,
 	message: { id: string; author_id: string; created_at: string },
 	seq?: number,
-): Pick<Message, "content" | "waiting" | "loading" | "shared_by" | "updated_at"> {
+): Pick<Message, "content" | "waiting" | "before_device" | "loading" | "shared_by" | "updated_at"> {
 	const shown = shownOf(content, message.id, message.author_id);
 	const typed = shown ? undefined : content.typed(message.id, message.author_id);
 	let loading = false;
@@ -1555,9 +1559,12 @@ export function heldText(
 		const toApply = through === undefined || (through !== null && (seq ?? 0) > through);
 		loading = held === undefined || (held === null && toApply);
 	}
+	const waiting = !shown && typed === undefined && !loading;
+	const joined = content.joined?.() ?? null;
 	return {
 		content: shown?.text ?? typed ?? null,
-		waiting: !shown && typed === undefined && !loading,
+		waiting,
+		before_device: waiting && seq !== undefined && joined !== null && seq < joined,
 		loading,
 		shared_by: shown?.shared_by ?? null,
 		// Its edit shows as the device's database says it was edited.

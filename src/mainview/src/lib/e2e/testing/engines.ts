@@ -11,7 +11,14 @@ import type { EnvelopeFile } from "../conventions";
 import { CoreError } from "../errors";
 import type { EngineEvent } from "../events";
 import type { CoreHost } from "../host";
-import { E2EEngine, type BackupShown, type Clock, type EngineParts, type EngineState } from "../engine/engine";
+import {
+	E2EEngine,
+	type BackupShown,
+	type Clock,
+	type EngineParts,
+	type EngineState,
+	type MessagesListener,
+} from "../engine/engine";
 import { shownFile, type ShownFile } from "../engine/files";
 import type { IdentityMade } from "../engine/identity";
 import { keepMade } from "../engine/legacy";
@@ -114,6 +121,8 @@ export interface TestDevice {
 	states: EngineState[];
 	/** What its encrypted backup showed, each change of it. */
 	backups: BackupShown[];
+	/** What its engine told the views of the conversations' messages, each time (onMessages). */
+	messages: Parameters<MessagesListener>[];
 	/** Connects to the gateway again, identified with `device`: its READY comes first. */
 	connect(device: string | null): void;
 }
@@ -188,8 +197,13 @@ export function testDevice(
 	engine.onState((state) => states.push(state));
 	const backups: BackupShown[] = [];
 	engine.onBackup(() => backups.push(engine.backup()));
+	const messages: Parameters<MessagesListener>[] = [];
+	engine.onMessages((...told) => messages.push(told));
 	connect(null);
-	const device = { engine, host, user, token, api, store, clock, heard, registered, states, backups, connect };
+	const device = {
+		...{ engine, host, user, token, api, store, clock },
+		...{ heard, registered, states, backups, messages, connect },
+	};
 	shown.push(() => heldBy(fake, device));
 	return device;
 }

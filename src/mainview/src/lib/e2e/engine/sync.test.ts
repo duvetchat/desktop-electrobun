@@ -4,6 +4,7 @@ import { coreLibrary } from "../testing/host-bun";
 import type { DirectMessage } from "$lib/api/conversations";
 import type { EngineEvent } from "../events";
 import {
+	approvedDevice,
 	commitByHand,
 	firstDevice,
 	groupOf,
@@ -273,6 +274,31 @@ describe.skipIf(!coreLibrary)("a conversation's queue", () => {
 			const since = queueReads(requests, conversation).slice(read);
 			expect(since).not.toContain(`GET ${path.replace("commits", "queue")}?after=${joined - 1}`);
 			await sameGroup([await restarted(fake, a), back], conversation);
+		},
+		SLOW,
+	);
+
+	// #643: a member's new device comes into a group whose messages went before it. From which number it has had a leaf
+	// there, as the API lists it (joined_seq), is what its views read once its join's commit is taken, before a listing
+	// says it, and from its next start's first listing; and each time the views are told to read the rows again.
+	test(
+		"a new device's views read from which number it has been in the group, as the API lists it",
+		async () => {
+			const { fake, a, b, conversation } = await dmWithGroup();
+			const before = (await a.engine.sendMessage({
+				...{ conversation_id: conversation, nonce: crypto.randomUUID(), text: "before Bo's second device" },
+			}))!;
+			const toldToRead = (device: TestDevice) =>
+				device.messages.some(([id, ids]) => id === conversation && ids === undefined);
+			const c = await approvedDevice(fake, b);
+			await sameGroup([a, b, c], conversation);
+			const joined = (await c.api.conversations()).find(({ id }) => id === conversation)?.mls?.joined_seq;
+			expect(joined).toBeGreaterThan(before.seq!);
+			expect(await c.engine.read(conversation, [before.id])).toMatchObject({ rows: [], joined });
+			expect(toldToRead(c)).toBe(true);
+			const again = await restarted(fake, c);
+			expect(await again.engine.read(conversation, [before.id])).toMatchObject({ rows: [], joined });
+			expect(toldToRead(again)).toBe(true);
 		},
 		SLOW,
 	);

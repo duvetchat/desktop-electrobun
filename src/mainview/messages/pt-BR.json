@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Seu backup criptografado está pausado: um dia de mensagens é grande demais para o backup.",
 	"e2e_backup_up_to_date": "Atualizado",
 	"e2e_backup_uploading": "Fazendo backup…",
+	"e2e_before_device": "Não está neste dispositivo",
+	"e2e_before_device_detail": "Foi enviada antes de este dispositivo entrar. Quem a tiver pode compartilhá-la com você.",
 	"e2e_before_joining": "As mensagens de antes de você entrar não estão neste dispositivo. Qualquer membro pode compartilhá-las.",
 	"e2e_blocked": "Esta conversa não pode continuar com segurança.",
 	"e2e_blocked_restart": "Reiniciar a criptografia",
