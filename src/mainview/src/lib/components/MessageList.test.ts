@@ -452,12 +452,21 @@ describe("editing a message", () => {
 		expect(list).toMatch(/editable\(message, mine\)[\s\S]*?<IconButton\s+label=\{t\("chat_edit_message"\)\}/);
 	});
 
-	test("the box saves or discards, and Esc or Ctrl/⌘ Enter leave it", () => {
+	test("the box saves or discards, and Esc, Enter or Ctrl/⌘ Enter leave it", () => {
 		expect(editor).toContain('contenteditable="true"');
 		expect(editor).toContain('{t("chat_edit_save")}');
 		expect(editor).toContain('label={t("chat_edit_cancel")}');
 		expect(editor).toContain('event.key === "Escape"');
 		expect(editor).toContain("event.metaKey || event.ctrlKey");
+		// #632: Enter alone saves once the suggestions, which take it while they show, are out of the way; Shift+Enter
+		// is handled before, and starts a line.
+		const keys = editor.slice(editor.indexOf("function onKeydown"), editor.indexOf("function handleInput"));
+		expect(keys.indexOf('event.key === "Enter" && event.shiftKey')).toBeLessThan(
+			keys.indexOf("if (suggestions.length > 0) {"),
+		);
+		expect(keys).toMatch(
+			/suggestions\.length > 0\) \{[\s\S]*?applySuggestion\(picked\);\s*\}\s*return;\s*\}[\s\S]*?if \(event\.key === "Enter"\) \{\s*event\.preventDefault\(\);\s*save\(\);/,
+		);
 	});
 
 	test("it draws the message's mentions, rooms and emoji, and saves the raw text they stand for", () => {
