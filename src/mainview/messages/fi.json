@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "Bottia ei löydy.",
 	"people_bot_invite_pick": "Valitse Space",
 	"people_bot_invite_title": "Lisää robotti Spaceen",
+	"people_code_line": "Kaverit lisäävät sinut skannaamalla sen Duvetilla puhelimellaan.",
+	"people_code_title": "Duvet-koodisi",
 	"people_conversation_activity": "{kind,select,listening{Kuuntelee {text}} other{Pelaa {text}}}",
 	"people_conversation_call": "Soita",
 	"people_conversation_call_menu": "Aloita puhelu",

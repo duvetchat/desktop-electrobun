@@ -1007,6 +1007,8 @@
 	"people_bot_invite_loading": "Read by screen readers while the bot's profile loads.",
 	"people_bot_invite_no_permission": "In the Add a bot dialog when none of the user's Spaces lets them add one. Manage Bots is the name of a permission: write it as your language's permission list names it.",
 	"people_bot_invite_pick": "Over the list of the user's Spaces in the Add a bot dialog.",
+	"people_code_line": "Under people_code_title: how the code is used. 'it' is the code.",
+	"people_code_title": "Heading of the card under Add a friend that shows the user's own Duvet code: a QR code of their user ID, which a friend scans with Duvet on their phone to find them. Also what a screen reader says the code is.",
 	"people_conversation_activity": "Under a person's name at the start of a direct message: what they're doing now. {text} is a song and its artist, or a game's name, as the app reports it. Keep the select's cases.",
 	"people_conversation_call": "[short] The button at the start of a direct message or group that starts a call. Verb.",
 	"people_conversation_call_menu": "Read by screen readers: the menu beside the call button, with Voice call and Video call.",

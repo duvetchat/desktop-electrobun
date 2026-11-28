@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "Бот не найден.",
 	"people_bot_invite_pick": "Выберите Пространство",
 	"people_bot_invite_title": "Добавить бота в Пространство",
+	"people_code_line": "Друзья сканируют его в Duvet на телефоне, чтобы добавить вас.",
+	"people_code_title": "Ваш код Duvet",
 	"people_conversation_activity": "{kind, select, listening {Слушает {text}} other {Играет в {text}}}",
 	"people_conversation_call": "Позвонить",
 	"people_conversation_call_menu": "Начать звонок",

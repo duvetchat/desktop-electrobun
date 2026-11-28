@@ -43,3 +43,13 @@ test("a friend's Remove friend has the same card as Message", () => {
 		/class=\{cardIconButtonClass\(true\)\}[\s\S]*?aria-label=\{t\("people_friends_remove_label"/,
 	);
 });
+
+// Add a friend shows the user's own Duvet code ($lib/duvet-code): their ID as a QR a friend scans with Duvet on their
+// phone, under its heading, with the ID itself to copy for a friend at a computer.
+test("Add a friend shows the user's own Duvet code, with their ID to copy", () => {
+	const add = friendsView.slice(friendsView.indexOf('{:else if activeTab === "add"}'));
+	expect(add).toMatch(/<DuvetCode\s+id=\{me\.id\}[\s\S]*?label=\{t\("people_code_title"\)\}/);
+	expect(add).toContain('{t("people_code_line")}');
+	expect(add).toContain("onclick={() => void copyMyId(me.id)}");
+	expect(friendsView).toContain("await navigator.clipboard.writeText(id);");
+});
