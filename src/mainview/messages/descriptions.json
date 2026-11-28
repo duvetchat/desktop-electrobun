@@ -205,7 +205,7 @@
 	"chat_drop_files": "Over a chat while files are dragged over it.",
 	"chat_edit_cancel": "[short] Accessible label for the × button that discards an inline message edit.",
 	"chat_edit_discard": "[short] Tooltip for the × button that discards an inline message edit.",
-	"chat_edit_keys": "In the inline message editor: what the keys do. Esc, Ctrl and Enter are the keys' names.",
+	"chat_edit_keys": "In the inline message editor: what the keys do. Esc and Enter are the keys' names.",
 	"chat_edit_message": "[short] A button and a menu item of the user's own message. A verb.",
 	"chat_edit_placeholder": "In the empty message box while editing a message.",
 	"chat_edit_save": "[short] The button that saves an edited message. A verb.",

@@ -254,7 +254,7 @@
 	"chat_drop_files": "Rilascia i file da caricare",
 	"chat_edit_cancel": "Annulla modifica",
 	"chat_edit_discard": "Annulla",
-	"chat_edit_keys": "Esc per annullare · Ctrl/⌘ Invio per salvare",
+	"chat_edit_keys": "Esc per annullare · Invio per salvare",
 	"chat_edit_message": "Modifica messaggio",
 	"chat_edit_placeholder": "Modifica il tuo messaggio",
 	"chat_edit_save": "Salva",
