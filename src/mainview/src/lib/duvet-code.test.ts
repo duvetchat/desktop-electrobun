@@ -3,7 +3,9 @@ import qrcodeGenerator from "qrcode-generator";
 import {
 	AVATAR,
 	CLEARING,
-	GRADIENT,
+	DOT,
+	EYE_INK,
+	INK,
 	MODULES,
 	QUIET,
 	SIDE,
@@ -73,20 +75,25 @@ describe("a Duvet code", () => {
 		);
 	});
 
-	test("draws every dark module of its data in one run of its row, and nothing else", () => {
+	// The pixel look: a dot to a dark module, each a square with a gap round it, none joined to the next.
+	test("draws every dark module of its data as a square dot of its own, and nothing else", () => {
+		expect(DOT).toBeLessThan(1);
+		expect(DOT).toBeGreaterThanOrEqual(0.8);
+		const side = String(DOT).replace(".", "\\.");
+		const dot = new RegExp(`M([\\d.]+) ([\\d.]+)h${side}v${side}h-${side}z`, "g");
+		const inset = QUIET + (1 - DOT) / 2;
 		for (const id of IDS) {
-			const { isDark, drawn, runs } = layout(id);
+			const { isDark, drawn } = layout(id);
+			const { dots } = shape(id);
+			expect(dots.replace(dot, "")).toBe("");
 			const covered = new Set<string>();
-			for (const run of runs) {
-				expect(run.from).toBeLessThanOrEqual(run.to);
-				for (let col = run.from; col <= run.to; col++) {
-					const key = `${run.row},${col}`;
-					expect(covered.has(key)).toBe(false);
-					covered.add(key);
-				}
-				// A run is as long as its row's dark modules go.
-				expect(drawn(run.row, run.from - 1)).toBe(false);
-				expect(drawn(run.row, run.to + 1)).toBe(false);
+			for (const [, x, y] of dots.matchAll(dot)) {
+				const [row, col] = [Number(y) - inset, Number(x) - inset];
+				expect(Math.abs(row - Math.round(row))).toBeLessThan(0.001);
+				expect(Math.abs(col - Math.round(col))).toBeLessThan(0.001);
+				const key = `${Math.round(row)},${Math.round(col)}`;
+				expect(covered.has(key)).toBe(false);
+				covered.add(key);
 			}
 			every((row, col) => {
 				const data = isDark(row, col) && !inFinder(row, col) && !inClearing(row, col);
@@ -96,64 +103,47 @@ describe("a Duvet code", () => {
 		}
 	});
 
-	test("rounds a run's corner where nothing is drawn above or below it, so modules flow into one another", () => {
-		const { drawn, runs } = layout(ID);
-		for (const { row, from, to, round } of runs) {
-			expect(round.topLeft).toBe(!drawn(row - 1, from));
-			expect(round.topRight).toBe(!drawn(row - 1, to));
-			expect(round.bottomRight).toBe(!drawn(row + 1, to));
-			expect(round.bottomLeft).toBe(!drawn(row + 1, from));
-		}
-	});
-
-	test("fills a light module's corner only where three drawn modules meet round it", () => {
-		const { isDark, drawn, fillets } = layout(ID);
-		expect(fillets.length).toBeGreaterThan(0);
-		const step = { topLeft: [-1, -1], topRight: [-1, 1], bottomRight: [1, 1], bottomLeft: [1, -1] } as const;
-		for (const { row, col, corner } of fillets) {
-			expect(isDark(row, col) || inFinder(row, col) || inClearing(row, col)).toBe(false);
-			const [dRow, dCol] = step[corner];
-			expect([drawn(row + dRow, col), drawn(row, col + dCol), drawn(row + dRow, col + dCol)]).toEqual([
-				true,
-				true,
-				true,
-			]);
-		}
-	});
-
 	// The clearing takes modules a scanner can do without at H, never the ones it finds the code by.
-	test("clears a circle in the centre for the avatar, clear of the timing and alignment patterns", () => {
+	test("clears the centre nine modules by nine for the avatar, clear of the timing and alignment patterns", () => {
 		let cleared = 0;
 		every((row, col) => {
 			if (!inClearing(row, col)) return;
 			cleared++;
+			expect(row >= 12 && row <= 20 && col >= 12 && col <= 20).toBe(true);
 			expect(row === 6 || col === 6).toBe(false);
 			expect(row >= 24 && row <= 28 && col >= 24 && col <= 28).toBe(false);
 			expect(inFinder(row, col)).toBe(false);
 		});
 		// Under a tenth of the code's 1,089 modules: H corrects up to 30% of its words.
+		expect(cleared).toBe(CLEARING * CLEARING);
 		expect(cleared).toBeLessThan(MODULES * MODULES * 0.1);
 		const { avatar } = shape(ID);
 		expect(avatar).toEqual({ cx: SIDE / 2, cy: SIDE / 2, r: AVATAR });
-		// The avatar leaves at least half a module between itself and the nearest module drawn round it.
-		expect(CLEARING - 0.5 - AVATAR).toBeGreaterThanOrEqual(0.5);
+		// The avatar leaves at least half a module between itself and the nearest dot round it.
+		expect(CLEARING / 2 - AVATAR).toBeGreaterThanOrEqual(0.5);
 	});
 
-	test("is drawn in a square of the code and its quiet zone, as one path", () => {
-		const { path } = shape(ID);
+	test("is drawn in a square of the code and its quiet zone, its eyes apart from its dots", () => {
+		const { dots, eyes } = shape(ID);
 		expect(SIDE).toBe(MODULES + 2 * QUIET);
-		expect(path.startsWith("M")).toBe(true);
-		const numbers = path.match(/-?\d+(\.\d+)?/g)!.map(Number);
+		for (const [, x, y] of dots.matchAll(/M([\d.]+) ([\d.]+)/g)) {
+			for (const at of [Number(x), Number(y)]) {
+				expect(at).toBeGreaterThanOrEqual(QUIET);
+				expect(at + DOT).toBeLessThanOrEqual(SIDE - QUIET);
+			}
+		}
+		const numbers = eyes.match(/-?\d+(\.\d+)?/g)!.map(Number);
 		expect(Math.min(...numbers)).toBeGreaterThanOrEqual(0);
-		expect(Math.max(...numbers)).toBeLessThanOrEqual(SIDE);
-		// Each eye is a ring, its hole drawn the other way round, and a pupil.
-		expect(path.match(/A2\.4 2\.4 0 0 1/g)).toHaveLength(3 * 4);
-		expect(path.match(/A1\.6 1\.6 0 0 0/g)).toHaveLength(3 * 4);
-		expect(path.match(/A1\.1 1\.1 0 0 1/g)).toHaveLength(3 * 4);
+		expect(Math.max(...numbers)).toBeLessThanOrEqual(SIDE - QUIET);
+		// Each eye is a square ring with soft corners, its hole drawn the other way round, and a pupil.
+		expect(eyes.match(/A1\.32 1\.32 0 0 1/g)).toHaveLength(3 * 4);
+		expect(eyes.match(/A0\.66 0\.66 0 0 0/g)).toHaveLength(3 * 4);
+		expect(eyes.match(/A0\.66 0\.66 0 0 1/g)).toHaveLength(3 * 4);
 	});
 
-	test("is filled from Duvet's violet to its cobalt and azure, each dark enough on white for a scanner", () => {
-		expect(GRADIENT.map((stop) => stop.color)).toEqual(["#6a58d6", "#2f4cff", "#0b6fe8"]);
+	test("has ink dots and violet eyes, each one flat colour dark enough on white for a scanner", () => {
+		expect(INK).toBe("#15172b");
+		expect(EYE_INK).toBe("#5048b0");
 		const luminance = (hex: string) => {
 			const [r, g, b] = [1, 3, 5].map((at) => {
 				const c = parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -161,6 +151,9 @@ describe("a Duvet code", () => {
 			});
 			return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 		};
-		for (const { color } of GRADIENT) expect(1.05 / (luminance(color) + 0.05)).toBeGreaterThan(4.5);
+		const onWhite = (hex: string) => 1.05 / (luminance(hex) + 0.05);
+		// A scanner finds the code by its eyes: 7 to 1 on white, where 4.5 would do.
+		expect(onWhite(EYE_INK)).toBeGreaterThan(7);
+		expect(onWhite(INK)).toBeGreaterThan(onWhite(EYE_INK));
 	});
 });
