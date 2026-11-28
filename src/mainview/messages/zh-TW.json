@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "找不到機器人。",
 	"people_bot_invite_pick": "選擇空間",
 	"people_bot_invite_title": "將機器人加入空間",
+	"people_code_copy_failed": "無法複製 ID",
+	"people_code_image": "你的使用者 ID QR 碼",
 	"people_code_line": "好友用手機上的 Duvet 掃描它，就能加你為好友。",
 	"people_code_title": "你的 Duvet QR 碼",
 	"people_conversation_activity": "{kind, select, listening {正在聽 {text}} other {正在玩 {text}}}",

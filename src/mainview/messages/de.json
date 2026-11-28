@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "Bot nicht gefunden.",
 	"people_bot_invite_pick": "Wähle einen Space",
 	"people_bot_invite_title": "Füge einen Bot zu einem Space hinzu",
+	"people_code_copy_failed": "Die ID konnte nicht kopiert werden",
+	"people_code_image": "Ein QR-Code deiner Benutzer-ID",
 	"people_code_line": "Freunde scannen ihn mit Duvet auf dem Handy, um dich hinzuzufügen.",
 	"people_code_title": "Dein Duvet-Code",
 	"people_conversation_activity": "{kind,select,listening{{text} hören} other{Spielen {text}}}",

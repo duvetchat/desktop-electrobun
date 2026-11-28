@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "Bot introuvable.",
 	"people_bot_invite_pick": "Choisis un Espace",
 	"people_bot_invite_title": "Ajouter un bot à un Espace",
+	"people_code_copy_failed": "Impossible de copier l’ID",
+	"people_code_image": "Un code QR de ton ID utilisateur",
 	"people_code_line": "Tes amis le scannent avec Duvet sur leur téléphone pour t'ajouter.",
 	"people_code_title": "Ton code Duvet",
 	"people_conversation_activity": "{kind,select,listening{Écoute de {text}} other{Lecture de {text}}}",

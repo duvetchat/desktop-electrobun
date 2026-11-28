@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "ไม่พบบอท",
 	"people_bot_invite_pick": "เลือกสเปซ",
 	"people_bot_invite_title": "เพิ่มบอทในสเปซ",
+	"people_code_copy_failed": "คัดลอกรหัสไม่ได้",
+	"people_code_image": "คิวอาร์โค้ดรหัสผู้ใช้ของคุณ",
 	"people_code_line": "เพื่อนสแกนโค้ดนี้ด้วย Duvet ในโทรศัพท์เพื่อเพิ่มคุณเป็นเพื่อน",
 	"people_code_title": "โค้ด Duvet ของคุณ",
 	"people_conversation_activity": "{kind, select, listening {กำลังฟัง {text}} other {กำลังเล่น {text}}}",

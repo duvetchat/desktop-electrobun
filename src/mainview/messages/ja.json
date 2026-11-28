@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "ボットが見つかりません。",
 	"people_bot_invite_pick": "スペースを選択",
 	"people_bot_invite_title": "スペースにボットを追加",
+	"people_code_copy_failed": "IDをコピーできませんでした",
+	"people_code_image": "あなたのユーザーIDのQRコード",
 	"people_code_line": "フレンドがスマートフォンのDuvetでスキャンすると、あなたを追加できます。",
 	"people_code_title": "あなたのDuvetコード",
 	"people_conversation_activity": "{kind, select, listening {{text}を聴いています} other {{text}をプレイ中}}",

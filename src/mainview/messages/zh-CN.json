@@ -1106,6 +1106,8 @@
 	"people_bot_invite_not_found": "未找到机器人。",
 	"people_bot_invite_pick": "选择空间",
 	"people_bot_invite_title": "将机器人添加到空间",
+	"people_code_copy_failed": "无法复制ID",
+	"people_code_image": "你的用户ID二维码",
 	"people_code_line": "好友用手机上的Duvet扫描它，即可添加你。",
 	"people_code_title": "你的Duvet二维码",
 	"people_conversation_activity": "{kind, select, listening {正在收听{text}} other {正在玩{text}}}",
