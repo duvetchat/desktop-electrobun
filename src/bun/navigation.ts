@@ -19,10 +19,9 @@
  *   - about:, for the blank frames YouTube's player makes;
  *   - devtools:, as Linux's Inspect Element goes through the same check.
  *
- * On macOS and Linux they don't hold against a script in a frame. Every frame gets Electrobun's internal bridge there,
- * whose webviewTagSetNavigationRules and webviewTagUpdateSrc take any webview's ID, so a script in a player's page could
- * clear the rules and load any URL in the window. That bridge is older than the rules: it's the risk those frames
- * already carry (PLAYERS in lib/urls.ts). On Windows it only reaches the top frame.
+ * A script in a frame can't change them. On macOS and Linux every frame gets Electrobun's internal bridge (on Windows
+ * only the top frame does), whose webviewTagSetNavigationRules and webviewTagUpdateSrc take any webview's ID, but Bun
+ * serves only the window's drag and the webview's events through it (patches/electrobun@1.15.1.patch, #588).
  */
 export function navigationRules(
 	platform: NodeJS.Platform,
