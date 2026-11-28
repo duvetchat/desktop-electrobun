@@ -61,6 +61,32 @@ en-GB keeps English's terms, and es-ES Spanish's.
 
 Space is a name, so it keeps its capital as in English. A badge's name is translated, playfully and never as an insult (*Silly*: *Albern*, *Farfelu*, *おバカ*), and BOT is written in the language's script where it has its own (*БОТ*, *봇*, *ボット*, *机器人*). Duvet and Duvet Premium are never translated.
 
+### End-to-end encryption
+
+| English | es | fr | de | pt-BR | it | fi |
+|---|---|---|---|---|---|---|
+| end-to-end encryption | cifrado de extremo a extremo | chiffrement de bout en bout | Ende-zu-Ende-Verschlüsselung | criptografia de ponta a ponta | crittografia end-to-end | päästä päähän -salaus |
+| device | dispositivo | appareil | Gerät | dispositivo | dispositivo | laite |
+| recovery key | clave de recuperación | clé de récupération | Wiederherstellungsschlüssel | chave de recuperação | chiave di recupero | palautusavain |
+| security keys | claves de seguridad | clés de sécurité | Sicherheitsschlüssel | chaves de segurança | chiavi di sicurezza | suojausavaimet |
+| security number | número de seguridad | numéro de sécurité | Sicherheitsnummer | número de segurança | numero di sicurezza | turvanumero |
+| fingerprint | huella | empreinte | Fingerabdruck | impressão digital | impronta | sormenjälki |
+
+| English | ru | uk | zh-CN | zh-TW | ja | ko | th | vi |
+|---|---|---|---|---|---|---|---|---|
+| end-to-end encryption | сквозное шифрование | наскрізне шифрування | 端到端加密 | 端對端加密 | エンドツーエンド暗号化 | 종단간 암호화 | การเข้ารหัสจากต้นทางถึงปลายทาง | mã hóa đầu cuối |
+| device | устройство | пристрій | 设备 | 裝置 | デバイス | 기기 | อุปกรณ์ | thiết bị |
+| recovery key | ключ восстановления | ключ відновлення | 恢复密钥 | 復原金鑰 | リカバリーキー | 복구 키 | คีย์กู้คืน | khóa khôi phục |
+| security keys | ключи безопасности | ключі безпеки | 安全密钥 | 安全金鑰 | セキュリティキー | 보안 키 | คีย์ความปลอดภัย | khóa bảo mật |
+| security number | номер безопасности | номер безпеки | 安全码 | 安全碼 | セキュリティ番号 | 보안 번호 | หมายเลขความปลอดภัย | số bảo mật |
+| fingerprint | отпечаток | відбиток | 指纹 | 指紋 | フィンガープリント | 지문 | ลายนิ้วมือ | dấu vân tay |
+
+Three habits keep these strings safe to act on:
+
+- *This device* is the one in hand, and a translation says it only where English does. A new device that asks to be approved, or one being removed, is *the new device* or *that device* (*새 기기*, *該裝置*, *そのデバイス*, *อุปกรณ์นั้น*).
+- *Start over* (`e2e_start_over`) makes new keys and loses the history, so no other sentence takes its words: an approval that ended is begun again in others (*начните одобрение заново*, *hãy thực hiện lại*, *请重新发起*).
+- Duvet's own box, outside its window, is the system's dialog (*cuadro de diálogo*, *диалог*, *віконце*, *提示框*, *對話方塊*, *ダイアログ*, *대화 상자*, *กล่องโต้ตอบ*, *hộp thoại*), never the word for the app's window.
+
 ## Forbidden words
 
 Duvet says Space and room, never server and channel (#57). The same goes for each language:
