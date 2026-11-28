@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "암호화된 백업이 일시 중지되었어요. 하루치 메시지가 너무 커서 백업할 수 없어요.",
 	"e2e_backup_up_to_date": "최신 상태",
 	"e2e_backup_uploading": "백업 중…",
+	"e2e_before_device": "이 기기에 없음",
+	"e2e_before_device_detail": "이 기기가 참여하기 전에 보낸 메시지예요. 가지고 있는 사람이라면 누구나 공유해 줄 수 있어요.",
 	"e2e_before_joining": "참여하기 전의 메시지는 이 기기에 없어요. 멤버라면 누구나 공유해 줄 수 있어요.",
 	"e2e_blocked": "이 대화는 안전하게 이어갈 수 없어요.",
 	"e2e_blocked_restart": "암호화 다시 시작",

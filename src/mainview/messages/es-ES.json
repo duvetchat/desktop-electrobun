@@ -457,6 +457,8 @@
 	"e2e_backup_too_large": "Tu copia de seguridad cifrada está en pausa: un día de mensajes es demasiado grande para incluirlo en la copia.",
 	"e2e_backup_up_to_date": "Al día",
 	"e2e_backup_uploading": "Haciendo copia…",
+	"e2e_before_device": "No está en este dispositivo",
+	"e2e_before_device_detail": "Se envió antes de que este dispositivo se uniera. Cualquiera que lo tenga puede compartírtelo.",
 	"e2e_before_joining": "Los mensajes de antes de que te unieras no están en este dispositivo. Cualquier miembro puede compartirlos.",
 	"e2e_blocked": "Esta conversación no puede continuar de forma segura.",
 	"e2e_blocked_restart": "Reiniciar el cifrado",
