@@ -215,6 +215,9 @@
 				if (encryption.setup?.way === "reset") {
 					return { text: t("e2e_reset_finish"), label: t("e2e_finish"), run: setupActions.finishSetup };
 				}
+				// Its sheet open, the bar that opens it would only lie over it: the stack of bottom bars is above every
+				// dialog, and covered the sheet's «Use a code instead» in a small window (#639).
+				if (setupShown) return null;
 				return { text: t("e2e_new_device"), label: t("e2e_set_up"), run: openSetup };
 			case "removed":
 				return { text: t("e2e_removed_device"), label: t("e2e_set_up_again"), run: confirmed(t("e2e_set_up_again")) };

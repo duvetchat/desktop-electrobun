@@ -238,6 +238,8 @@ describe("the encryption gate", () => {
 		expect(key).not.toContain(en.e2e_new_device);
 		const gate = source("EncryptionGate.svelte");
 		expect(gate).toMatch(/<Sheet\b[^>]*>\s*<DeviceSetupCard\b/);
+		// Its sheet open, no bar lies over it (#639): the stack of bottom bars is above every dialog.
+		expect(gate).toMatch(/if \(setupShown\) return null;\s*return \{ text: t\("e2e_new_device"\)/);
 	});
 
 	test("another device's request to be approved is a question of its own, never a bar", () => {
