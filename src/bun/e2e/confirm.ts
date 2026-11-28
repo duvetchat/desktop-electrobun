@@ -46,13 +46,10 @@ const openUser32 = () =>
 		MessageBoxW: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u32], returns: FFIType.i32 },
 		FindWindowW: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.ptr },
 		PostMessageW: { args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.i64], returns: FFIType.i32 },
-		GetForegroundWindow: { args: [], returns: FFIType.ptr },
-		GetWindowThreadProcessId: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.u32 },
-		GetWindowLongW: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
-		// hWndInsertAfter as a number: HWND_TOPMOST is (HWND)-1, which a pointer argument doesn't take.
-		SetWindowPos: {
-			args: [FFIType.ptr, FFIType.i64, FFIType.i32, FFIType.i32, FFIType.i32, FFIType.i32, FFIType.u32],
-			returns: FFIType.i32,
+		GetDlgItem: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.ptr },
+		SendMessageTimeoutW: {
+			args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.ptr],
+			returns: FFIType.i64,
 		},
 	}).symbols;
 let user32: ReturnType<typeof openUser32> | null = null;
@@ -104,8 +101,9 @@ export function nativeConfirm(deps: {
 export interface NoticeBox {
 	close(): void;
 	/**
-	 * Shows another notice in its place, where it is, without taking the foreground: a window's (notice-window.ts).
-	 * Windows' box has none, and a new box takes the place of the one closed.
+	 * Shows another notice in its place, where it is, without taking the foreground: a window's (notice-window.ts), or
+	 * Windows' box, whose caption and text are written again (windowsNotice). One that throws, or a box without it,
+	 * is closed, and a new box takes its place.
 	 */
 	replace?(notice: Notice): void;
 }
@@ -152,62 +150,19 @@ export function nativeNotice(deps: {
 /** How long a notice's box being closed is looked for, as its worker may not have shown it yet: 50 times, 0.1 s apart. */
 const CLOSE_TRIES = 50;
 
-/** What putting a notice's box above every window reads and does: user32's (user32Raise), or a test's. */
-export interface Raise {
-	/** The box with this title, or null while it isn't up. */
-	find(title: string): Pointer | null;
-	/** Whether the box is above every window already (WS_EX_TOPMOST). */
-	topmost(box: Pointer): boolean;
-	/** Whether the window in front is one of this process's: Duvet's, a box of Bun's among them. */
-	inFront(): boolean;
-	/** Puts the box above every window, where it is and without the keyboard. */
-	putAbove(box: Pointer): void;
-}
+const WM_SETTEXT = 0xc;
+/** The static control MessageBoxW shows its text in. */
+const MESSAGE_TEXT = 0xffff;
+const SMTO_ABORTIFHUNG = 0x2;
 
-/**
- * Puts a notice's box above every window, Duvet's included, once Windows lets Duvet do it: while one of Duvet's windows
- * is in front. Windows applies neither MB_TOPMOST nor SetWindowPos for a process it keeps in the background (#633), so
- * a box that opened while another app was in front, as the QR's renewal can, would stay under it, and Duvet's window,
- * once clicked, would cover it. A box above every window already is left where it is among the others kept above.
- */
-export function raiseNotice(win32: Raise, title: string): void {
-	const box = win32.find(title);
-	if (box && !win32.topmost(box) && win32.inFront()) win32.putAbove(box);
-}
-
-const GWL_EXSTYLE = -20;
-const WS_EX_TOPMOST = 0x8;
-const HWND_TOPMOST = -1;
-// SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS: the box's own thread, the worker's, takes the change,
-// so Bun's thread never waits on it.
-const ABOVE_IN_PLACE = 0x1 | 0x2 | 0x10 | 0x4000;
-
-/** raiseNotice's user32. */
-function user32Raise(): Raise {
-	const symbols = (user32 ??= openUser32());
-	const owner = new Uint32Array(1);
-	return {
-		find: (title) => symbols.FindWindowW(wide("#32770"), wide(title)),
-		topmost: (box) => (symbols.GetWindowLongW(box, GWL_EXSTYLE) & WS_EX_TOPMOST) !== 0,
-		inFront: () => {
-			const window = symbols.GetForegroundWindow();
-			owner[0] = 0;
-			if (window) symbols.GetWindowThreadProcessId(window, owner);
-			return owner[0] === process.pid;
-		},
-		putAbove: (box) => {
-			symbols.SetWindowPos(box, HWND_TOPMOST, 0, 0, 0, 0, ABOVE_IN_PLACE);
-		},
-	};
-}
-
-/** How often a notice's box is looked at while it shows, to be put above every window once Duvet is in front. */
-const RAISE_EVERY = 250;
+/** WM_SETTEXT, which a box's thread that doesn't answer gets a second for: true once the window has the text. */
+const writeText = (symbols: ReturnType<typeof openUser32>, window: Pointer, text: string) =>
+	Number(symbols.SendMessageTimeoutW(window, WM_SETTEXT, 0, wide(text), SMTO_ABORTIFHUNG, 1000, null)) !== 0;
 
 /**
  * A notice on Windows: MessageBoxW in a worker of its own, with no owner, so the window and Bun's thread go on while it
- * shows. While it shows, it's put above every window once one of Duvet's is in front (raiseNotice). Closing it finds
- * it by its title, which names its fingerprint, and sends it WM_CLOSE.
+ * shows. It's found by its title, which names its fingerprint: closing it sends it WM_CLOSE, and a notice that takes
+ * its place is written into it.
  */
 function windowsNotice(notice: Notice, foreground: boolean): NoticeBox {
 	const url = URL.createObjectURL(
@@ -217,20 +172,10 @@ function windowsNotice(notice: Notice, foreground: boolean): NoticeBox {
 	);
 	const worker = new Worker(url);
 	let up = true;
-	let win32: Raise | null = null;
-	// ponytail: a look every 250 ms while a box shows; a hook on the main window's WM_ACTIVATE (window-snap.c) if the
-	// quarter second it can take to come above Duvet's window ever shows.
-	const raising = setInterval(() => {
-		try {
-			raiseNotice((win32 ??= user32Raise()), notice.title);
-		} catch (error) {
-			clearInterval(raising);
-			console.error("[e2e] a notice's box couldn't be put above Duvet's window:", error);
-		}
-	}, RAISE_EVERY);
+	// The title the box shows, which a notice written into it changes.
+	let title = notice.title;
 	const ended = () => {
 		up = false;
-		clearInterval(raising);
 		worker.terminate();
 		URL.revokeObjectURL(url);
 	};
@@ -252,11 +197,28 @@ function windowsNotice(notice: Notice, foreground: boolean): NoticeBox {
 			let tries = 0;
 			const look = () => {
 				if (!up) return;
-				const box = symbols.FindWindowW(wide("#32770"), wide(notice.title));
+				const box = symbols.FindWindowW(wide("#32770"), wide(title));
 				if (box) symbols.PostMessageW(box, WM_CLOSE, 0, 0);
 				else if (++tries < CLOSE_TRIES) setTimeout(look, 100);
 			};
 			look();
+		},
+		// The QR's renewal (RM5) is written into the box shown, where it is (#633). Windows applies MB_TOPMOST only while
+		// Duvet is in front, as when the person starts the setup there, and nothing puts a box above every window later
+		// while it isn't the one in front: a new box, opened while another app is, would stay under that app's window,
+		// and Duvet's window would cover it. One the person closed stays closed for the rest of its run, as a window of
+		// Bun's does elsewhere (notice-window.ts).
+		// ponytail: the box keeps the size it opened with, which a renewal's text, newDeviceNotice's with fingerprints of
+		// one length, fills alike; a notice of other lengths would need its text and button laid out again.
+		replace(next) {
+			if (!up) return;
+			const symbols = (user32 ??= openUser32());
+			const box = symbols.FindWindowW(wide("#32770"), wide(title));
+			const text = box && symbols.GetDlgItem(box, MESSAGE_TEXT);
+			if (!box || !text || !writeText(symbols, text, next.message) || !writeText(symbols, box, next.title)) {
+				throw new Error("the box isn't there to write into");
+			}
+			title = next.title;
 		},
 	};
 }
@@ -279,8 +241,8 @@ export function noticeWorker({ title, message, foreground }: Notice & { foregrou
 			const { MessageBoxW } = ffi.dlopen("user32.dll", {
 				MessageBoxW: { args: [ptr, ptr, ptr, u32], returns: i32 },
 			}).symbols;
-			// MB_OK | MB_ICONINFORMATION | MB_TOPMOST: above the window, which stays usable, when Duvet is in front as it
-			// opens (else windowsNotice raises it, #633); MB_SETFOREGROUND for a first box.
+			// MB_OK | MB_ICONINFORMATION | MB_TOPMOST: above every window, the main one too, which stays usable, when Duvet is
+			// in front as it opens (#633); MB_SETFOREGROUND for a first box.
 			if (MessageBoxW(null, utf16(message), utf16(title), 0x40 | 0x40000 | (foreground ? 0x10000 : 0)) === 0) {
 				throw new Error("MessageBoxW failed");
 			}

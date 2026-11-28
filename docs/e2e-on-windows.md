@@ -99,10 +99,9 @@ bottom (Set up, the recovery key saved, Continue). Friends first: a DM takes a f
      own box, «Set up this device», with a fingerprint for a code and one for a phone's scan. The web's «Is this device
      yours?» shows the first. The box asks nothing: the window takes the code while it's open, and it goes once the
      device is set up or the setup's sheet closes. Left open on its QR, the sheet renews the QR every 9 minutes: the
-     new box takes the old one's place without coming to the front (desktop-electrobun#557). The box stays above
-     every window once Duvet is in front: with another app in front when the QR renews, the new box opens under that
-     app's window; click Duvet's window, and within a quarter second the box is above it, with the keyboard still in
-     Duvet (desktop-electrobun#633);
+     box shows the new QR's fingerprints where it is, without coming to the front, and stays above every window,
+     Duvet's included: after a renewal, click Duvet's window, and the box is still above it (desktop-electrobun#557,
+     #633);
    - **another account:** sign out of alice and in as bob on the same app. Before bob's encrypted conversations open,
      Windows' box asks to open another account's. Cancel leaves the bar saying they couldn't open, until the app starts
      again; OK opens them, and signing in as bob again asks nothing (desktop-electrobun#558).

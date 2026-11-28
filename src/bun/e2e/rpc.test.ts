@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
-import { ptr, type Pointer } from "bun:ffi";
+import type { Pointer } from "bun:ffi";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,13 +17,11 @@ import {
 	newDeviceNotice,
 	newKeysQuestion,
 	otherAccountQuestion,
-	raiseNotice,
 	removalQuestion,
 	rotationQuestion,
 	verifyQuestion,
 	type Notice,
 	type Question,
-	type Raise,
 } from "./confirm";
 import { setLanguage, tIn } from "../i18n";
 import { approvalFingerprint } from "../../mainview/src/lib/e2e/conventions";
@@ -540,42 +538,6 @@ describe("what asks the person first, outside the page", () => {
 		]);
 	});
 
-	// #633: Windows applies MB_TOPMOST only for a process in front, so a box that opened while another app was in front
-	// goes above every window once one of Duvet's is, and one above already stays where it is among the windows above.
-	test("a notice's box goes above every window once Duvet is in front, and only then", () => {
-		const title = "Set up this device (0000 1111 2222 3333)";
-		// A box's handle, as user32 gives one: any address does, as nothing reads it.
-		const box = ptr(new Uint8Array(1));
-		let shown = false;
-		let front = false;
-		let above = false;
-		const raised: Pointer[] = [];
-		const win32: Raise = {
-			find: (name) => (shown && name === title ? box : null),
-			topmost: () => above,
-			inFront: () => front,
-			putAbove: (window) => {
-				raised.push(window);
-				above = true;
-			},
-		};
-		// Not up yet, then up while another app is in front: nothing.
-		front = true;
-		raiseNotice(win32, title);
-		shown = true;
-		front = false;
-		raiseNotice(win32, title);
-		expect(raised).toEqual([]);
-		// Another box's title finds nothing.
-		front = true;
-		raiseNotice(win32, "Set up this device (4444 5555 6666 7777)");
-		expect(raised).toEqual([]);
-		// Duvet in front: above every window, once.
-		raiseNotice(win32, title);
-		raiseNotice(win32, title);
-		expect(raised).toEqual([box]);
-	});
-
 	// #557's re-review, RM4: the box is the new device's whole defense, and one that can't show would stop every new
 	// computer's approval with nothing in the log. Here user32 doesn't load, as a box that fails on Windows doesn't.
 	test.skipIf(process.platform === "win32")("a notice's box that can't show says why in the log", async () => {
@@ -610,6 +572,53 @@ describe("what asks the person first, outside the page", () => {
 			show(null);
 			for (let tries = 0; up() && tries < 50; tries++) await Bun.sleep(100);
 			expect(up()).toBe(false);
+		},
+	);
+
+	// #633: the QR's renewal is written into the box shown, where it is, which keeps the place MB_TOPMOST gave it above
+	// every window; a box the person closed stays closed for the rest of its run. It shows over the screen for a moment.
+	test.skipIf(process.platform !== "win32")(
+		"on Windows a notice that takes the place of the one shown is written into its box",
+		async () => {
+			const { dlopen, FFIType } = await import("bun:ffi");
+			const user32 = dlopen("user32.dll", {
+				FindWindowW: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.ptr },
+				GetDlgItem: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.ptr },
+				GetWindowTextW: { args: [FFIType.ptr, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+				PostMessageW: { args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.i64], returns: FFIType.i32 },
+			}).symbols;
+			const wide = (text: string) => new Uint16Array([...Array.from(text, (char) => char.charCodeAt(0)), 0]);
+			const find = (title: string) => user32.FindWindowW(wide("#32770"), wide(title));
+			const textOf = (window: Pointer | null) => {
+				const buffer = new Uint16Array(2048);
+				const length = window ? user32.GetWindowTextW(window, buffer, buffer.length) : 0;
+				return String.fromCharCode(...buffer.subarray(0, length));
+			};
+			const first = newDeviceNotice({ code: "0000 1111 2222 3333", scan: "4444 5555 6666 7777" });
+			const renewed = newDeviceNotice({ code: "1234 5678 9012 3456", scan: "8888 9999 0000 1111" });
+			const again = newDeviceNotice({ code: "6543 2109 8765 4321", scan: "2222 3333 4444 5555" });
+			const show = nativeNotice({ platform: "win32" });
+			show(first);
+			for (let tries = 0; !find(first.title) && tries < 50; tries++) await Bun.sleep(100);
+			const box = find(first.title);
+			expect(box).not.toBeNull();
+			expect(textOf(user32.GetDlgItem(box, 0xffff))).toBe(first.message);
+
+			// Written into the same box: no other one opens, and the first one's title is gone.
+			show(renewed);
+			expect(find(renewed.title)).toBe(box);
+			expect(find(first.title)).toBeNull();
+			expect(textOf(user32.GetDlgItem(box, 0xffff))).toBe(renewed.message);
+
+			// Closed as the person's OK closes it, it stays closed until the run ends.
+			user32.PostMessageW(box, 0x10, 0, 0);
+			for (let tries = 0; find(renewed.title) && tries < 50; tries++) await Bun.sleep(100);
+			expect(find(renewed.title)).toBeNull();
+			await Bun.sleep(500);
+			show(again);
+			await Bun.sleep(500);
+			expect(find(again.title)).toBeNull();
+			show(null);
 		},
 	);
 
