@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import api, { FetchError, NetworkError } from "$lib/api/api";
-import { logIn, logout, onSignOut, resetPassword, signIn, signOutLimits, verifyEmail } from "$lib/api/auth";
+import {
+	logIn,
+	logout,
+	onSignOut,
+	passwordRefused,
+	resetPassword,
+	signIn,
+	signOutLimits,
+	verifyEmail,
+} from "$lib/api/auth";
 import { identifyData } from "$lib/api/ws/identify";
 import { keepDevice, keepUser, lastUser } from "$lib/e2e/client";
 
@@ -64,6 +73,26 @@ describe("a refusal", () => {
 		);
 		posted.mockRejectedValue(refused("internal server error", 500));
 		expect(await message(logIn({ email: "a@b.c", password: "p" }))).toBe("Couldn't sign you in. Try again.");
+	});
+
+	// api#316: sign-up and a reset refuse the most common passwords, in any case.
+	test("a common password is refused in the app's words, and a reset's link stays for another", async () => {
+		const failure = (call: Promise<unknown>) =>
+			call.then(
+				() => null,
+				(err: unknown) => err,
+			);
+		posted.mockRejectedValue(refused("this password is too common"));
+		expect(await message(signIn({ username: "u", alias: null, password: "Password123", email: "e@x.test" }))).toBe(
+			"This password is too common. Pick another one.",
+		);
+		const tooCommon = await failure(resetPassword("t", "Password123"));
+		expect(tooCommon instanceof Error && tooCommon.message).toBe("This password is too common. Pick another one.");
+		expect(passwordRefused(tooCommon)).toBe(true);
+		posted.mockRejectedValue(refused("invalid or expired token", 404));
+		expect(passwordRefused(await failure(resetPassword("t", "harness-password-2")))).toBe(false);
+		posted.mockRejectedValue(new NetworkError(new TypeError("Load failed")));
+		expect(passwordRefused(await failure(resetPassword("t", "harness-password-2")))).toBe(false);
 	});
 });
 

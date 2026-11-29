@@ -766,6 +766,7 @@
 	"error_overwrite_not_found": "An overwrite: a room's permission setting for one role or member, which overrides the role's own. It was removed meanwhile. The English is the API's own words.",
 	"error_overwrite_target_unknown": "A room's permission settings were for something that is neither a role nor a member of the Space.",
 	"error_password_reset_failed": "Setting a new password from the link in its email.",
+	"error_password_too_common": "Signing up or setting a new password: the password is one of the most common ones, which anyone could guess.",
 	"error_pin_limit": "A room or a chat holds 250 pinned messages at most. The English is the API's own words.",
 	"error_profile_not_saved": "Duvet's side couldn't save the person's profile. The English is the API's own words.",
 	"error_reaction_people_not_loaded": "Duvet's side couldn't list who reacted with an emoji. The English is the API's own words.",

@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "O proprietário não pode sair do Espaço",
 	"error_password_empty": "Digite uma senha",
 	"error_password_reset_failed": "Falha na redefinição de senha",
+	"error_password_too_common": "Essa senha é muito comum. Escolha outra.",
 	"error_password_too_long": "Sua senha deve ter no máximo 72 caracteres",
 	"error_password_too_short": "Sua senha deve ter pelo menos 8 caracteres",
 	"error_permissions_not_yours": "Você não pode conceder ou negar permissões que não possui",

@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "所有者不能离开空间",
 	"error_password_empty": "请输入密码",
 	"error_password_reset_failed": "密码重置失败",
+	"error_password_too_common": "这个密码太常见了，请换一个。",
 	"error_password_too_long": "密码不能超过72个字符",
 	"error_password_too_short": "密码至少需要8个字符",
 	"error_permissions_not_yours": "你不能授予或拒绝你自己没有的权限",

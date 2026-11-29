@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "Il proprietario non può lasciare lo Spazio",
 	"error_password_empty": "Inserisci una password",
 	"error_password_reset_failed": "La reimpostazione della password non è riuscita",
+	"error_password_too_common": "Questa password è troppo comune. Scegline un’altra.",
 	"error_password_too_long": "La tua password deve contenere al massimo 72 caratteri",
 	"error_password_too_short": "La tua password deve contenere almeno 8 caratteri",
 	"error_permissions_not_yours": "Non puoi concedere o negare autorizzazioni che non disponi",

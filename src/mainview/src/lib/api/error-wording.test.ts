@@ -65,6 +65,7 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 	["email is already in use", "That email is already in use"],
 	["invalid or expired token", "This link is invalid or has expired"],
 	["password must be at least 8 characters long", "Your password must be at least 8 characters long"],
+	["this password is too common", "This password is too common. Pick another one."],
 ];
 
 // The other texts a user can meet (api/internal/services/errors.go, the handlers and the serializers in api/internal/http):

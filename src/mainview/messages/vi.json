@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "Chủ Space không thể rời Space",
 	"error_password_empty": "Nhập mật khẩu",
 	"error_password_reset_failed": "Đặt lại mật khẩu không thành công",
+	"error_password_too_common": "Mật khẩu này quá phổ biến. Hãy chọn mật khẩu khác.",
 	"error_password_too_long": "Mật khẩu của bạn tối đa 72 ký tự",
 	"error_password_too_short": "Mật khẩu của bạn phải có ít nhất 8 ký tự",
 	"error_permissions_not_yours": "Bạn không thể cấp hoặc từ chối quyền mà bạn không có",
