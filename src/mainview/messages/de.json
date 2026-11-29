@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Layout",
 	"settings_licenses_assets": "Schriften, Emojis und Sticker",
 	"settings_licenses_bun": "Im Hauptprozess der Desktop-App",
+	"settings_licenses_chromium": "Chromium-Lizenzen öffnen",
 	"settings_licenses_core": "Ende-zu-Ende-Verschlüsselung",
 	"settings_licenses_core_missing": "Diesem Build fehlen die Lizenzhinweise zu dem, woraus der Verschlüsselungskern besteht.",
 	"settings_licenses_failed": "Die Lizenzen konnten nicht geladen werden",

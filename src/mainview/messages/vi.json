@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Bố cục",
 	"settings_licenses_assets": "Phông chữ, emoji và nhãn dán",
 	"settings_licenses_bun": "Trong tiến trình chính của ứng dụng máy tính",
+	"settings_licenses_chromium": "Mở giấy phép của Chromium",
 	"settings_licenses_core": "Mã hóa đầu cuối",
 	"settings_licenses_core_missing": "Bản dựng này không kèm theo thông báo giấy phép của các thành phần tạo nên lõi mã hóa.",
 	"settings_licenses_failed": "Không tải được giấy phép",

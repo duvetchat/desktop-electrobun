@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "布局",
 	"settings_licenses_assets": "字体、表情和贴纸",
 	"settings_licenses_bun": "在桌面应用的主进程中",
+	"settings_licenses_chromium": "打开Chromium的许可证",
 	"settings_licenses_core": "端到端加密",
 	"settings_licenses_core_missing": "此版本未附带加密核心所用组件的声明。",
 	"settings_licenses_failed": "无法加载许可证",

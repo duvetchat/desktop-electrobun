@@ -197,6 +197,21 @@ describe("the language files", () => {
 		}
 	});
 
+	// "Today at 9:14 AM": a word-for-word "at" made it a place in four of them (#654).
+	test("say a message of today's time as a time of day, never a place", () => {
+		const today = (["es", "pt-BR", "fr", "fi"] as const).map((locale) => fileOf(locale).chat_day_today_at);
+		expect(today).toEqual(["Hoy a las {time}", "Hoje às {time}", "Aujourd’hui à {time}", "Tänään klo {time}"]);
+	});
+
+	// "edited just now": the words go after "edited", so they start in lower case, as every language's but Spanish's did,
+	// and French's had a space after its apostrophe (#657).
+	test("say an edit's just now in the middle of a sentence", () => {
+		expect([fileOf("es").chat_time_just_now, fileOf("fr").chat_time_just_now]).toEqual([
+			"justo ahora",
+			"tout à l’heure",
+		]);
+	});
+
 	test("have translator notes only for keys that exist", () => {
 		const notes = read("descriptions.json");
 		expect(Object.keys(notes).filter((key) => !(key in en))).toEqual([]);

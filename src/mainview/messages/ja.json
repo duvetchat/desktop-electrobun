@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "レイアウト",
 	"settings_licenses_assets": "フォント、絵文字、スタンプ",
 	"settings_licenses_bun": "デスクトップアプリのメインプロセス",
+	"settings_licenses_chromium": "Chromiumのライセンスを開く",
 	"settings_licenses_core": "エンドツーエンド暗号化",
 	"settings_licenses_core_missing": "このビルドには、暗号化コアを構成するソフトウェアのライセンス表記が含まれていません。",
 	"settings_licenses_failed": "ライセンスを読み込めませんでした",

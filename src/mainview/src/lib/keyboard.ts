@@ -164,3 +164,18 @@ export function takesChatShortcut(
 	const holder = focused?.closest("[data-chat]");
 	return holder ? holder === chat : paneFocused;
 }
+
+/**
+ * Where Ctrl+↑ and Ctrl+↓ step on from, or with Shift those of the user's own messages (#656): the place in `list`,
+ * newest first, of the message `id` (the one the reply is to, or the one being edited), which messages that came since
+ * moved down it; the step's own place, `step`, when that message isn't in it; null while nothing steps.
+ */
+export function stepFrom(
+	step: number | null,
+	list: readonly { id: string }[],
+	id: string | null | undefined,
+): number | null {
+	if (step === null) return null;
+	const at = id ? list.findIndex((message) => message.id === id) : -1;
+	return at === -1 ? step : at;
+}

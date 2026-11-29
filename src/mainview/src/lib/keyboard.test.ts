@@ -5,6 +5,7 @@ import {
 	navigationCommand,
 	nextUnread,
 	shortcutCommand,
+	stepFrom,
 	stepIndex,
 	tabAt,
 	tabDigit,
@@ -179,5 +180,21 @@ describe("takesChatShortcut", () => {
 			expect(takesChatShortcut(focused, chatA, true)).toBe(true);
 			expect(takesChatShortcut(focused, chatB, false)).toBe(false);
 		}
+	});
+});
+
+// Ctrl+↑ and Ctrl+↓, with Shift or not, step on from their message, wherever what came since moved it (#656).
+describe("stepFrom", () => {
+	// Newest first: Ctrl+↑ twice had picked b, at 1, then "new" came.
+	const list = [{ id: "new" }, { id: "c" }, { id: "b" }, { id: "a" }];
+
+	test("is where its message is now", () => {
+		expect(stepFrom(1, list, "b")).toBe(2);
+	});
+
+	test("keeps its own place when its message isn't in the list, and is null while nothing steps", () => {
+		expect(stepFrom(1, list, "gone")).toBe(1);
+		expect(stepFrom(1, list, null)).toBe(1);
+		expect(stepFrom(null, list, "b")).toBeNull();
 	});
 });

@@ -3,7 +3,7 @@
 // from what the page's build ships, and the Bun process's list from its bundle (licenses/bun.json). Every path is from
 // the page's folder (src/mainview), as the texts are kept: byte for byte as their upstream has them.
 
-import type { Platform } from "../src/lib/licenses";
+import { CEF_NOTICE, type Platform } from "../src/lib/licenses";
 
 /** A package's notice as its folder can't give it, for the one version it was checked against: a new version is
  * checked again (the build refuses its old override, and the package if it still lacks what this gave). */
@@ -123,7 +123,7 @@ export const MANIFEST: NoticesManifest = {
 		{
 			// Electrobun's CEF for Linux (bundleCEF in electrobun.config.ts): the LICENSE.txt of CEF's distribution of that
 			// version, then its README's word on Chromium's own credits, which ship inside CEF (about:credits).
-			name: "Chromium Embedded Framework",
+			name: CEF_NOTICE,
 			version: "145.0.23+g3e7fe1c+chromium-145.0.7632.68",
 			license: "BSD-3-Clause",
 			texts: ["licenses/cef.txt"],

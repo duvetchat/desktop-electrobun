@@ -49,6 +49,7 @@ import { startCore } from "./e2e/core";
 import { e2eBoundary, fileAccounts } from "./e2e/rpc";
 import { nativeConfirm, nativeNotice } from "./e2e/confirm";
 import { noticeWindow, type NoticeWindow, type NoticeWindowOptions } from "./e2e/notice-window";
+import { chromiumCredits, type CreditsWindow, type CreditsWindowOptions } from "./chromium-credits";
 
 // When Bun started, and its own steps of the app's start, which the page's join in startup.log (startupTimings, #280):
 // its code running (what loads before it, Electrobun's API, comes first) and the window made.
@@ -129,6 +130,8 @@ type AppRPCSchema = {
 			startWindowDrag: void;
 			openExternal: { url: string };
 			openDevTools: void;
+			// The Licenses page's Chromium credits, which only the Linux build's CEF serves (chromium-credits.ts, #630).
+			openChromiumCredits: void;
 			setWindowFrame: {
 				x: number;
 				y: number;
@@ -305,6 +308,8 @@ const updates = new UpdateChecker(Updater, new Uint8Array(Buffer.from(UPDATE_PUB
 // keeps the key in the Secret Service, or in a file beside the database when the session has none; on macOS in the
 // login Keychain. A build without the library (an Intel Mac's) answers unsupported.
 const coreLibrary = coreLibraryPath(nativeLibraryPath);
+// Chromium's credits, in a sandboxed window over the main one (chromium-credits.ts).
+const openCredits = chromiumCredits(makeCreditsWindow, () => win.getFrame());
 // What asks nothing (a new device's fingerprints, #557): Windows' own box, and elsewhere a window of Bun's, over the main
 // window, which goes with it (notice-window.ts).
 const notices = nativeNotice({
@@ -369,6 +374,9 @@ const rpc = BrowserView.defineRPC<AppRPCSchema>({
 			},
 			openExternal: ({ url: externalUrl }) => openExternalUrl(externalUrl),
 			openDevTools: () => win.webview.openDevTools(),
+			openChromiumCredits: () => {
+				if (process.platform === "linux") openCredits();
+			},
 			setSpotifyActivity: ({ enabled }) => {
 				markWebviewReady();
 				setSpotifyActivity(enabled);
@@ -703,6 +711,11 @@ const settingsWindows = new SettingsWindows({
 
 // A notice's window, off Windows (e2e/notice-window.ts), made only once the main window is: the menu bar goes first.
 function makeNoticeWindow(options: NoticeWindowOptions): NoticeWindow {
+	return new BrowserWindow({ ...options, renderer: rendererType });
+}
+
+// Chromium's credits' window, on Linux (chromium-credits.ts), made as a notice's is: once the main window is.
+function makeCreditsWindow(options: CreditsWindowOptions): CreditsWindow {
 	return new BrowserWindow({ ...options, renderer: rendererType });
 }
 

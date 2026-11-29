@@ -68,4 +68,17 @@ describe("the Licenses page", () => {
 		expect(html).toContain(`aria-label="${en.settings_licenses_loading}"`);
 		expect(html).not.toContain(en.settings_licenses_page);
 	});
+
+	// Chromium's own credits, which only the Linux app's CEF serves (#630): Bun opens them (src/bun/chromium-credits.ts).
+	test("offers Chromium's credits under CEF's notice in the Linux app, and nowhere else", () => {
+		const offered = (licenses: LicensesFile, chromiumCredits: boolean) =>
+			render(Licenses, { props: { licenses, chromiumCredits } }).body.replace(/<!--[^]*?-->/g, "");
+		const button = en.settings_licenses_chromium;
+		const html = offered(LICENSES, true);
+		expect(html.split(button)).toHaveLength(2);
+		expect(html.indexOf(button)).toBeGreaterThan(html.indexOf("Chromium Embedded Framework"));
+		expect(offered(LICENSES, false)).not.toContain(button);
+		expect(drawn(LICENSES)).not.toContain(button);
+		expect(offered({ ...LICENSES, runtime: [] }, true)).not.toContain(button);
+	});
 });

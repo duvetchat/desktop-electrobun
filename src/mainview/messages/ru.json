@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Макет",
 	"settings_licenses_assets": "Шрифты, эмодзи и стикеры",
 	"settings_licenses_bun": "В главном процессе настольного приложения",
+	"settings_licenses_chromium": "Открыть лицензии Chromium",
 	"settings_licenses_core": "Сквозное шифрование",
 	"settings_licenses_core_missing": "В этой сборке нет лицензионных уведомлений для компонентов, из которых собрано ядро шифрования.",
 	"settings_licenses_failed": "Не удалось загрузить лицензии",

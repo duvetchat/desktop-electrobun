@@ -95,7 +95,7 @@
 	import { threadReplyTarget } from "$lib/threads";
 	import { chatRequest, keyboard, leaveMessageBox } from "$lib/keyboard.svelte";
 	import { keptIn } from "$lib/edit-box.svelte";
-	import { takesChatShortcut } from "$lib/keyboard";
+	import { stepFrom, takesChatShortcut } from "$lib/keyboard";
 	import { layoutPrefs } from "$lib/layout-prefs.svelte";
 	import IconButton from "$lib/components/ui/IconButton.svelte";
 
@@ -243,9 +243,11 @@
 
 	// A command and an edit are of the chat they started in: they end on leaving it, as neither is a draft, but an edit
 	// whose save went, which the chat keeps (lib/edit-box.svelte.ts, #584). Focus input when switching channels, unless
-	// keyboard navigation switched them and goes on
+	// keyboard navigation switched them and goes on. The chat as its ID: an object around it that changes isn't another
+	// chat, as a conversation's, which each message that comes replaces (#655).
+	const shownChat = $derived(channelId);
 	$effect(() => {
-		channelId;
+		shownChat;
 		command = null;
 		editingMessageId = null;
 		editMessageIndex = null;
@@ -364,20 +366,22 @@
 		const isCtrlShiftUp = event.ctrlKey && event.shiftKey && event.key === "ArrowUp";
 		const isCtrlShiftDown = event.ctrlKey && event.shiftKey && event.key === "ArrowDown";
 
+		// Each steps on from its message, wherever the messages that came since moved it (#656).
 		if (isCtrlShiftUp) {
 			event.preventDefault();
-			const nextIndex = editMessageIndex === null ? 0 : editMessageIndex + 1;
-			tryEditAtIndex(nextIndex);
+			const at = stepFrom(editMessageIndex, getOwnMessages(), editing);
+			tryEditAtIndex(at === null ? 0 : at + 1);
 			return;
 		}
 
 		if (isCtrlShiftDown) {
 			event.preventDefault();
-			if (editMessageIndex === null) return;
-			if (editMessageIndex === 0) {
+			const at = stepFrom(editMessageIndex, getOwnMessages(), editing);
+			if (at === null) return;
+			if (at === 0) {
 				if (editMessage(null)) editMessageIndex = null;
 			} else {
-				tryEditAtIndex(editMessageIndex - 1);
+				tryEditAtIndex(at - 1);
 			}
 			return;
 		}
@@ -387,18 +391,19 @@
 
 		if (isCtrlUp) {
 			event.preventDefault();
-			const nextIndex = replyMessageIndex === null ? 0 : replyMessageIndex + 1;
-			tryReplyAtIndex(nextIndex);
+			const at = stepFrom(replyMessageIndex, getAllMessages(), replyTo?.id);
+			tryReplyAtIndex(at === null ? 0 : at + 1);
 			return;
 		}
 
 		if (isCtrlDown) {
 			event.preventDefault();
-			if (replyMessageIndex === null) return;
-			if (replyMessageIndex === 0) {
+			const at = stepFrom(replyMessageIndex, getAllMessages(), replyTo?.id);
+			if (at === null) return;
+			if (at === 0) {
 				setReply(null);
 			} else {
-				tryReplyAtIndex(replyMessageIndex - 1);
+				tryReplyAtIndex(at - 1);
 			}
 			return;
 		}
