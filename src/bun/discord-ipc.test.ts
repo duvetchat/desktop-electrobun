@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Socket } from "bun";
@@ -781,10 +781,20 @@ describe("freeToListen", () => {
 	});
 
 	test.skipIf(!socketFile)("takes a refusal for a socket file left behind, and for a held pipe otherwise", async () => {
-		// A file that's no socket refuses a connection as a socket file nothing listens on does.
+		// A socket file left behind, as a Duvet that was killed leaves it: its listener ends without the cleanup that
+		// unlinks the file (a stopped Bun listener unlinks it). macOS refuses a regular file at the path otherwise
+		// than a socket file, so the test makes a real one.
 		const path = testPaths().duvet;
-		writeFileSync(path, "");
+		const listener = Bun.spawn([
+			process.execPath,
+			"-e",
+			`Bun.listen({ unix: ${JSON.stringify(path)}, socket: { data() {} } }); setInterval(() => {}, 1000);`,
+		]);
 		cleanups.push(() => rmSync(path, { force: true }));
+		for (let i = 0; i < 250 && !existsSync(path); i++) await Bun.sleep(20);
+		listener.kill("SIGKILL");
+		await listener.exited;
+		expect(existsSync(path)).toBe(true);
 		expect(await freeToListen(path, true)).toBe(true);
 		expect(await freeToListen(path, false)).toBe(false);
 	});
