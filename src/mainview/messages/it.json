@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Disposizione",
 	"settings_licenses_assets": "Caratteri, emoji e sticker",
 	"settings_licenses_bun": "Nel processo principale dell’app desktop",
+	"settings_licenses_chromium": "Apri le licenze di Chromium",
 	"settings_licenses_core": "Crittografia end-to-end",
 	"settings_licenses_core_missing": "Questa build non contiene gli avvisi di ciò di cui è fatto il nucleo della crittografia.",
 	"settings_licenses_failed": "Impossibile caricare le licenze",

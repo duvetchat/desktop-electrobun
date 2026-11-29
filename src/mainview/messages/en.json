@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Layout",
 	"settings_licenses_assets": "Fonts, emoji and stickers",
 	"settings_licenses_bun": "In the desktop app's main process",
+	"settings_licenses_chromium": "Open Chromium's licenses",
 	"settings_licenses_core": "End-to-end encryption",
 	"settings_licenses_core_missing": "This build doesn't carry the notices of what the encryption core is built from.",
 	"settings_licenses_failed": "Couldn't load the licenses",

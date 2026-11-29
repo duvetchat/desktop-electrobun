@@ -28,6 +28,9 @@ export interface Licenses {
 	core: { commit: string; text: string } | null;
 }
 
+/** The Linux app's CEF, whose notice the page follows with Chromium's own credits there (#630). */
+export const CEF_NOTICE = "Chromium Embedded Framework";
+
 /** Where the build puts them: at the root of the pages, the web's and the packaged app's alike. */
 export const LICENSES_FILE = "/licenses.json";
 

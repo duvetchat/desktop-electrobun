@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "레이아웃",
 	"settings_licenses_assets": "글꼴, 이모지, 스티커",
 	"settings_licenses_bun": "데스크톱 앱의 메인 프로세스에서 사용",
+	"settings_licenses_chromium": "Chromium 라이선스 열기",
 	"settings_licenses_core": "종단간 암호화",
 	"settings_licenses_core_missing": "이 빌드에는 암호화 코어를 구성하는 소프트웨어의 고지 사항이 포함되어 있지 않아요.",
 	"settings_licenses_failed": "라이선스를 불러오지 못했어요",

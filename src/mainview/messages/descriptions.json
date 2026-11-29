@@ -1366,6 +1366,7 @@
 	"settings_language_system": "[short] The picker's first choice: follow the computer's language. {language} is that language's name in itself, e.g. Español.",
 	"settings_licenses_assets": "Heading over the fonts, the emoji images and the animated stickers the app ships.",
 	"settings_licenses_bun": "Heading over the libraries of the desktop app's main process, which runs beside its window.",
+	"settings_licenses_chromium": "[short] A button under the Chromium Embedded Framework's notice on the Licenses page, in the Linux app alone: it opens Chromium's own notices of what it's built from (its credits page) in a window of their own. Chromium is a name: keep it as it is.",
 	"settings_licenses_core": "Heading over the notices of what end-to-end encryption is built from.",
 	"settings_licenses_core_missing": "Shown on the Licenses page when the build has none of the encryption core's notices. A build is a version of the app as it was made.",
 	"settings_licenses_failed": "Shown on the Licenses page when its list didn't load, above a Try again button.",

@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "เลย์เอาต์",
 	"settings_licenses_assets": "ฟอนต์ อีโมจิ และสติกเกอร์",
 	"settings_licenses_bun": "ในกระบวนการหลักของแอปเดสก์ท็อป",
+	"settings_licenses_chromium": "เปิดสัญญาอนุญาตของ Chromium",
 	"settings_licenses_core": "การเข้ารหัสจากต้นทางถึงปลายทาง",
 	"settings_licenses_core_missing": "เวอร์ชันนี้ไม่มีประกาศของส่วนประกอบที่ใช้สร้างแกนหลักของการเข้ารหัส",
 	"settings_licenses_failed": "โหลดสัญญาอนุญาตไม่ได้",

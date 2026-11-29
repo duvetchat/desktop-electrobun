@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Layout",
 	"settings_licenses_assets": "Fontit, emojit ja tarrat",
 	"settings_licenses_bun": "Työpöytäsovelluksen pääprosessissa",
+	"settings_licenses_chromium": "Avaa Chromiumin lisenssit",
 	"settings_licenses_core": "Päästä päähän -salaus",
 	"settings_licenses_core_missing": "Tästä versiosta puuttuvat lisenssi-ilmoitukset siitä, mistä salausydin on rakennettu.",
 	"settings_licenses_failed": "Lisenssejä ei voitu ladata",

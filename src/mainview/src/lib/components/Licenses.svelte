@@ -3,13 +3,27 @@
 	import Disclosure from "$lib/components/ui/Disclosure.svelte";
 	import SettingsGroup from "$lib/components/settings/SettingsGroup.svelte";
 	import { calloutClass, NOTE, SKELETON, TAG } from "$lib/components/settings/recipes";
+	import { getElectrobunRpc } from "$lib/electrobun-rpc";
 	import { t, type MessageKey } from "$lib/i18n";
-	import { loadLicenses, type Licenses, type Notice, type Platform } from "$lib/licenses";
+	import { CEF_NOTICE, loadLicenses, type Licenses, type Notice, type Platform } from "$lib/licenses";
+	import { currentShell } from "$lib/platform";
 
 	// The Licenses page (#628): the notices of everything the app ships, by where it ships, each folded until it's
 	// opened. Settings shows it as a section; anyone, with an account or not, at /licenses (routes/licenses). The notices
 	// come from the build (lib/licenses.ts), fetched as the page shows: `licenses` hands them in instead.
-	let { licenses = undefined }: { licenses?: Licenses } = $props();
+	// `chromiumCredits` says whether the page offers Chromium's own credits under CEF's notice: the Linux app alone, whose
+	// CEF serves them, and where Bun opens them in a window of their own (src/bun/chromium-credits.ts, #630).
+	let { licenses = undefined, chromiumCredits = inLinuxApp() }: { licenses?: Licenses; chromiumCredits?: boolean } =
+		$props();
+
+	function inLinuxApp() {
+		const shell = currentShell();
+		return shell.os === "linux" && shell.chrome === "linux" && !shell.preview;
+	}
+
+	function openChromiumCredits() {
+		void getElectrobunRpc().then((rpc) => rpc?.send.openChromiumCredits());
+	}
 
 	let loaded = $state.raw<Licenses | null>(null);
 	let failed = $state(false);
@@ -73,6 +87,13 @@
 				<SettingsGroup title={t(group.title)}>
 					{#each shown[group.key] as entry (`${entry.name}@${entry.version}`)}
 						{@render notice(entry)}
+						{#if chromiumCredits && entry.name === CEF_NOTICE}
+							<div class="flex justify-end px-4 pb-3">
+								<Button variant="secondary" size="sm" onclick={openChromiumCredits}>
+									{t("settings_licenses_chromium")}
+								</Button>
+							</div>
+						{/if}
 					{/each}
 				</SettingsGroup>
 			{/if}

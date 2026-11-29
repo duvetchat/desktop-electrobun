@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Disposição",
 	"settings_licenses_assets": "Fontes, emoji e figurinhas",
 	"settings_licenses_bun": "No processo principal do aplicativo para desktop",
+	"settings_licenses_chromium": "Abrir as licenças do Chromium",
 	"settings_licenses_core": "Criptografia de ponta a ponta",
 	"settings_licenses_core_missing": "Esta versão não traz os avisos daquilo de que o núcleo de criptografia é feito.",
 	"settings_licenses_failed": "Não foi possível carregar as licenças",

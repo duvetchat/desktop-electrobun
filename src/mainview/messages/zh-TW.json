@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "版面配置",
 	"settings_licenses_assets": "字型、表情符號與貼圖",
 	"settings_licenses_bun": "桌面應用程式的主行程中",
+	"settings_licenses_chromium": "開啟 Chromium 的授權條款",
 	"settings_licenses_core": "端對端加密",
 	"settings_licenses_core_missing": "此版本未附上加密核心各組成元件的聲明。",
 	"settings_licenses_failed": "無法載入授權條款",

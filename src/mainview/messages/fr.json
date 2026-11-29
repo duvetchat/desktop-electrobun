@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Mise en page",
 	"settings_licenses_assets": "Polices, emoji et autocollants",
 	"settings_licenses_bun": "Dans le processus principal de l’application de bureau",
+	"settings_licenses_chromium": "Ouvrir les licences de Chromium",
 	"settings_licenses_core": "Chiffrement de bout en bout",
 	"settings_licenses_core_missing": "Cette version ne contient pas les avis de ce dont est fait le cœur du chiffrement.",
 	"settings_licenses_failed": "Impossible de charger les licences",

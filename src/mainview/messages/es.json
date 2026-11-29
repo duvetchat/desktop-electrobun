@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Diseño",
 	"settings_licenses_assets": "Fuentes, emoji y stickers",
 	"settings_licenses_bun": "En el proceso principal de la aplicación de escritorio",
+	"settings_licenses_chromium": "Abrir las licencias de Chromium",
 	"settings_licenses_core": "Cifrado de extremo a extremo",
 	"settings_licenses_core_missing": "Esta versión no incluye los avisos de aquello con lo que está hecho el núcleo de cifrado.",
 	"settings_licenses_failed": "No se pudieron cargar las licencias",

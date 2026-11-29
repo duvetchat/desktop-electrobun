@@ -1605,6 +1605,7 @@
 	"settings_layout_title": "Макет",
 	"settings_licenses_assets": "Шрифти, емодзі та стікери",
 	"settings_licenses_bun": "У головному процесі застосунку для комп’ютера",
+	"settings_licenses_chromium": "Відкрити ліцензії Chromium",
 	"settings_licenses_core": "Наскрізне шифрування",
 	"settings_licenses_core_missing": "Ця збірка не містить ліцензійних текстів компонентів, з яких складається ядро шифрування.",
 	"settings_licenses_failed": "Не вдалося завантажити ліцензії",
