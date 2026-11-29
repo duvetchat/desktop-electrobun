@@ -466,14 +466,30 @@ describe("the two layouts", () => {
 			from("06", "0190a3b2-0000-7000-8000-000000000003", "Bea", 6, `two <@${ME}>`),
 		];
 		const html = render(MessageList, { props: { messages: mentions, channelId: ROOM, spaceId: "space", intro } }).body;
-		// The two rows carry the same horizontal wash, and their meeting edges are square.
+		// The two rows carry the same horizontal wash, and one border runs down their left: the rows are square, so they
+		// meet as one block.
 		expect(count(html, "linear-gradient(90deg,var(--duvet-prism-gem)")).toBe(2);
 		expect(html).not.toContain("radial-gradient(420px_80px_at_60px_50%");
-		expect(html).toContain("rounded-t-xl");
-		expect(html).toContain("rounded-b-xl");
-		// The DOM runs as the list shows, oldest first, so the oldest message's top edge comes before the newest one's
-		// bottom edge.
-		expect(html.indexOf("rounded-t-xl")).toBeLessThan(html.indexOf("rounded-b-xl"));
+		expect(count(html, "border-l-duvet-mention-lit")).toBe(2);
+		expect(html).not.toContain("rounded-t-xl");
+		expect(html).not.toContain("rounded-b-xl");
+	});
+
+	// desktop#666: a flat row reaches the list's edges, its avatar and text where they were, as the row takes the list's
+	// padding as its own; a mention of the reader has a 3 px border down its left, its padding 3 px less so its text
+	// doesn't move. Bubbles keep the list's padding.
+	test("flat rows reach the list's edges, a mention marked down its left, and bubbles keep the list's padding", async () => {
+		const layout = (await import("$lib/stores/message-layout.svelte")).messageLayout;
+		layout.value = "flat";
+		const rows = list({});
+		expect(count(rows, "-mx-[calc(var(--duvet-pad-x)-8px)]")).toBe(4);
+		expect(count(rows, "px-(--duvet-pad-x)")).toBe(3);
+		expect(count(rows, "border-l-duvet-mention-lit")).toBe(1);
+		expect(count(rows, "pl-[calc(var(--duvet-pad-x)-3px)]")).toBe(1);
+		layout.value = "bubbles";
+		const bubbles = list({});
+		expect(bubbles).not.toContain("-mx-[calc(var(--duvet-pad-x)-8px)]");
+		expect(bubbles).not.toContain("border-l-duvet-mention-lit");
 	});
 
 	// desktop#660: a selection takes the DOM's order, and over rows laid out bottom to top it took the text

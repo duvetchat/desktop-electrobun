@@ -773,12 +773,11 @@
 	// Each message's place in its group and its day (lib/message-groups.ts), in the list's order.
 	const shapes = $derived(groupShapes(sortedMessages, unreadDividerIdx));
 
-	// Mentions of the user that follow one another as one block: its outer corners stay round, their meeting edges square,
-	// and their washes meet without a gap. A day or the unread divider between them ends the block. sortedMessages is
-	// newest first (the list draws it the other way, top to bottom), so "top" is the older side of a pair: the highest
-	// index of a run.
-	type MentionRun = { mention: boolean; top: boolean; bottom: boolean; only: boolean; corners: string };
-	const NO_MENTION: MentionRun = { mention: false, top: false, bottom: false, only: false, corners: "rounded-xl" };
+	// Mentions of the user that follow one another as one block: their washes and their left borders meet without a
+	// gap. A day or the unread divider between them ends the block. sortedMessages is newest first (the list draws it
+	// the other way, top to bottom), so "top" is the older side of a pair: the highest index of a run.
+	type MentionRun = { mention: boolean; top: boolean; bottom: boolean; only: boolean };
+	const NO_MENTION: MentionRun = { mention: false, top: false, bottom: false, only: false };
 	const mentionRuns = $derived.by(() => {
 		const user = $currentUser;
 		const mentioned = sortedMessages.map(
@@ -798,13 +797,7 @@
 			const top = mention && !older;
 			const bottom = mention && !newer;
 			const only = top && bottom;
-			return {
-				mention,
-				top,
-				bottom,
-				only,
-				corners: mention ? (only ? "rounded-xl" : top ? "rounded-t-xl" : bottom ? "rounded-b-xl" : "") : "rounded-xl",
-			};
+			return { mention, top, bottom, only };
 		});
 	});
 
@@ -1364,7 +1357,9 @@
 							<div
 								data-message-id={message.id}
 								tabindex={tabStopId === message.id ? 0 : -1}
-								class="group/row relative grid grid-cols-[52px_minmax(0,1fr)] px-2 py-[3px] {mentionRun.corners} {shape.first
+								class="group/row relative -mx-[calc(var(--duvet-pad-x)-8px)] grid grid-cols-[52px_minmax(0,1fr)] py-[3px] {isMention
+									? 'border-l-duvet-mention-lit border-l-3 pr-(--duvet-pad-x) pl-[calc(var(--duvet-pad-x)-3px)]'
+									: 'px-(--duvet-pad-x)'} {shape.first
 									? mentionRun.mention && !mentionRun.top
 										? 'pt-1.5'
 										: 'mt-3 pt-1.5'
