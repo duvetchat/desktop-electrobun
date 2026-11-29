@@ -387,6 +387,10 @@ const press = (tab: Tab, target: string, key: string, mods: { ctrl?: boolean; sh
 		!!mods.shift,
 	);
 
+/** Whether the tab's draft replies to the message that says `text`: its reply bar shows that message's words. */
+const repliesTo = (text: string) =>
+	document.querySelector('button[aria-label="Cancel reply"]')?.parentElement?.textContent?.includes(text) ?? false;
+
 const cases: Case[] = [
 	{
 		name: "two users converse in two browsers",
@@ -467,6 +471,29 @@ const cases: Case[] = [
 			assert.ok(kept?.includes(typed), `the edit, once a message came: ${JSON.stringify(kept)}`);
 			await press(leading, EDITOR, "Escape");
 			await until(leading, "the edit's end", (editor: string) => !document.querySelector(editor), EDITOR);
+		},
+	},
+	{
+		name: "Ctrl+Up goes on from the message it replies to while a message comes",
+		async run() {
+			const chat = conversation();
+			running = chat.stack;
+			const { leading, theirs, first, second } = chat;
+			const [older, middle, newest] = [unique("first of three"), unique("second of three"), unique("third of three")];
+			for (const text of [older, middle, newest]) {
+				await send(theirs, first.username, text);
+				await shownOnce(leading, text, "the first browser", theirs);
+			}
+			const box = boxOf(second.username);
+			await press(leading, box, "ArrowUp", { ctrl: true });
+			await press(leading, box, "ArrowUp", { ctrl: true });
+			await until(leading, `the reply to "${middle}"`, repliesTo, middle);
+			const meanwhile = unique("sent while the other one picks");
+			await send(theirs, first.username, meanwhile);
+			await shownOnce(leading, meanwhile, "the first browser", theirs);
+			await press(leading, box, "ArrowUp", { ctrl: true });
+			await until(leading, `the reply to "${older}"`, repliesTo, older);
+			await leading.run(() => document.querySelector<HTMLElement>('button[aria-label="Cancel reply"]')?.click());
 		},
 	},
 	{
