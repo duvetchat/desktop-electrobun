@@ -31,6 +31,7 @@
 		Send,
 		MessageSquare,
 		Check,
+		Copy,
 		ChevronLeft,
 		Gamepad2 as GameIcon,
 		Music as MusicIcon,
@@ -38,6 +39,7 @@
 		X as XIcon,
 	} from "@lucide/svelte";
 	import MascotPeek from "$lib/components/MascotPeek.svelte";
+	import DuvetCode from "$lib/components/people/DuvetCode.svelte";
 	import { activityLine, shownActivities } from "$lib/activity";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
@@ -145,6 +147,25 @@
 	let addMissingId = $state(false);
 	let addSent = $state(false);
 	let loading = $state(false);
+
+	// What the last copy of the user's ID, under their Duvet code, came to: copied, which its button says and a screen
+	// reader is told for two seconds, or a failure, said under the button until the next try.
+	let idCopy = $state<"copied" | "failed" | null>(null);
+	let idCopiedTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => clearTimeout(idCopiedTimer));
+
+	async function copyMyId(id: string) {
+		clearTimeout(idCopiedTimer);
+		try {
+			await navigator.clipboard.writeText(id);
+		} catch (err) {
+			console.error("[Friends] Failed to copy the user's ID:", err);
+			idCopy = "failed";
+			return;
+		}
+		idCopy = "copied";
+		idCopiedTimer = setTimeout(() => (idCopy = null), 2000);
+	}
 
 	// Group creation state
 	let groupName = $state("");
@@ -694,6 +715,53 @@
 							</p>
 						{/if}
 					</div>
+					<!-- The user's own Duvet code: their ID as a QR, which a friend scans with Duvet on their phone. -->
+					{#if $currentUser}
+						{@const me = $currentUser}
+						{@const shownName = me.alias || me.username}
+						<!-- Side by side where the pane leaves the words room, one over the other in a narrow one. -->
+						<section
+							class="rounded-card bg-duvet-card shadow-duvet-raised @container mx-auto mt-4 max-w-lg p-6"
+							aria-labelledby="friends-code-title"
+						>
+							<div class="flex flex-col items-center gap-6 @md:flex-row">
+								<DuvetCode
+									id={me.id}
+									name={shownName}
+									avatar={getAvatarURL(me.id, me.avatar)}
+									label={t("people_code_image")}
+								/>
+								<div class="flex w-full min-w-0 flex-1 flex-col text-center @md:text-left">
+									<h3 id="friends-code-title" class="text-lg font-bold">{t("people_code_title")}</h3>
+									<p class="text-duvet-ink2 mt-1 text-sm">{t("people_code_line")}</p>
+									<p class="text-duvet-ink mt-4 truncate text-sm font-semibold">{shownName}</p>
+									<p class="text-duvet-ink2 truncate text-xs">@{me.username}</p>
+									<p class="text-duvet-ink2 mt-2 font-mono text-[11px] leading-snug break-all select-all">{me.id}</p>
+									<button
+										type="button"
+										class="{buttonClass('secondary', 'sm')} {focusRing} mt-3 self-center @md:self-start"
+										onclick={() => void copyMyId(me.id)}
+									>
+										{#if idCopy === "copied"}
+											<Check class="size-3.5" />
+											{t("people_invite_copied")}
+										{:else}
+											<Copy class="size-3.5" />
+											{t("people_menu_copy_id")}
+										{/if}
+									</button>
+									<!-- Said to a screen reader as it changes: Copied, which the button shows too, or the failure, shown here. -->
+									<p class={idCopy === "failed" ? "text-duvet-danger mt-2 text-xs" : "sr-only"} role="status">
+										{#if idCopy === "copied"}
+											{t("people_invite_copied")}
+										{:else if idCopy === "failed"}
+											{t("people_code_copy_failed")}
+										{/if}
+									</p>
+								</div>
+							</div>
+						</section>
+					{/if}
 				{/if}
 			</div>
 		</div>

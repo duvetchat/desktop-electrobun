@@ -74,6 +74,8 @@ export type AppRPCSchema = {
 			openExternal: { url: string };
 			// F12 and the other DevTools keys, on Linux, where Chromium's own handling kills the app (lib/native-context-menu.ts).
 			openDevTools: void;
+			// Chromium's credits, which only the Linux app's CEF serves, in a window of Bun's own (#630).
+			openChromiumCredits: void;
 			setSpotifyActivity: { enabled: boolean };
 			// Whether Bun holds Discord's Rich Presence pipe, for the activity games send there (src/bun/discord-ipc.ts).
 			setGameActivity: { enabled: boolean };
@@ -126,6 +128,7 @@ export type AppRPCClient = {
 		startWindowDrag: () => void;
 		openExternal: (params: { url: string }) => void;
 		openDevTools: () => void;
+		openChromiumCredits: () => void;
 		setSpotifyActivity: (params: { enabled: boolean }) => void;
 		setGameActivity: (params: { enabled: boolean }) => void;
 		startupTimings: (params: { marks: Record<string, number> }) => void;

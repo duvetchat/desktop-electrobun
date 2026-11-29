@@ -43,3 +43,39 @@ test("a friend's Remove friend has the same card as Message", () => {
 		/class=\{cardIconButtonClass\(true\)\}[\s\S]*?aria-label=\{t\("people_friends_remove_label"/,
 	);
 });
+
+// Add a friend shows the user's own Duvet code ($lib/duvet-code): their ID as a QR a friend scans with Duvet on their
+// phone, under its heading, with the ID itself to copy for a friend at a computer.
+test("Add a friend shows the user's own Duvet code, with their ID to copy", () => {
+	const add = friendsView.slice(friendsView.indexOf('{:else if activeTab === "add"}'));
+	expect(add).toContain('{t("people_code_title")}</h3>');
+	expect(add).toContain('{t("people_code_line")}');
+	expect(add).toContain("onclick={() => void copyMyId(me.id)}");
+	expect(friendsView).toContain("await navigator.clipboard.writeText(id);");
+});
+
+// A screen reader hears the heading, then what the image is: never "Your Duvet code" twice.
+test("the code's image is named apart from the card's heading", () => {
+	const add = friendsView.slice(friendsView.indexOf('{:else if activeTab === "add"}'));
+	expect(add).toMatch(/<DuvetCode\s+id=\{me\.id\}[\s\S]*?label=\{t\("people_code_image"\)\}/);
+	expect(richParts("people_code_image", {})).not.toEqual(richParts("people_code_title", {}));
+});
+
+// In a pane too narrow for the code and its words side by side, the card puts one over the other: by the card's own
+// width (a container query), as a split pane is narrower than the window.
+test("the code's card stacks in a narrow pane", () => {
+	const card = /<section\s+class="([^"]*)"\s+aria-labelledby="friends-code-title"/.exec(friendsView)?.[1] ?? "";
+	expect(card.split(" ")).toContain("@container");
+	expect(friendsView).toContain('<div class="flex flex-col items-center gap-6 @md:flex-row">');
+});
+
+// Copied is said to a screen reader as well as shown on the button, and a copy that failed is said and shown, in one
+// status that stays on the page so a change in it is read out.
+test("copying the ID says what it came to, to a screen reader too", () => {
+	expect(friendsView).toMatch(
+		/<p\s+class=\{idCopy === "failed" \? "text-duvet-danger mt-2 text-xs" : "sr-only"\}\s+role="status"\s*>/,
+	);
+	expect(friendsView).toMatch(/\{#if idCopy === "copied"\}\s*\{t\("people_invite_copied"\)\}/);
+	expect(friendsView).toMatch(/\{:else if idCopy === "failed"\}\s*\{t\("people_code_copy_failed"\)\}/);
+	expect(friendsView).toMatch(/catch \(err\) \{[\s\S]*?idCopy = "failed";/);
+});

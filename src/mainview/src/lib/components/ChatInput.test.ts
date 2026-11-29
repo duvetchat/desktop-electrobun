@@ -69,9 +69,12 @@ describe("a draft per chat", () => {
 		expect(chat).toContain("bind:pendingFiles={() => pendingFiles, (files) => changeDraft(channelId, { files })}");
 	});
 
+	// On leaving its chat, not with each change of an object around its ID: each message that comes replaces a
+	// conversation's (#655).
 	test("a command and an edit end on leaving: neither is a draft", () => {
+		expect(chat).toContain("const shownChat = $derived(channelId);");
 		expect(chat).toMatch(
-			/channelId;\s*command = null;\s*editingMessageId = null;\s*editMessageIndex = null;\s*replyMessageIndex = null;/,
+			/shownChat;\s*command = null;\s*editingMessageId = null;\s*editMessageIndex = null;\s*replyMessageIndex = null;/,
 		);
 		expect(source("CommandOptions.svelte")).toContain("if (!gone) onExit();");
 	});
