@@ -189,6 +189,23 @@ describe("the language files", () => {
 		}
 	});
 
+	// The first pass spoke formally, and its move to the informal you left formal words behind (#563). Spanish's su, le
+	// and ustedes can't be caught so: they're also the third person, and ustedes Latin America's plural you.
+	test("address the reader as the glossary says: never usted in Spanish, never Sie in German (#563)", () => {
+		const formal: [Locale, RegExp][] = [
+			["es", /\busted\b/i],
+			// Spain says vosotros to more than one person, so ustedes is formal there.
+			["es-ES", /\busted(es)?\b/i],
+			// German writes the formal you with a capital and sie and ihr in lower case: one after a lower-case word, a comma
+			// or a semicolon is the formal one.
+			["de", /[\p{Ll},;] (Sie|Ihnen|Ihre?[mnrs]?)(?!\p{L})/u],
+		];
+		for (const [locale, pattern] of formal) {
+			const found = Object.entries(fileOf(locale)).filter(([, message]) => pattern.test(message));
+			expect({ locale, found }).toEqual({ locale, found: [] });
+		}
+	});
+
 	// A machine translation's leftovers: a zero-width space or a byte-order mark is a break where no word ends, unseen.
 	test("hold no zero-width spaces or byte-order marks", () => {
 		for (const locale of LOCALES) {
