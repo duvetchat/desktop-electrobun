@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "소유자는 스페이스를 나갈 수 없어요",
 	"error_password_empty": "비밀번호를 입력해 주세요",
 	"error_password_reset_failed": "비밀번호 재설정 실패",
+	"error_password_too_common": "너무 흔한 비밀번호예요. 다른 비밀번호를 골라 주세요.",
 	"error_password_too_long": "비밀번호는 72자 이하여야 해요",
 	"error_password_too_short": "비밀번호는 8자 이상이어야 해요",
 	"error_permissions_not_yours": "내가 가지지 않은 권한은 부여하거나 거부할 수 없어요",

@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "Der Besitzer kann den Space nicht verlassen",
 	"error_password_empty": "Gib ein Passwort ein",
 	"error_password_reset_failed": "Das Zurücksetzen des Passworts ist fehlgeschlagen",
+	"error_password_too_common": "Dieses Passwort ist zu verbreitet. Wähle ein anderes.",
 	"error_password_too_long": "Dein Passwort darf maximal 72 Zeichen lang sein",
 	"error_password_too_short": "Dein Passwort muss mindestens 8 Zeichen lang sein",
 	"error_permissions_not_yours": "Du kannst keine Berechtigungen erteilen oder verweigern, die du nicht hast",

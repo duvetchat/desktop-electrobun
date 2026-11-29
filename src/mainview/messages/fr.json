@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "Le propriétaire ne peut pas quitter l’Espace",
 	"error_password_empty": "Entre un mot de passe",
 	"error_password_reset_failed": "Échec de la réinitialisation du mot de passe",
+	"error_password_too_common": "Ce mot de passe est trop courant. Choisis-en un autre.",
 	"error_password_too_long": "Ton mot de passe doit comporter au maximum 72 caractères",
 	"error_password_too_short": "Ton mot de passe doit comporter au moins 8 caractères",
 	"error_permissions_not_yours": "Tu ne peux pas accorder ou refuser des autorisations que tu n’as pas",

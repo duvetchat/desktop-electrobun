@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "El dueño no puede abandonar el Espacio",
 	"error_password_empty": "Ingresa una contraseña",
 	"error_password_reset_failed": "Restablecimiento de contraseña fallido",
+	"error_password_too_common": "Esta contraseña es demasiado común. Elige otra.",
 	"error_password_too_long": "Tu contraseña debe tener como máximo 72 caracteres",
 	"error_password_too_short": "Tu contraseña debe tener al menos 8 caracteres",
 	"error_permissions_not_yours": "No puedes otorgar ni denegar permisos que no tienes",

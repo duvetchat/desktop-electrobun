@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "เจ้าของออกจากสเปซไม่ได้",
 	"error_password_empty": "กรอกรหัสผ่าน",
 	"error_password_reset_failed": "รีเซ็ตรหัสผ่านไม่สำเร็จ",
+	"error_password_too_common": "รหัสผ่านนี้ใช้กันทั่วไปเกินไป เลือกรหัสผ่านอื่น",
 	"error_password_too_long": "รหัสผ่านของคุณต้องไม่เกิน 72 ตัวอักษร",
 	"error_password_too_short": "รหัสผ่านของคุณต้องมีอย่างน้อย 8 ตัวอักษร",
 	"error_permissions_not_yours": "คุณให้หรือยกเลิกสิทธิ์ที่คุณไม่มีไม่ได้",

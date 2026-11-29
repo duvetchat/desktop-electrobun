@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "Власник не може залишити Простір",
 	"error_password_empty": "Введіть пароль",
 	"error_password_reset_failed": "Не вдалося скинути пароль",
+	"error_password_too_common": "Цей пароль надто поширений. Виберіть інший.",
 	"error_password_too_long": "Пароль має містити не більше 72 символів",
 	"error_password_too_short": "Пароль має містити щонайменше 8 символів",
 	"error_permissions_not_yours": "Ви не можете надавати чи забирати дозволи, яких не маєте",

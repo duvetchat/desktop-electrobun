@@ -1,4 +1,4 @@
-import api, { markSessionRefreshed, requestLimits } from "$lib/api/api";
+import api, { FetchError, markSessionRefreshed, requestLimits } from "$lib/api/api";
 import { getHostURL } from "$lib/common/common";
 import { route } from "$lib/common/common";
 import { accessToken } from "$lib/stores/auth";
@@ -53,6 +53,12 @@ export async function resetPassword(token: string, password: string, removeDevic
 	} catch (err: any) {
 		throw new Error(reason(err, t("error_password_reset_failed")), { cause: err });
 	}
+}
+
+/** Whether resetPassword failed on the new password (a 400: one of the most common, say), which leaves the link working
+ * for another one. An unknown, expired or used link is a 404. */
+export function passwordRefused(err: unknown): boolean {
+	return err instanceof Error && err.cause instanceof FetchError && err.cause.response?.status === 400;
 }
 
 export async function forgotPassword(email: string) {

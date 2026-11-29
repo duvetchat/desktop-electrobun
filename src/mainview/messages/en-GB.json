@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "The owner can't leave the Space",
 	"error_password_empty": "Enter a password",
 	"error_password_reset_failed": "Password reset failed",
+	"error_password_too_common": "This password is too common. Pick another one.",
 	"error_password_too_long": "Your password must be at most 72 characters long",
 	"error_password_too_short": "Your password must be at least 8 characters long",
 	"error_permissions_not_yours": "You can't grant or deny permissions you don't have",

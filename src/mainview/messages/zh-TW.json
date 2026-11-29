@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "擁有者無法離開空間",
 	"error_password_empty": "請輸入密碼",
 	"error_password_reset_failed": "密碼重設失敗",
+	"error_password_too_common": "這個密碼太常見了，請換一個。",
 	"error_password_too_long": "你的密碼長度最多 72 個字元",
 	"error_password_too_short": "你的密碼長度至少需要 8 個字元",
 	"error_permissions_not_yours": "你無法授予或拒絕你沒有的權限",
