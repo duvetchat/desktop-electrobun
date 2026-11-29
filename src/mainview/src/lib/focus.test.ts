@@ -56,6 +56,9 @@ describe("the focus outline", () => {
 			// The viewer's panel, which takes the focus as it opens, to hand it to its toolbar: a ring around the whole
 			// viewer marks nothing.
 			"lib/components/ImagePreview.svelte": 1,
+			// A stream that fills the screen: its panel takes the focus as it opens, and keeps its bar away until a key
+			// or the pointer asks for it.
+			"lib/components/StreamFullScreen.svelte": 1,
 			"lib/components/ui/recipes.ts": 1,
 			// A panel, and a field whose wrapper draws the ring.
 			"lib/components/FriendsView.svelte": 1,

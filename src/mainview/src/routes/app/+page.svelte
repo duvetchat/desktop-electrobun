@@ -72,6 +72,7 @@
 	import { toast } from "$lib/stores/toast.svelte";
 	import { t } from "$lib/i18n";
 	import CallCard from "$lib/components/CallCard.svelte";
+	import StreamFullScreen from "$lib/components/StreamFullScreen.svelte";
 	import StreamWindow from "$lib/components/StreamWindow.svelte";
 	import { keepVoicePeopleKnown, type VoicePlace } from "$lib/voice-place";
 	import { keepWatchedStreams } from "$lib/watching";
@@ -1099,6 +1100,11 @@
      empties the panes, and it would show over the loading screen until they're back. -->
 {#if $currentUser && $friendsReady}
 	<StreamWindow onOpen={openVoicePlace} />
+{/if}
+
+<!-- A stream the user asked to see full screen, over everything but the notices (lib/stream-full-screen.ts). -->
+{#if $currentUser && $friendsReady}
+	<StreamFullScreen />
 {/if}
 
 {#if $currentUser && $friendsReady}

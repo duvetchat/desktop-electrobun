@@ -43,6 +43,22 @@ export async function maximizeWindow(): Promise<void> {
 	else await document.exitFullscreen().catch(() => undefined);
 }
 
+/**
+ * Makes the window full screen for a stream that fills it, and gives it back as it was once the stream no longer does
+ * (src/bun/stream-full-screen.ts): on Windows the stream fills the window as it is. Without the bridge, in a browser,
+ * the page itself goes full screen.
+ */
+export async function setStreamFullScreen(on: boolean): Promise<void> {
+	const rpc = await windowBridge();
+	if (rpc) {
+		rpc.send.streamFullScreen({ on });
+		return;
+	}
+	if (on === !!document.fullscreenElement) return;
+	if (on) await document.documentElement.requestFullscreen().catch(() => undefined);
+	else await document.exitFullscreen().catch(() => undefined);
+}
+
 let nativeDrag: Promise<boolean> | undefined;
 
 /**
