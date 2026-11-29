@@ -77,6 +77,7 @@ describe("a member's menu", () => {
 			friend: "add",
 			roles: [],
 			displayName: false,
+			transfer: false,
 			moderation: null,
 			removeFromGroup: false,
 			shareHistory: false,
@@ -211,6 +212,30 @@ describe("a member's roles, within the user's reach", () => {
 			input({ space: space(["managers", "helpers"]), person: { ...carol, id: ME, memberId: "m" } }),
 		);
 		expect(roles(items)).toEqual(["mods", "helpers✓"]);
+	});
+});
+
+// #680: the API lets only the Space's owner hand it on, to another member who is a person.
+describe("Transfer ownership", () => {
+	const owner = { id: OWNER, staff: false };
+	const owned = space([], OWNER);
+	const transfers = (change: Partial<Input>) => memberMenuItems(input({ me: owner, space: owned, ...change })).transfer;
+
+	test("for the Space's owner, on another member who is a person", () => {
+		expect(transfers({})).toBe(true);
+	});
+
+	test("never on a bot, on themselves, or on someone whose member ID the list doesn't know", () => {
+		expect(transfers({ person: { ...carol, isBot: true } })).toBe(false);
+		expect(transfers({ person: { ...carol, id: OWNER } })).toBe(false);
+		expect(transfers({ person: { ...carol, memberId: "" } })).toBe(false);
+	});
+
+	test("never for anyone but the owner, an Administrator neither, nor outside a Space", () => {
+		expect(memberMenuItems(input({ space: space(["admins"]) })).transfer).toBe(false);
+		expect(memberMenuItems(input({ space: space(["managers", "mods", "helpers"]) })).transfer).toBe(false);
+		expect(transfers({ space: null })).toBe(false);
+		expect(transfers({ me: null })).toBe(false);
 	});
 });
 

@@ -38,6 +38,7 @@ import {
 	shareSpotify,
 	shareGameActivity,
 	pendingTeamInvites,
+	teamUpdated,
 	myBuckets,
 	allSpacesReady,
 } from "$lib/stores.svelte";
@@ -2068,6 +2069,11 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 		case "TEAM_INVITE_CREATE": {
 			const inv = payload.data;
 			pendingTeamInvites.update((list) => [...list, inv]);
+			break;
+		}
+		case "TEAM_UPDATE": {
+			// A team handed on, which its members get: Settings' Teams keep their own list.
+			teamUpdated(payload.data);
 			break;
 		}
 		case "STORAGE_TRANSFER_UPDATE": {
