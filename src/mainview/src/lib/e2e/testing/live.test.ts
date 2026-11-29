@@ -15,10 +15,11 @@ import { listDevices } from "../cbor";
 import { deviceName } from "../client";
 import { E2EEngine, systemClock } from "../engine/engine";
 import { openSealed, sealedSize, shownFile, type ShownFile } from "../engine/files";
-import type { EngineEvent, EngineEvents } from "../events";
+import type { EngineEvent } from "../events";
 import { memoryStore } from "./engines";
 import { listedTo } from "./listed";
 import { BunCoreHost } from "./host-bun";
+import { liveGateway } from "./live-gateway";
 import { useXHR } from "./xhr";
 
 interface Account {
@@ -69,38 +70,6 @@ function ready(token: string): Promise<{ user: { id: string } }> {
 }
 
 /**
- * A connection to the gateway for an engine, as the app's: identified with no device, then again with the one the
- * engine registers (Ruling 30's reopen). Its events go to the engine; `readies` says which device each READY came for.
- */
-function gateway(token: string) {
-	const listeners = new Set<(event: EngineEvent) => void>();
-	const readies: (string | null)[] = [];
-	let socket: WebSocket | null = null;
-	const connect = (device: string | null) => {
-		socket?.close();
-		const opened = new WebSocket(`${getWSHostURL()}/gateway?token=${encodeURIComponent(token)}`);
-		socket = opened;
-		opened.onopen = () => {
-			const data = { ...identifyData(token, null), ...(device ? { device_id: device } : {}) };
-			opened.send(JSON.stringify({ type: "identify", data }));
-		};
-		opened.onmessage = (event) => {
-			const message = JSON.parse(String(event.data));
-			if (message.event !== "payload" || typeof message.d?.type !== "string") return;
-			if (message.d.type === "READY") readies.push(device);
-			for (const listener of listeners) listener(message.d);
-		};
-	};
-	const events: EngineEvents = {
-		listen(listener) {
-			listeners.add(listener);
-			return () => void listeners.delete(listener);
-		},
-	};
-	return { events, connect, readies, close: () => socket?.close() };
-}
-
-/**
  * An account's device as the app makes one, not started: a session of its own, its routes, its connection to the
  * gateway, its core and its engine; `end` stops them and deletes the core's folder.
  */
@@ -109,7 +78,7 @@ async function deviceOf(who: Account) {
 	const session = await logIn({ email: who.email, password: live.password });
 	const client = sessionApi({ token: session.token, sessionToken: session.session_token ?? null });
 	const routes = e2eApi(client);
-	const socket = gateway(session.token);
+	const socket = liveGateway(session.token);
 	const host = new BunCoreHost();
 	const registered: string[] = [];
 	const store = memoryStore();

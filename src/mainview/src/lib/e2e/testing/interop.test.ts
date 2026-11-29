@@ -13,8 +13,6 @@ import { sessionApi } from "$lib/api/api";
 import { logIn } from "$lib/api/auth";
 import type { DirectMessage } from "$lib/api/conversations";
 import { e2eApi } from "$lib/api/e2e";
-import { identifyData } from "$lib/api/ws/identify";
-import { getWSHostURL } from "$lib/common/common";
 import { listDevices } from "../cbor";
 import { deviceName } from "../client";
 import { drawnAs, sniffType, thumbnailDrawn } from "../conventions";
@@ -22,10 +20,10 @@ import type { ShownMessage } from "../engine/content";
 import { E2EEngine, systemClock } from "../engine/engine";
 import { openSealed, shownFile, type FileRef } from "../engine/files";
 import { pageStore, type EngineStore } from "../engine/store";
-import type { EngineEvent, EngineEvents } from "../events";
 import conventions from "./e2e-conventions.json";
 import { BunCoreHost } from "./host-bun";
 import { listedTo } from "./listed";
+import { liveGateway } from "./live-gateway";
 import { useXHR } from "./xhr";
 
 interface Account {
@@ -146,36 +144,6 @@ function account(n: number): Account {
 	throw new Error(`the stack names no account ${n}`);
 }
 
-/**
- * A connection to the gateway for an engine, as the app's: identified with no device, then again with the one the
- * engine registers (Ruling 30's reopen); its events go to the engine. As live.test.ts's.
- */
-function gateway(token: string) {
-	const listeners = new Set<(event: EngineEvent) => void>();
-	let socket: WebSocket | null = null;
-	const connect = (device: string | null) => {
-		socket?.close();
-		const opened = new WebSocket(`${getWSHostURL()}/gateway?token=${encodeURIComponent(token)}`);
-		socket = opened;
-		opened.onopen = () => {
-			const data = { ...identifyData(token, null), ...(device ? { device_id: device } : {}) };
-			opened.send(JSON.stringify({ type: "identify", data }));
-		};
-		opened.onmessage = (event) => {
-			const message = JSON.parse(String(event.data));
-			if (message.event !== "payload" || typeof message.d?.type !== "string") return;
-			for (const listener of listeners) listener(message.d);
-		};
-	};
-	const events: EngineEvents = {
-		listen(listener) {
-			listeners.add(listener);
-			return () => void listeners.delete(listener);
-		},
-	};
-	return { events, connect, close: () => socket?.close() };
-}
-
 /** The records the devices keep in memory, which the witness's case looks through (the app's is pageStore's). */
 const records: Map<string, string>[] = [];
 function keptStore(): EngineStore {
@@ -205,8 +173,17 @@ async function deviceOf(who: Account, store: EngineStore = keptStore()) {
 	if (!interop) throw new Error("no stack");
 	const session = await logIn({ email: who.email, password: interop.password });
 	const client = sessionApi({ token: session.token, sessionToken: session.session_token ?? null });
-	const routes = e2eApi(client);
-	const socket = gateway(session.token);
+	const served = e2eApi(client);
+	/** The failures the engine reports, by kind, which a failed wait prints. */
+	const failures: string[] = [];
+	const routes: typeof served = {
+		...served,
+		reportDecryptFailure: (kind, count) => {
+			failures.push(`${kind} × ${count ?? 1}`);
+			return served.reportDecryptFailure(kind, count);
+		},
+	};
+	const socket = liveGateway(session.token);
 	const host = new BunCoreHost();
 	const registered: string[] = [];
 	/** An engine on the device's core, session and connection: a new one is the app's next start. */
@@ -223,7 +200,7 @@ async function deviceOf(who: Account, store: EngineStore = keptStore()) {
 		});
 	socket.connect(null);
 	const device = {
-		...{ client, routes, socket, host, registered, engineOn },
+		...{ client, routes, socket, host, registered, engineOn, failures },
 		engine: engineOn(),
 		end: async () => {
 			await device.engine.stop();
@@ -299,10 +276,12 @@ async function arrived(
 	ms = STEP,
 ) {
 	const [first] = devices;
-	const row = await until(async () => {
-		for (const device of devices) if (!(await shown(device, conversation, author, which))) return null;
-		return shown(first, conversation, author, which);
-	}, ms);
+	const row = await watched(devices, conversation, () =>
+		until(async () => {
+			for (const device of devices) if (!(await shown(device, conversation, author, which))) return null;
+			return shown(first, conversation, author, which);
+		}, ms),
+	);
 	const listing = async () => (await listedIn(first, conversation)).find((m) => m.id === row.message_id);
 	const listed = await until(listing, STEP, POLL);
 	return { row, listed };
@@ -312,10 +291,12 @@ const read = (devices: [Device, ...Device[]], conversation: string, text: string
 
 /** Waits until no device shows the message any more, then sees the API list it no more either. */
 async function gone(devices: Device[], conversation: string, id: string) {
-	await eventually(async () => {
-		for (const device of devices) if ((await device.engine.messages(conversation, [id])).length) return false;
-		return true;
-	});
+	await watched(devices, conversation, () =>
+		eventually(async () => {
+			for (const device of devices) if ((await device.engine.messages(conversation, [id])).length) return false;
+			return true;
+		}),
+	);
 	for (const device of devices) {
 		await eventually(async () => !(await listedIn(device, conversation)).some((m) => m.id === id), STEP, POLL);
 	}
@@ -353,6 +334,45 @@ async function together(devices: Device[], conversation: string, users: string[]
 		Bun.deepEquals(leaves, [...users].sort())
 	);
 }
+
+/**
+ * What a device holds of the conversation, which a wait on it that fails prints first (duvetchat/api#431): its socket,
+ * its engine's state and what the conversation says, how far it applied the queue and from where it's in the group,
+ * the group's epoch, each row as [number, state, author, ID or nonce], and the failures it reported. Never a message's
+ * text, which the witness's case looks for in what's written.
+ */
+async function viewOf(device: Device, conversation: string) {
+	const { through, joined } = await device.engine.read(conversation, []);
+	const group = await heldGroup(device, conversation);
+	const rows = await rowsOf(device, conversation).then(
+		(all) => all.map((row) => [row.seq, row.status, row.user_id, row.message_id ?? `nonce ${row.nonce}`]),
+		(error: unknown) => String(error),
+	);
+	return {
+		...{ socket: device.socket.state(), engine: device.engine.state.name },
+		...{ conversation: device.engine.conversationState(conversation), joined },
+		// None before its first apply this run, which JSON would leave out; null while it's out of the group.
+		through: through === undefined ? "none this run" : through,
+		...{ epoch: group?.epoch ?? null, leaves: group?.devices.length ?? 0, rows, failures: device.failures },
+	};
+}
+
+/** Runs a wait on the conversation: when it fails, what each device holds of it is printed before its error. */
+async function watched<T>(devices: Device[], conversation: string, wait: () => Promise<T>): Promise<T> {
+	try {
+		return await wait();
+	} catch (error) {
+		for (const device of devices) {
+			const view = await viewOf(device, conversation).catch((failed: unknown) => String(failed));
+			console.error(`[interop] device ${idOf(device)} in conversation ${conversation}:`, JSON.stringify(view));
+		}
+		throw error;
+	}
+}
+
+/** Waits until the devices hold the conversation's group together, with leaves of these users alone. */
+const heldTogether = (devices: Device[], conversation: string, users: string[]) =>
+	watched(devices, conversation, () => eventually(() => together(devices, conversation, users)));
 
 // ---- the files: a picture and its thumbnail (Bun has no canvas to draw one), and a voice note
 
@@ -440,7 +460,9 @@ describe.skipIf(!interop)("interop, against the API's stack with the mobile app"
 		async () => {
 			await eventually(async () => (await friendsOf(a1)).includes(carol!.id), FIRST, POLL);
 			toCarol = (await a1.engine.createConversation({ type: 1, user_id: carol!.id })).id;
-			await eventually(async () => a1.engine.conversationState(toCarol)?.name === "no_device");
+			await watched([a1], toCarol, () =>
+				eventually(async () => a1.engine.conversationState(toCarol)?.name === "no_device"),
+			);
 			expect(a1.engine.conversationState(toCarol)).toEqual({ name: "no_device", users: [carol!.id] });
 			await a1.engine.sendMessage({ conversation_id: toCarol, nonce: nonce(), text: SCRIPT.toCarol });
 		},
@@ -454,7 +476,7 @@ describe.skipIf(!interop)("interop, against the API's stack with the mobile app"
 		async () => {
 			await eventually(async () => (await friendsOf(a1)).includes(bob!.id), FIRST, POLL);
 			dm = (await a1.engine.createConversation({ type: 1, user_id: bob!.id })).id;
-			await eventually(() => together([a1, a2], dm, [alice!.id, bob!.id]));
+			await heldTogether([a1, a2], dm, [alice!.id, bob!.id]);
 			const hello = (await a1.engine.sendMessage({ conversation_id: dm, nonce: nonce(), text: SCRIPT.aliceHello }))!;
 			await a1.engine.sendMessage({ conversation_id: dm, nonce: nonce(), text: SCRIPT.aliceWitness });
 			const doomed = (await a1.engine.sendMessage({ conversation_id: dm, nonce: nonce(), text: SCRIPT.aliceGone }))!;
@@ -556,12 +578,12 @@ describe.skipIf(!interop)("interop, against the API's stack with the mobile app"
 		"Alice makes a group with Bob, adds Carol and shares a week of history with her",
 		async () => {
 			group = (await a1.engine.createConversation({ type: 2, name: SCRIPT.groupName, user_ids: [bob!.id] })).id;
-			await eventually(() => together([a1, a2], group, [alice!.id, bob!.id]));
+			await heldTogether([a1, a2], group, [alice!.id, bob!.id]);
 			await a1.engine.sendMessage({ conversation_id: group, nonce: nonce(), text: SCRIPT.groupAlice });
 			await read([a1, a2], group, SCRIPT.groupBob, bob!.id);
 
 			await a1.engine.addMember(group, carol!.id);
-			await eventually(() => together([a1, a2], group, [alice!.id, bob!.id, carol!.id]));
+			await heldTogether([a1, a2], group, [alice!.id, bob!.id, carol!.id]);
 			expect(await a1.engine.shareHistory(group, carol!.id, "week")).toMatchObject({ sent: true, truncated: false });
 			await read([a1, a2], group, SCRIPT.groupCarol, carol!.id);
 		},
@@ -577,9 +599,9 @@ describe.skipIf(!interop)("interop, against the API's stack with the mobile app"
 				STEP,
 				POLL,
 			);
-			await eventually(() => together([a1, a2], group, [alice!.id, carol!.id]));
+			await heldTogether([a1, a2], group, [alice!.id, carol!.id]);
 			await a1.engine.removeMember(group, carol!.id);
-			await eventually(() => together([a1, a2], group, [alice!.id]));
+			await heldTogether([a1, a2], group, [alice!.id]);
 			expect(await until(() => membersOf(a1, group), STEP, POLL)).toEqual([alice!.id]);
 		},
 		3 * STEP,
