@@ -5,6 +5,7 @@
 	import SealedFile from "$lib/components/e2e/SealedFile.svelte";
 	import SpoilerCover from "$lib/components/SpoilerCover.svelte";
 	import VoiceNotePlayer from "$lib/components/VoiceNotePlayer.svelte";
+	import { isImageAttachment } from "$lib/attachment-preview";
 	import { getHostURL } from "$lib/common/common";
 	import { t } from "$lib/i18n";
 	import { displayName, isSpoiler } from "$lib/spoilers";
@@ -59,7 +60,7 @@
 	// The pictures that tile: those that are up and still there, when there are two or more.
 	const tiled = $derived.by(() => {
 		const pictures = (message.attachments ?? []).filter(
-			(a) => a.content_type.startsWith("image/") && !a.pending && !a.deleted_at,
+			(a) => isImageAttachment(a.content_type) && !a.pending && !a.deleted_at,
 		);
 		return pictures.length >= 2 ? pictures : [];
 	});
@@ -195,7 +196,7 @@
 					{@const share = upload ? fileShare(sizes, i, upload.sent, upload.total) : null}
 					{@const pulse = share === null ? "animate-pulse" : ""}
 					<!-- While its upload is followed, its share of it shows as a bar along its bottom, which takes the pulse's place -->
-					{#if att.content_type.startsWith("image/")}
+					{#if isImageAttachment(att.content_type)}
 						<div class="{MESSAGE_MEDIA_PENDING} flex h-40 w-64 max-w-full items-center justify-center {pulse}">
 							<span class="text-duvet-ink2 px-3 text-center text-xs">{t("chat_upload_file", { name })}</span>
 							{@render fileBar(share)}
@@ -222,7 +223,7 @@
 						<TrashIcon size={18} class="opacity-60" />
 						<span class="text-xs">{t("chat_attachment_deleted")}</span>
 					</div>
-				{:else if att.content_type.startsWith("image/")}
+				{:else if isImageAttachment(att.content_type)}
 					{@const box = boxOf(att)}
 					<div class={MESSAGE_MEDIA_SUNK} style="width: {box.width}px; height: {box.height}px; max-width: 100%;">
 						{@render picture(att, name, hidden, "object-contain")}

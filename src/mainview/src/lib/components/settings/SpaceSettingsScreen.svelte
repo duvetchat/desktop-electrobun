@@ -3,6 +3,7 @@
 	import { toast } from "$lib/stores/toast.svelte";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { getApiError } from "$lib/api/api";
+	import { isImageAttachment } from "$lib/attachment-preview";
 	import { t, type MessageKey } from "$lib/i18n";
 	import { formatDate, formatList, formatNumber } from "$lib/i18n/format";
 	import Rich from "$lib/components/Rich.svelte";
@@ -2417,7 +2418,7 @@
 				{/if}
 				<div class="{CARD} divide-duvet-line divide-y">
 					{#each spacePicker.shown as att (att.id)}
-						{@const isImage = att.content_type.startsWith("image/")}
+						{@const isImage = isImageAttachment(att.content_type)}
 						{@const isAudio = att.content_type.startsWith("audio/")}
 						<div
 							class="group hover:bg-duvet-hover-soft flex items-center gap-3 px-3.5 py-2.5 transition-colors motion-reduce:transition-none"
