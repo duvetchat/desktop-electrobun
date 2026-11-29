@@ -9,10 +9,12 @@
 	import { onMount } from "svelte";
 	import { ownMobileOnly } from "$lib/api/ws/connection";
 	import {
+		accountDeleted,
 		alsoRemoved,
 		changeKeys,
 		encryption,
 		finishKeysWithout,
+		leaveStatements,
 		removeDevice,
 		removeThisDevice,
 	} from "$lib/e2e/engine.svelte";
@@ -22,6 +24,8 @@
 	import { currentShell } from "$lib/platform";
 	import { openAppWindow, startSettingsHost } from "$lib/stores/settings-host-link.svelte";
 	import { toast } from "$lib/stores/toast.svelte";
+	import { gatewaySpaces } from "$lib/stores.svelte";
+	import ServerSettings from "$lib/components/ServerSettings.svelte";
 
 	// Settings, as the app's page opens them (#357): the screen itself is settings/SettingsScreen.svelte. On the web it is
 	// a sheet of this page, which stays mounted while closed, so it reopens on the section viewed last. In the desktop
@@ -35,9 +39,27 @@
 	} = $props();
 
 	const inWindow = isElectrobunWindow() && currentShell().settingsInWindows;
-	// The page's encryption engine, for Settings → Devices: a sheet of this page has it, a window of its own doesn't.
-	const e2e = { encryption, removeDevice, changeKeys, finishKeysWithout, alsoRemoved, removeThisDevice };
+	// The page's encryption engine, for Settings → Devices and deleting the account: a sheet of this page has it, a
+	// window of its own doesn't.
+	const e2e = {
+		encryption,
+		removeDevice,
+		changeKeys,
+		finishKeysWithout,
+		alsoRemoved,
+		removeThisDevice,
+		leaveStatements,
+		accountDeleted,
+	};
 	let Screen = $state.raw(screen.value);
+
+	// A Space the account's deletion names (#379) opens its settings over these, to be handed on or deleted.
+	let ownedSpaceId = $state<string | null>(null);
+	let ownedSpaceOpen = $state(false);
+	function openSpaceSettings(spaceId: string) {
+		ownedSpaceId = spaceId;
+		ownedSpaceOpen = true;
+	}
 
 	function show() {
 		if (Screen) return;
@@ -73,5 +95,12 @@
 </script>
 
 {#if !inWindow && Screen}
-	<Screen bind:open mobileOnly={$ownMobileOnly} {e2e} />
+	<Screen bind:open mobileOnly={$ownMobileOnly} {e2e} {openSpaceSettings} />
+{/if}
+{#if ownedSpaceId}
+	<ServerSettings
+		bind:open={ownedSpaceOpen}
+		space={$gatewaySpaces.find((space) => space.id === ownedSpaceId) ?? null}
+		spaceId={ownedSpaceId}
+	/>
 {/if}

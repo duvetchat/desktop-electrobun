@@ -73,6 +73,16 @@ const KNOWN: Record<string, MessageKey> = {
 	"email must be verified to access developer features": "error_developer_needs_verified_email",
 	"username must not be empty": "error_username_empty",
 	"email must be an address alone, without a name or angle brackets": "error_email_not_bare",
+	// Deleting the account (DELETE /api/users/@me, #379). Its statements still short once groups made meanwhile were
+	// signed for again (lib/account-deletion.ts) are its places changing, as the API's own retry says.
+	"invalid password": "error_wrong_password",
+	"too many password tries, try again later": "error_too_many_password_tries",
+	"the account's places kept changing while it was being deleted: try again": "error_account_places_changing",
+	"sign a leave statement for each of these groups with this session's device": "error_account_places_changing",
+	// A session whose device isn't set up for end-to-end encryption, and a client without it (e2eListed, e2eClient).
+	"this device isn't on your device list": "error_device_not_set_up",
+	"this session has no device": "error_device_not_set_up",
+	"update duvet": "e2e_update",
 	"username must be at most 32 characters": "error_username_too_long",
 	"display name must be at most 32 characters": "error_display_name_too_long",
 	"bio must be at most 190 characters": "error_bio_too_long",

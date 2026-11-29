@@ -8,6 +8,7 @@
 import { FetchError, UpdateRequiredError, type UploadOptions } from "$lib/api/api";
 import type { Conversation, ConversationMember, DirectMessage } from "$lib/api/conversations";
 import type { E2eApi, NewConversationRequest } from "$lib/api/e2e";
+import type { LeaveStatement } from "$lib/api/user";
 import { CoreError } from "../errors";
 import type { EngineEvent, EngineEvents } from "../events";
 import type { CoreHost, HostOpened } from "../host";
@@ -564,13 +565,15 @@ export class E2EEngine {
 	 * the engine does nothing more; then its registration, when it's off the list, which the API takes away. The page
 	 * signs out after. On the list, it stays there for the user's other devices to take off, as the API takes no list
 	 * without the session's device. The database goes first: a deletion that can't take it leaves the device as it was,
-	 * its session too, for the person to try again.
+	 * its session too, for the person to try again. Once the account is deleted (`accountGone`, api#315), its devices
+	 * went with it, and nothing is asked of the API: its session ended too, and a 401 would land on signing in at once.
 	 */
-	removeThisDevice(): Promise<void> {
+	removeThisDevice(accountGone = false): Promise<void> {
 		return this.#queue(async () => {
 			const { api, host, store, user } = this.#parts;
 			const device = this.#device;
 			const unlisted =
+				!accountGone &&
 				device !== null &&
 				(await api.devices().then(
 					(own) => own.some(({ current, listed }) => current && !listed),
@@ -688,6 +691,14 @@ export class E2EEngine {
 	/** The person leaves a group, with the statement this device signs: a member's commit takes them out later. */
 	leaveConversation(conversationId: string): Promise<void> {
 		return this.#act(() => this.#groups.leave(conversationId));
+	}
+
+	/**
+	 * The user's leave statement of each of these groups, signed as a leave signs one, without leaving them (sync.ts'
+	 * leaveStatements): what the account's deletion carries (api#315), which leaves them all at once.
+	 */
+	leaveStatements(conversationIds: readonly string[]): Promise<LeaveStatement[]> {
+		return this.#act(() => this.#groups.leaveStatements(conversationIds));
 	}
 
 	/**

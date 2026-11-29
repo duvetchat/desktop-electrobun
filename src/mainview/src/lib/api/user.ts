@@ -1,4 +1,4 @@
-import api, { requestLimits } from "$lib/api/api";
+import api, { FetchError, requestLimits } from "$lib/api/api";
 import type { ChosenStatus, StorageTransfer, StorageTransferFile, StorageTransferFileStatus } from "$lib/types";
 
 interface UserMeResult {
@@ -238,6 +238,68 @@ export async function me(): Promise<UserMeResult> {
 export async function setMyStatus(status: ChosenStatus): Promise<UserMeResult> {
 	const response = await api.put("/api/users/@me/status", { status });
 	return response.data;
+}
+
+// ── Deleting the account (api#323) ───────────────────────────────────────────
+
+/** A group's leave statement in the account's deletion: its conversation, and the statement leaving it alone takes,
+ *  in standard base64, as this device's core signs it. */
+export interface LeaveStatement {
+	conversation_id: string;
+	statement: string;
+}
+
+/** A Space or a Team the account owns, as a deletion's 409 lists it: to hand on or delete first. */
+export interface OwnedPlace {
+	id: string;
+	name: string;
+}
+
+/**
+ * What a deletion's refusal asks of the person, read from its answer: the Spaces and Teams to hand on or delete first
+ * (a 409), the groups still without this device's leave statement (a 409), or the group whose leave refused its
+ * statement, or holds no leaf of this device (a 400 or a 403).
+ */
+export type DeletionRefusal =
+	| { kind: "owned"; spaces: OwnedPlace[]; teams: OwnedPlace[] }
+	| { kind: "statements"; conversations: string[] }
+	| { kind: "group"; conversationId: string };
+
+/** The API answers a deletion once it's saved, its transaction 2 minutes at most (accountDeletionTime): past 20 s too. */
+const DELETION_ANSWER_MS = 150_000;
+
+/** Deletes the account at once and for good (DELETE /api/users/@me): its password confirms it, with this device's leave
+ *  statement of each group the API asks for one (deletionRefusal). The session ends with it. */
+export async function deleteAccount(password: string, statements: LeaveStatement[] = []): Promise<void> {
+	await api.delete("/api/users/@me", { data: { password, statements }, answerMs: DELETION_ANSWER_MS });
+}
+
+const placesOf = (listed: unknown): OwnedPlace[] =>
+	(Array.isArray(listed) ? listed : []).flatMap((place: unknown) => {
+		if (typeof place !== "object" || place === null) return [];
+		const { id, name }: Record<string, unknown> = { ...place };
+		return typeof id === "string" && typeof name === "string" ? [{ id, name }] : [];
+	});
+
+/** A deletion's refusal that asks something of the person, by its answer's body; null for any other, which its text
+ *  says. Go writes an empty list as null, and a 409 that names nothing asks nothing. */
+export function deletionRefusal(error: unknown): DeletionRefusal | null {
+	const answer = error instanceof FetchError ? error.response : undefined;
+	if (!answer || typeof answer.data !== "object" || answer.data === null) return null;
+	const body: Record<string, unknown> = { ...answer.data };
+	if (answer.status === 409 && ("spaces" in body || "teams" in body)) {
+		const spaces = placesOf(body.spaces);
+		const teams = placesOf(body.teams);
+		return spaces.length || teams.length ? { kind: "owned", spaces, teams } : null;
+	}
+	if (answer.status === 409 && Array.isArray(body.conversations)) {
+		const conversations = body.conversations.filter((id: unknown): id is string => typeof id === "string");
+		return conversations.length ? { kind: "statements", conversations } : null;
+	}
+	if ((answer.status === 400 || answer.status === 403) && typeof body.conversation_id === "string") {
+		return { kind: "group", conversationId: body.conversation_id };
+	}
+	return null;
 }
 
 // ── Internal (Staff only) ───────────────────────────────────────────────────

@@ -11,6 +11,7 @@
 // heard, the commits whose requests go on, and what each conversation says to the person.
 import { FetchError } from "$lib/api/api";
 import type { Conversation, ConversationMember, DirectMessage } from "$lib/api/conversations";
+import type { LeaveStatement } from "$lib/api/user";
 import type { Commit, CommitTaken, QueuePage } from "$lib/api/e2e";
 import type { MlsEntry, MlsEventEntry } from "$lib/types";
 import { CoreError } from "../errors";
@@ -604,21 +605,7 @@ export class Conversations {
 	async leave(conversationId: string): Promise<void> {
 		const conv = await this.#fresh(conversationId);
 		if (!conv) return this.#drop(conversationId);
-		let statement: string | undefined;
-		if (conv.mls) {
-			// The statement is of the group's generation and an epoch it reached: the queue first.
-			await this.sync(conv.id);
-			// The API takes it only from a device in the group as it is now: one out of it, or on an older generation,
-			// says so (task 23's review, M6), and the user leaves from another device of theirs.
-			const held = await this.#group(conv.id);
-			const generation = this.#known.get(conv.id)?.mls?.generation ?? conv.mls.generation;
-			if (!held || held.generation < generation) {
-				throw new CoreError("not_in_group", "this device isn't in the conversation's group: leave from another one");
-			}
-			({ statement } = await this.#parts.host.handle<{ statement: string }>({
-				...{ cmd: "leave", conversation_id: conv.id },
-			}));
-		}
+		const statement = await this.#statement(conv);
 		try {
 			await this.#parts.api.leave(conv.id, statement);
 		} catch (error) {
@@ -626,6 +613,41 @@ export class Conversations {
 			if ((status !== 403 && status !== 404) || (await this.#fresh(conv.id)) !== null) throw error;
 		}
 		this.#drop(conv.id);
+	}
+
+	/**
+	 * The user's leave statement of each of these groups, signed as a leave signs it, without leaving: what the account's
+	 * deletion carries (api#315), which leaves them all at once. A conversation the user's list doesn't have, or that has
+	 * no group there, has none; a group this device isn't in refuses them all.
+	 */
+	async leaveStatements(conversationIds: readonly string[]): Promise<LeaveStatement[]> {
+		await this.#list();
+		const signed: LeaveStatement[] = [];
+		for (const id of conversationIds) {
+			const conv = this.#known.get(id);
+			const statement = conv && (await this.#statement(conv));
+			if (statement) signed.push({ conversation_id: id, statement });
+		}
+		return signed;
+	}
+
+	/**
+	 * The user's statement leaving the conversation's group, none where it has none: of the group's generation and an
+	 * epoch it reached, so the queue goes first. The API takes it only from a device in the group as it is now: one out of
+	 * it, or on an older generation, says so (task 23's review, M6), and the user leaves from another device of theirs.
+	 */
+	async #statement(conv: Conversation): Promise<string | undefined> {
+		if (!conv.mls) return undefined;
+		await this.sync(conv.id);
+		const held = await this.#group(conv.id);
+		const generation = this.#known.get(conv.id)?.mls?.generation ?? conv.mls.generation;
+		if (!held || held.generation < generation) {
+			throw new CoreError("not_in_group", "this device isn't in the conversation's group: leave from another one");
+		}
+		const { statement } = await this.#parts.host.handle<{ statement: string }>({
+			...{ cmd: "leave", conversation_id: conv.id },
+		});
+		return statement;
 	}
 
 	/**
