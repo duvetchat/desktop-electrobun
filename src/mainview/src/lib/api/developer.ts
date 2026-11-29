@@ -80,6 +80,14 @@ export async function removeTeamMember(teamId: string, userId: string): Promise<
 	await api.delete(`/api/users/@me/teams/${teamId}/members/${userId}`);
 }
 
+/** Hands a team to one of its members, by their user ID, who must have verified their email (a 400 otherwise): only its
+ * owner may. They become an admin, and the owner stays one. Answers with the team as saved; its members get
+ * TEAM_UPDATE. */
+export async function transferTeamOwnership(teamId: string, userId: string): Promise<Team> {
+	const res = await api.put<Team>(`/api/users/@me/teams/${teamId}/owner`, { user_id: userId });
+	return res.data;
+}
+
 // ── Team Invites ────────────────────────────────────────────────────────────
 
 export async function listMyTeamInvites(): Promise<TeamInvite[]> {

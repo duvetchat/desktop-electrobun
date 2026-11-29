@@ -495,6 +495,44 @@ describe("notification levels", () => {
 	});
 });
 
+// #680: a Space or a team handed on: every member's client follows its new owner.
+describe("an owner handing on", () => {
+	const SPACE = "01a15f8c-0000-7000-8000-0000000000cc";
+	const TEAM = "01a15f8c-0000-7000-8000-0000000000dd";
+
+	test("SPACE_UPDATE brings a Space's new owner, whom the owner's actions follow", () => {
+		const space: GatewaySpace = {
+			id: SPACE,
+			name: "S",
+			description: null,
+			banner: null,
+			owner_id: ME,
+			locale: null,
+			member_roles: {},
+			room_overwrites: [],
+			rooms: [],
+			members: [],
+			roles: [],
+			users: [],
+			created_at: "",
+			updated_at: "",
+		};
+		stores.gatewaySpaces.set([space]);
+		deliver("SPACE_UPDATE", { id: SPACE, name: "S", owner_id: ALICE });
+		expect(get(stores.gatewaySpaces)[0]!.owner_id).toBe(ALICE);
+	});
+
+	test("TEAM_UPDATE reaches what shows the team, which no store keeps, while it hears", () => {
+		const team = { id: TEAM, name: "Bots", owner_id: ALICE, created_at: "", updated_at: "", deleted_at: null };
+		const heard: unknown[] = [];
+		const stop = stores.onTeamUpdate((t) => heard.push(t));
+		deliver("TEAM_UPDATE", team);
+		stop();
+		deliver("TEAM_UPDATE", { ...team, owner_id: ME });
+		expect(heard).toEqual([team]);
+	});
+});
+
 // A message moves its conversation up the list, as the API orders it, whatever it notifies.
 describe("a conversation's message", () => {
 	test("moves its conversation to the top of the list", () => {

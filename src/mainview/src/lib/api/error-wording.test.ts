@@ -66,6 +66,7 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 	["invalid or expired token", "This link is invalid or has expired"],
 	["password must be at least 8 characters long", "Your password must be at least 8 characters long"],
 	["this password is too common", "This password is too common. Pick another one."],
+	["only the space's owner can transfer it", "Only the Space's owner can transfer it"],
 ];
 
 // The other texts a user can meet (api/internal/services/errors.go, the handlers and the serializers in api/internal/http):
@@ -130,6 +131,9 @@ const AS_THE_API_SAYS: string[] = [
 	"not a team admin",
 	"only the owner can edit the team",
 	"only the owner can delete the team",
+	"only the owner can transfer the team",
+	"the new owner must verify their email first",
+	"team member not found",
 	"the team's owner can't be removed",
 	"team invite not found",
 	"cannot invite a bot to a team",

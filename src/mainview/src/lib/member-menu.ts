@@ -62,6 +62,8 @@ export interface MemberMenuItems {
 	roles: { role: GatewayRole; held: boolean }[];
 	/** The user's own display name, on their own row. */
 	displayName: boolean;
+	/** Transfer ownership of the Space to them (canTransferSpace). */
+	transfer: boolean;
 	/** Kick and Ban, as today (moderationOf). */
 	moderation: ReturnType<typeof moderationOf>;
 	removeFromGroup: boolean;
@@ -100,13 +102,27 @@ export function canVerify(
 }
 
 /**
+ * Whether the user (`me`) can hand the Space on to someone (Transfer ownership): only its owner can, an Administrator
+ * neither (the API's rule), to another member the Space has loaded (their member ID) who is a person, as a bot can't
+ * own a Space. A member's menu offers it by this, and so do their details in Space settings → Members.
+ */
+export function canTransferSpace(
+	me: string | null | undefined,
+	space: Pick<GatewaySpace, "owner_id"> | null,
+	person: Pick<MenuPerson, "id" | "memberId" | "isBot">,
+): boolean {
+	return !!me && space?.owner_id === me && person.id !== me && !!person.memberId && !person.isBot;
+}
+
+/**
  * What a member's menu offers, besides Copy user ID, which it always has:
  * - Profile and Mention where its list does them;
  * - for someone else: Message and Call in a direct conversation the user has with them, or can start, which takes a
  *   friendship (the API's rule), Call while no call is the user's; Add friend, Accept friend request or Remove friend;
  *   none of these for a bot, which takes no friend request (the friend routes are a person's) and no call;
  * - in a Space, the roles the user may give or take (Manage Roles, a role below their highest, any for the owner: the
- *   API's checkRoleHierarchy), for a member whose member ID the list knows, and Kick and Ban, as the API allows them;
+ *   API's checkRoleHierarchy), for a member whose member ID the list knows, Transfer ownership for its owner
+ *   (canTransferSpace), and Kick and Ban, as the API allows them;
  * - Remove from group, for the group's owner, on anyone else;
  * - Share history, in an encrypted conversation's list, on anyone else who is a person;
  * - the user's display name, on their own row;
@@ -134,6 +150,7 @@ export function memberMenuItems({ me, person, space, ties, busy, can, encrypted 
 					.map((role) => ({ role, held: held.has(role.id) }))
 			: [],
 		displayName: self,
+		transfer: canTransferSpace(me?.id, space, person),
 		moderation: other
 			? moderationOf(space, { id: person.id, member_id: person.memberId, username: person.name })
 			: null,

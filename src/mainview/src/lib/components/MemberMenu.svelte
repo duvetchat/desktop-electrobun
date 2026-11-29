@@ -5,6 +5,7 @@
 		BadgeCheck,
 		Ban,
 		Copy,
+		Crown,
 		History,
 		MessageCircle,
 		Pencil,
@@ -32,7 +33,7 @@
 		removeFromGroup,
 		shareHistoryRequest,
 	} from "$lib/member-actions";
-	import { banRequest, kickFromSpace } from "$lib/moderation";
+	import { banRequest, kickFromSpace, transferSpace } from "$lib/moderation";
 	import { encryption, safetyNumberRequest } from "$lib/e2e/encryption.svelte";
 	import {
 		activeCall,
@@ -104,12 +105,13 @@
 
 	// Its groups, in order, and whether each has an item: who they are to the user (a profile, a mention, a chat, a
 	// call, their security number), the friendship, what's theirs in the Space or the user's own (roles, the display
-	// name), what removes them, their ID, and staff's editor. A line comes before each group shown after another.
+	// name), the owner's and the moderators' (handing the Space on, what removes them), their ID, and staff's editor. A
+	// line comes before each group shown after another.
 	const groups = $derived([
 		items.profile || items.mention || items.message || items.call || items.shareHistory || items.verify,
 		items.friend !== null,
 		items.roles.length > 0 || items.displayName,
-		!!items.moderation || items.removeFromGroup,
+		items.transfer || !!items.moderation || items.removeFromGroup,
 		true,
 		items.staff,
 	]);
@@ -200,6 +202,10 @@
 {/if}
 
 {#if lineBefore(3)}<MenuSeparator />{/if}
+{#if items.transfer && space}
+	{@const owned = space}
+	<MenuItem icon={Crown} onSelect={() => void transferSpace(owned, person)}>{t("space_transfer")}</MenuItem>
+{/if}
 {#if items.moderation?.kick}
 	{@const { target } = items.moderation}
 	<MenuItem icon={UserMinus} danger onSelect={() => void kickFromSpace(target)}

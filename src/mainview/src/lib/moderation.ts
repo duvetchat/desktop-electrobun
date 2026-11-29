@@ -1,8 +1,10 @@
 import { writable } from "svelte/store";
 import { getApiError } from "$lib/api/api";
 import { kickMember } from "$lib/api/moderation";
+import { transferSpaceOwnership } from "$lib/api/spaces";
 import { t } from "$lib/i18n";
 import { canModerate, Permission } from "$lib/permissions";
+import { gatewaySpaces } from "$lib/stores.svelte";
 import { confirmAction } from "$lib/stores/confirm.svelte";
 import { toast } from "$lib/stores/toast.svelte";
 import type { GatewaySpace, MemberOnSidebar } from "$lib/types";
@@ -55,6 +57,31 @@ export function kickFromSpace(target: ModerationTarget): Promise<void> {
 			}
 		},
 		t("mod_kick_busy"),
+	);
+}
+
+/** Asks whether to hand the Space on to them (Transfer ownership, its owner's alone: canTransferSpace), then does. The
+ * Space takes its new owner from the API's answer at once, as the SPACE_UPDATE that follows brings it to every member;
+ * a refusal shows the API's reason in a toast. */
+export function transferSpace(
+	space: Pick<GatewaySpace, "id" | "name">,
+	to: { id: string; name: string },
+): Promise<void> {
+	return confirmAction(
+		t("space_transfer_confirm", { name: to.name, space: space.name }),
+		t("space_transfer"),
+		async () => {
+			try {
+				const saved = await transferSpaceOwnership(space.id, to.id);
+				gatewaySpaces.update((spaces) =>
+					spaces.map((s) => (s.id === saved.id ? { ...s, owner_id: saved.owner_id } : s)),
+				);
+				toast(t("space_transfer_done", { name: to.name, space: space.name }), "success");
+			} catch (err) {
+				toast(getApiError(err, t("space_transfer_failed")), "error");
+			}
+		},
+		t("space_transfer_busy"),
 	);
 }
 
