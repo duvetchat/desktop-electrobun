@@ -497,6 +497,113 @@ const cases: Case[] = [
 		},
 	},
 	{
+		name: "a message that comes leaves what the reader sees where it is, up the list, and shows at its bottom",
+		async run() {
+			const chat = conversation();
+			running = chat.stack;
+			const { leading, theirs, first } = chat;
+			// Enough for the list to scroll, the last one waited for.
+			let last = "";
+			for (let n = 0; n < 30; n++) {
+				last = unique(`filler ${n}`);
+				await send(theirs, first.username, last);
+			}
+			await shownOnce(leading, last, "the first browser", theirs);
+			// Up the list: the row in the middle of the view, and where it is.
+			const seen = await leading.run(async () => {
+				const row = document.querySelector<HTMLElement>("[data-message-id]");
+				let list = row?.parentElement ?? null;
+				while (list && getComputedStyle(list).overflowY !== "auto") list = list.parentElement;
+				if (!list) return null;
+				list.scrollTop = -400;
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				const view = list.getBoundingClientRect();
+				const middle = document
+					.elementFromPoint(view.left + view.width / 2, view.top + view.height / 2)
+					?.closest<HTMLElement>("[data-message-id]");
+				return middle ? { id: middle.dataset.messageId ?? "", top: middle.getBoundingClientRect().top } : null;
+			});
+			assert.ok(seen, "no row in the middle of the list's view, 400 px up it");
+			const above = unique("comes while the reader is up the list");
+			await send(theirs, first.username, above);
+			await shownOnce(leading, above, "the first browser", theirs);
+			const moved = await leading.run(
+				async (id: string, top: number) => {
+					await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+					const row = document.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+					return row ? row.getBoundingClientRect().top - top : null;
+				},
+				seen.id,
+				seen.top,
+			);
+			assert.ok(moved !== null && Math.abs(moved) <= 1, `what the reader saw moved ${moved} px`);
+			// At its bottom, a message that comes shows.
+			await leading.run(async () => {
+				const row = document.querySelector<HTMLElement>("[data-message-id]");
+				let list = row?.parentElement ?? null;
+				while (list && getComputedStyle(list).overflowY !== "auto") list = list.parentElement;
+				if (list) list.scrollTop = 0;
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			});
+			const below = unique("comes while the reader is at the bottom");
+			await send(theirs, first.username, below);
+			const id = await shownOnce(leading, below, "the first browser", theirs);
+			await until(
+				leading,
+				`"${below}" in view`,
+				(row: string) => {
+					const shown = document.querySelector<HTMLElement>(`[data-message-id="${row}"]`);
+					let list = shown?.parentElement ?? null;
+					while (list && getComputedStyle(list).overflowY !== "auto") list = list.parentElement;
+					return !!shown && !!list && shown.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom;
+				},
+				id,
+			);
+		},
+	},
+	{
+		name: "a drag from one message down to another selects what shows between them",
+		async run() {
+			const chat = conversation();
+			running = chat.stack;
+			const { leading, theirs, first } = chat;
+			const words = [unique("upper words"), unique("middle words"), unique("lower words")];
+			for (const text of words) {
+				await send(theirs, first.username, text);
+				await shownOnce(leading, text, "the first browser", theirs);
+			}
+			// The selection a mouse makes pressed in the middle of the upper message's text and let go in the middle of the
+			// lower one's: anchored where it was pressed, its focus where it was let go. Set as those two points, as what
+			// floats over the list (a toast, the notifications bar) would take a point's press.
+			const drag = await leading.run((texts: string[]) => {
+				const textNode = (want: string) => {
+					const row = [...document.querySelectorAll<HTMLElement>("[data-message-id]")].find((one) =>
+						one.textContent?.includes(want),
+					);
+					const walk = row ? document.createTreeWalker(row, NodeFilter.SHOW_TEXT) : null;
+					for (let node = walk?.nextNode(); node; node = walk?.nextNode())
+						if (node.textContent?.includes(want)) return node;
+					return null;
+				};
+				const [upper, lower] = [textNode(texts[0] ?? ""), textNode(texts[2] ?? "")];
+				if (!upper || !lower) return null;
+				const [from, to] = [upper, lower].map((node) => Math.floor((node.textContent ?? "").length / 2));
+				const selection = getSelection();
+				selection?.setBaseAndExtent(upper, from ?? 0, lower, to ?? 0);
+				const text = selection?.toString() ?? "";
+				selection?.removeAllRanges();
+				return { text, tail: (upper.textContent ?? "").slice(from), head: (lower.textContent ?? "").slice(0, to) };
+			}, words);
+			assert.ok(drag, "the two messages' texts aren't on screen");
+			const selected = drag.text.replace(/\s+/g, " ").trim();
+			const [tail, head] = [drag.tail.trim(), drag.head.trim()];
+			assert.ok(
+				selected.startsWith(tail) && selected.includes(words[1] ?? "") && selected.endsWith(head),
+				`the drag selected ${JSON.stringify(selected)}, not ${JSON.stringify(tail)} … ${JSON.stringify(head)}`,
+			);
+		},
+	},
+	{
 		name: "a second tab sends through the first",
 		async run(_browser, _log, suite) {
 			const chat = conversation();

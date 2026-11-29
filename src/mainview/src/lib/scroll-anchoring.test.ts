@@ -17,3 +17,14 @@ describe("the newer messages indicator below a jump's pages", () => {
 		expect(indicator!.split(/\s+/)).toContain("[overflow-anchor:none]");
 	});
 });
+
+// desktop#660 put the rows in the DOM as they show, so the sentinel above the oldest message comes first, and the
+// browser picks the node it keeps in view in the DOM's order: kept in place as a page of older messages went in under
+// it, the sentinel took the reader up by the page's height (920 px, in headless Chrome 131 and Firefox 145).
+describe("the older messages sentinel above the oldest message", () => {
+	it("is never the node the browser keeps in view (overflow-anchor: none)", () => {
+		const sentinel = messageList.match(/<div\s+data-sentinel-top\s+use:topObserverAction\s+class="([^"]*)"/)?.[1];
+		expect(sentinel).toBeDefined();
+		expect(sentinel!.split(/\s+/)).toContain("[overflow-anchor:none]");
+	});
+});

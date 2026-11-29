@@ -774,8 +774,9 @@
 	const shapes = $derived(groupShapes(sortedMessages, unreadDividerIdx));
 
 	// Mentions of the user that follow one another as one block: its outer corners stay round, their meeting edges square,
-	// and their washes meet without a gap. A day or the unread divider between them ends the block. The list's DOM is
-	// newest first and its flex column reverses it, so "top" is the older side of a pair: the highest index of a run.
+	// and their washes meet without a gap. A day or the unread divider between them ends the block. sortedMessages is
+	// newest first (the list draws it the other way, top to bottom), so "top" is the older side of a pair: the highest
+	// index of a run.
 	type MentionRun = { mention: boolean; top: boolean; bottom: boolean; only: boolean; corners: string };
 	const NO_MENTION: MentionRun = { mention: false, top: false, bottom: false, only: false, corners: "rounded-xl" };
 	const mentionRuns = $derived.by(() => {
@@ -881,10 +882,10 @@
 	function keepReaderPlace() {
 		if (!scrollEl || !scrollUnlocked || wasAtBottom || scrollEl.clientHeight === 0) return;
 		const view = scrollEl.getBoundingClientRect();
-		// The message at the bottom of the view: the first one in the DOM wholly in it, as the list runs bottom to top,
-		// or else the first one in it at all (a message taller than the view).
+		// The message at the bottom of the view: the last one in the DOM wholly in it, as the rows run top to bottom, or
+		// else the last one in it at all (a message taller than the view).
 		let partly: { messageId: string; offset: number } | null = null;
-		for (const el of scrollEl.querySelectorAll<HTMLElement>("[data-message-id]")) {
+		for (const el of [...scrollEl.querySelectorAll<HTMLElement>("[data-message-id]")].reverse()) {
 			const r = el.getBoundingClientRect();
 			if (r.bottom <= view.top || r.top >= view.bottom) continue;
 			const place = { messageId: el.dataset.messageId ?? "", offset: r.top - view.top };
@@ -1166,12 +1167,12 @@
 	}
 </script>
 
-<!-- The list runs bottom to top (flex-col-reverse): it keeps to its bottom while pictures, fonts and the message box
-     settle, and its newest message clears the glass message box over its foot by the box's height (--composer-h, which
-     Chat sets), plus the 24 px where who's typing shows. A pane's header that floats over the list says how tall it is
-     (--pane-header-h). The space under the newest message is the list's padding, not that message's margin: a margin
-     that changes when another message comes below it stops the browser from keeping the reader's place (scroll
-     anchoring). -->
+<!-- The list keeps to its bottom (flex-col-reverse, around one column of the rows in their order) while pictures, fonts
+     and the message box settle, and its newest message clears the glass message box over its foot by the box's height
+     (--composer-h, which Chat sets), plus the 24 px where who's typing shows. A pane's header that floats over the list
+     says how tall it is (--pane-header-h). The space under the newest message is the list's padding, not that message's
+     margin: a margin that changes when another message comes below it stops the browser from keeping the reader's place
+     (scroll anchoring). -->
 <!-- Its mouse handlers only follow the pointer's row, for that row's hover bar (hoverRow), as :hover did, and its
      focus and key handlers the keyboard's (focusRow, rowKeys); its
      right-click opens the one menu of the list, for the message or the avatar under the pointer (pickMenu). -->
@@ -1241,203 +1242,157 @@
 					</div>
 				{/if}
 			{:else}
-				<!-- Bottom sentinel: first in DOM → appears at visual bottom in flex-col-reverse.
-				     Visible when user scrolls to the bottom (newest messages area). One height whether it spins or not, and
-				     shrink-0, as the list's flex column would shrink it to its content: a change would move the list (scroll
-				     anchoring), whose scroll asks for the page below again. Never the node the browser keeps in view as a page
-				     goes in (overflow-anchor none): Firefox picked it, and so took the reader to each new page's end. -->
-				{#if hasMoreMessagesBelow}
-					<div
-						data-sentinel-bottom
-						class="flex h-11 w-full shrink-0 flex-col items-center justify-center gap-1 [overflow-anchor:none]"
-					>
-						{#if isLoadingMoreBelow}
-							<SpinnerIcon class="text-duvet-ink2 size-5 animate-spin" />
-						{:else}
-							<span class="text-duvet-ink2 text-xs">{t("chat_list_newer_below")}</span>
-						{/if}
-					</div>
-				{/if}
+				<!-- The rows in one column, in the order they show, oldest first: a selection across messages takes the
+				     DOM's order, and over rows laid out bottom to top it took the text outside its ends (desktop#660).
+				     The list around them still keeps to its bottom. -->
+				<div class="flex shrink-0 flex-col">
+					{#if hasMoreMessages}
+						<!-- Never the node the browser keeps in view (overflow-anchor none): first in the DOM, it was its
+						     pick while in view, and kept in place as a page of older messages went in under it, it took the
+						     reader up by the page's height. -->
+						<div data-sentinel-top use:topObserverAction class="flex w-full justify-center py-4 [overflow-anchor:none]">
+							{#if isLoadingMore}
+								<SpinnerIcon class="text-duvet-ink2 size-5 animate-spin" />
+							{/if}
+						</div>
+					{:else if intro}
+						{@render intro()}
+					{/if}
 
-				{#each sortedMessages as message, i (message.id)}
-					{@const shape = shapes[i] ?? LONE}
-					{@const isPending = message.id === message.nonce}
-					{@const isFailed = isPending && failedNonces.has(message.nonce ?? "")}
-					{@const ephemeral = isEphemeral(message)}
-					{@const isHighlighted = highlightedMessageId === message.id}
-					{@const mine = !!$currentUser && message.author_id === $currentUser.id}
-					{@const mentionRun = mentionRuns[i] ?? NO_MENTION}
-					{@const isMention = mentionRun.mention}
-					{@const callLine = callNoticeLines.get(message.id)}
-					{@const barShown =
-						(hoveredMessageId === message.id ||
-							focusedMessageId === message.id ||
-							reactingMessageId === message.id ||
-							moreMenuFor === message.id) &&
-						!isPending &&
-						!ephemeral &&
-						!!$currentUser &&
-						editingMessageId !== message.id}
-					{@const cursorOn = keyboard.cursor === message.id}
-					{@const shareLine =
-						message.type === MessageType.HistoryShare && message.history_share
-							? sharedLine(message.author_name, message.history_share, $currentUser?.id, memberName)
-							: null}
-					{#if message.type === MessageType.PinNotice || callLine || shareLine}
-						<!-- A notice: who pinned which message, a call of the conversation that ended, or its history shared -->
-						<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div
-							data-message-id={message.id}
-							tabindex={tabStopId === message.id ? 0 : -1}
-							class="group/row text-duvet-ink2 relative my-3 flex flex-wrap items-center justify-center gap-1.5 rounded-xl px-10 py-1 text-[12.5px] leading-[1.3] {isHighlighted
-								? 'bg-duvet-accent-tint'
-								: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''}"
-						>
-							{#if callLine?.missed}
-								<!-- Red for a call the user missed -->
-								<PhoneMissedIcon class="text-duvet-danger size-3.5 shrink-0" />
-							{:else if callLine}
-								<PhoneIcon class="text-duvet-ink2 size-3.5 shrink-0" />
-							{:else if shareLine}
-								<HistoryIcon class="text-duvet-ink2 size-3.5 shrink-0" />
-							{:else}
-								<PinIcon class="text-duvet-ink2 size-3.5 shrink-0" />
-							{/if}
-							<!-- The message a pin notice pinned, which its words link to. -->
-							{#snippet pinnedMessage(text: string)}<button
-									type="button"
-									class="text-duvet-ink font-medium hover:underline"
-									onclick={() => jumpToPinned(message)}>{text}</button
-								>{/snippet}
-							<p class="min-w-0 text-center">
-								{#if callLine}
-									<Rich key={callLine.key} values={callLine.values} tags={{ b: noticeName }} />
-								{:else if shareLine}
-									{shareLine}
-								{:else}
-									<Rich
-										key="chat_pin_notice"
-										values={{ name: authorLabel(message), place: isConversation ? "chat" : "room" }}
-										tags={{ b: noticeName, message: pinnedMessage, pins: pinsLink }}
-									/>
-								{/if}
-								<span class="ml-1 text-[11px] tabular-nums opacity-75">{clockTime(message.created_at)}</span>
-							</p>
-							{#if canDeleteNotices && (hoveredMessageId === message.id || focusedMessageId === message.id)}
-								<div class="{GLASS} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-[3px]">
-									{@render deleteButton(message)}
-								</div>
-							{/if}
-						</div>
-					{:else if flat}
-						<!-- A flat row: the avatar's gutter, then the author's line on a group's first row, and the message -->
-						<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div
-							data-message-id={message.id}
-							tabindex={tabStopId === message.id ? 0 : -1}
-							class="group/row relative grid grid-cols-[52px_minmax(0,1fr)] px-2 py-[3px] {mentionRun.corners} {shape.first
-								? mentionRun.mention && !mentionRun.top
-									? 'pt-1.5'
-									: 'mt-3 pt-1.5'
-								: ''} {isFailed
-								? 'bg-duvet-danger/10'
-								: isHighlighted
+					{#each sortedMessages.toReversed() as message, j (message.id)}
+						{@const i = sortedMessages.length - 1 - j}
+						{@const shape = shapes[i] ?? LONE}
+						{@const isPending = message.id === message.nonce}
+						{@const isFailed = isPending && failedNonces.has(message.nonce ?? "")}
+						{@const ephemeral = isEphemeral(message)}
+						{@const isHighlighted = highlightedMessageId === message.id}
+						{@const mine = !!$currentUser && message.author_id === $currentUser.id}
+						{@const mentionRun = mentionRuns[i] ?? NO_MENTION}
+						{@const isMention = mentionRun.mention}
+						{@const callLine = callNoticeLines.get(message.id)}
+						{@const barShown =
+							(hoveredMessageId === message.id ||
+								focusedMessageId === message.id ||
+								reactingMessageId === message.id ||
+								moreMenuFor === message.id) &&
+							!isPending &&
+							!ephemeral &&
+							!!$currentUser &&
+							editingMessageId !== message.id}
+						{@const cursorOn = keyboard.cursor === message.id}
+						{@const shareLine =
+							message.type === MessageType.HistoryShare && message.history_share
+								? sharedLine(message.author_name, message.history_share, $currentUser?.id, memberName)
+								: null}
+						{#if unreadDividerIdx !== null && unreadCount > 0 && i === unreadDividerIdx - 1}
+							<div
+								data-unread-divider
+								class="text-duvet-ink mt-4 mb-2 flex items-center gap-3 text-[11.5px] leading-none font-medium select-none"
+							>
+								<div class="bg-duvet-line h-px flex-1"></div>
+								<span class="shrink-0 whitespace-nowrap">
+									{t("chat_unread_divider", { count: unreadCount })}
+								</span>
+								<div class="bg-duvet-line h-px flex-1"></div>
+							</div>
+						{/if}
+
+						{#if shape.newDay}
+							<!-- In its place in the list: it doesn't stick to the top. In flat rows it sits between two
+							     hairlines, as the unread divider; bubbles, more minimal, show the day alone. -->
+							<div
+								data-day-separator
+								class="text-duvet-ink2 pointer-events-none mt-[18px] mb-2 flex items-center justify-center gap-3 text-[11.5px] leading-none font-semibold tracking-[0.01em] select-none"
+							>
+								{#if flat}<div data-day-rule class="bg-duvet-line h-px flex-1"></div>{/if}
+								<span class="shrink-0 whitespace-nowrap">{dayLabel(message.created_at, now)}</span>
+								{#if flat}<div data-day-rule class="bg-duvet-line h-px flex-1"></div>{/if}
+							</div>
+						{/if}
+
+						{#if message.type === MessageType.PinNotice || callLine || shareLine}
+							<!-- A notice: who pinned which message, a call of the conversation that ended, or its history shared -->
+							<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<div
+								data-message-id={message.id}
+								tabindex={tabStopId === message.id ? 0 : -1}
+								class="group/row text-duvet-ink2 relative my-3 flex flex-wrap items-center justify-center gap-1.5 rounded-xl px-10 py-1 text-[12.5px] leading-[1.3] {isHighlighted
 									? 'bg-duvet-accent-tint'
-									: isMention
-										? mentionRun.only
-											? PRISM_WASH
-											: PRISM_WASH_RUN
-										: 'hover:bg-duvet-hover-soft'} {isPending && !isFailed
-								? 'pointer-events-none opacity-50'
-								: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''}"
-						>
-							{@render cursorHint(message, mine, isPending || ephemeral)}
-							<div class="min-w-0">
-								{#if shape.first}
-									{@render avatar(message, 36)}
+									: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''}"
+							>
+								{#if callLine?.missed}
+									<!-- Red for a call the user missed -->
+									<PhoneMissedIcon class="text-duvet-danger size-3.5 shrink-0" />
+								{:else if callLine}
+									<PhoneIcon class="text-duvet-ink2 size-3.5 shrink-0" />
+								{:else if shareLine}
+									<HistoryIcon class="text-duvet-ink2 size-3.5 shrink-0" />
 								{:else}
-									<span
-										class="text-duvet-ink2 block pt-[5px] text-[10.5px] leading-none tabular-nums opacity-0 select-none group-hover/row:opacity-100"
-									>
-										{shortClockTime(message.created_at)}
-									</span>
+									<PinIcon class="text-duvet-ink2 size-3.5 shrink-0" />
 								{/if}
-							</div>
-							<div class="flex min-w-0 flex-col items-start gap-1">
-								<MessageReference
-									{message}
-									quotedCall={callNoticeLines.get(message.referenced_message?.message_id ?? "")}
-									{mentionMap}
-									{customEmojiMap}
-									{spaceId}
-									{channelId}
-								/>
-								{#if shape.first}
-									<div class="flex max-w-full items-baseline gap-2 text-sm leading-[1.2] font-semibold">
-										{@render authorName(message, "var(--duvet-ink)")}
-										<AuthorTag {message} class="self-center" />
-										<span class="text-duvet-ink2 shrink-0 text-[11.5px] font-normal tabular-nums"
-											>{headTime(message.created_at, now)}</span
-										>
-									</div>
-								{/if}
-								{@render content(message, mine, isFailed, isMention, isHighlighted)}
-								<MessageReactions
-									reactions={message.reactions ?? []}
-									{customEmojiMap}
-									onToggle={(r) => handleReactionToggle(message, r.emoji_name, r.emoji_id)}
-									onShowReactors={(r) => showReactors(message, reactionKey(r))}
-									onAdd={ephemeral || isPending ? undefined : () => (reactingMessageId = message.id)}
-								/>
-								{#if ephemeral}
-									{@render ephemeralNote(message)}
-								{/if}
-								{#if isFailed && message.unsent_note}
-									{@render unsentLine(message)}
-								{/if}
-							</div>
-							{#if isFailed}
-								{@render failedBar(message, mine)}
-							{:else if barShown}
-								{@render hoverBar(message, mine, null)}
-							{/if}
-						</div>
-					{:else}
-						<!-- A bubble's row: yours to the right. In a group or a room, the others' avatar sits beside their
-						     group's last bubble and their name over its first; the time is under the last. -->
-						<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-						<div
-							data-message-id={message.id}
-							tabindex={tabStopId === message.id ? 0 : -1}
-							class="group/row relative flex flex-col rounded-2xl py-px {mine
-								? 'items-end'
-								: 'items-start'} {shape.first ? 'mt-2.5' : ''} {isPending && !isFailed
-								? 'pointer-events-none opacity-50'
-								: ''} {cursorOn ? 'outline-duvet-accent outline-2 outline-offset-2' : ''}"
-						>
-							{@render cursorHint(message, mine, isPending || ephemeral)}
-							<div class="flex w-full items-end gap-2 {mine ? 'flex-row-reverse' : ''}">
-								{#if showAuthors && !mine}
-									<div class="w-7 shrink-0">
-										{#if shape.last}{@render avatar(message, 28)}{/if}
-									</div>
-								{/if}
-								<div
-									class="relative flex max-w-[65%] min-w-0 flex-col gap-1 @max-xl:max-w-[86%] {mine
-										? 'items-end'
-										: 'items-start'} {isHighlighted && !bubbled(message)
-										? 'outline-duvet-accent rounded-2xl outline-[3px] outline-offset-2'
-										: ''}"
-								>
-									{#if showAuthors && !mine && shape.first}
-										<div class="flex max-w-full items-center gap-1.5 px-1 text-[12.5px] leading-[1.2] font-semibold">
-											{@render authorName(message, "var(--duvet-ink2)")}
-											<AuthorTag {message} />
-										</div>
+								<!-- The message a pin notice pinned, which its words link to. -->
+								{#snippet pinnedMessage(text: string)}<button
+										type="button"
+										class="text-duvet-ink font-medium hover:underline"
+										onclick={() => jumpToPinned(message)}>{text}</button
+									>{/snippet}
+								<p class="min-w-0 text-center">
+									{#if callLine}
+										<Rich key={callLine.key} values={callLine.values} tags={{ b: noticeName }} />
+									{:else if shareLine}
+										{shareLine}
+									{:else}
+										<Rich
+											key="chat_pin_notice"
+											values={{ name: authorLabel(message), place: isConversation ? "chat" : "room" }}
+											tags={{ b: noticeName, message: pinnedMessage, pins: pinsLink }}
+										/>
 									{/if}
+									<span class="ml-1 text-[11px] tabular-nums opacity-75">{clockTime(message.created_at)}</span>
+								</p>
+								{#if canDeleteNotices && (hoveredMessageId === message.id || focusedMessageId === message.id)}
+									<div class="{GLASS} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-[3px]">
+										{@render deleteButton(message)}
+									</div>
+								{/if}
+							</div>
+						{:else if flat}
+							<!-- A flat row: the avatar's gutter, then the author's line on a group's first row, and the message -->
+							<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<div
+								data-message-id={message.id}
+								tabindex={tabStopId === message.id ? 0 : -1}
+								class="group/row relative grid grid-cols-[52px_minmax(0,1fr)] px-2 py-[3px] {mentionRun.corners} {shape.first
+									? mentionRun.mention && !mentionRun.top
+										? 'pt-1.5'
+										: 'mt-3 pt-1.5'
+									: ''} {isFailed
+									? 'bg-duvet-danger/10'
+									: isHighlighted
+										? 'bg-duvet-accent-tint'
+										: isMention
+											? mentionRun.only
+												? PRISM_WASH
+												: PRISM_WASH_RUN
+											: 'hover:bg-duvet-hover-soft'} {isPending && !isFailed
+									? 'pointer-events-none opacity-50'
+									: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''}"
+							>
+								{@render cursorHint(message, mine, isPending || ephemeral)}
+								<div class="min-w-0">
+									{#if shape.first}
+										{@render avatar(message, 36)}
+									{:else}
+										<span
+											class="text-duvet-ink2 block pt-[5px] text-[10.5px] leading-none tabular-nums opacity-0 select-none group-hover/row:opacity-100"
+										>
+											{shortClockTime(message.created_at)}
+										</span>
+									{/if}
+								</div>
+								<div class="flex min-w-0 flex-col items-start gap-1">
 									<MessageReference
 										{message}
 										quotedCall={callNoticeLines.get(message.referenced_message?.message_id ?? "")}
@@ -1446,27 +1401,19 @@
 										{spaceId}
 										{channelId}
 									/>
+									{#if shape.first}
+										<div class="flex max-w-full items-baseline gap-2 text-sm leading-[1.2] font-semibold">
+											{@render authorName(message, "var(--duvet-ink)")}
+											<AuthorTag {message} class="self-center" />
+											<span class="text-duvet-ink2 shrink-0 text-[11.5px] font-normal tabular-nums"
+												>{headTime(message.created_at, now)}</span
+											>
+										</div>
+									{/if}
 									{@render content(message, mine, isFailed, isMention, isHighlighted)}
-									{#if isFailed && message.unsent_note}
-										{@render unsentLine(message)}
-									{/if}
-									{#if isFailed}
-										{@render failedBar(message, mine)}
-									{:else if barShown}
-										{@render hoverBar(message, mine, shape.last ? null : clockTime(message.created_at))}
-									{/if}
-								</div>
-							</div>
-							{#if shape.last || ephemeral || message.reactions?.length}
-								<div
-									class="mt-1 flex max-w-[65%] flex-col gap-1 @max-xl:max-w-[86%] {mine
-										? 'items-end'
-										: 'items-start'} {showAuthors && !mine ? 'ml-9' : ''}"
-								>
 									<MessageReactions
 										reactions={message.reactions ?? []}
 										{customEmojiMap}
-										end={mine}
 										onToggle={(r) => handleReactionToggle(message, r.emoji_name, r.emoji_id)}
 										onShowReactors={(r) => showReactors(message, reactionKey(r))}
 										onAdd={ephemeral || isPending ? undefined : () => (reactingMessageId = message.id)}
@@ -1474,52 +1421,115 @@
 									{#if ephemeral}
 										{@render ephemeralNote(message)}
 									{/if}
-									{#if shape.last}
-										<span class="text-duvet-ink2 px-1 text-[11px] leading-[1.3] tabular-nums select-none"
-											>{clockTime(message.created_at)}</span
-										>
+									{#if isFailed && message.unsent_note}
+										{@render unsentLine(message)}
 									{/if}
 								</div>
+								{#if isFailed}
+									{@render failedBar(message, mine)}
+								{:else if barShown}
+									{@render hoverBar(message, mine, null)}
+								{/if}
+							</div>
+						{:else}
+							<!-- A bubble's row: yours to the right. In a group or a room, the others' avatar sits beside their
+						     group's last bubble and their name over its first; the time is under the last. -->
+							<!-- The list's tab stop, or reached from it by the arrows (lib/message-focus.ts). -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<div
+								data-message-id={message.id}
+								tabindex={tabStopId === message.id ? 0 : -1}
+								class="group/row relative flex flex-col rounded-2xl py-px {mine
+									? 'items-end'
+									: 'items-start'} {shape.first ? 'mt-2.5' : ''} {isPending && !isFailed
+									? 'pointer-events-none opacity-50'
+									: ''} {cursorOn ? 'outline-duvet-accent outline-2 outline-offset-2' : ''}"
+							>
+								{@render cursorHint(message, mine, isPending || ephemeral)}
+								<div class="flex w-full items-end gap-2 {mine ? 'flex-row-reverse' : ''}">
+									{#if showAuthors && !mine}
+										<div class="w-7 shrink-0">
+											{#if shape.last}{@render avatar(message, 28)}{/if}
+										</div>
+									{/if}
+									<div
+										class="relative flex max-w-[65%] min-w-0 flex-col gap-1 @max-xl:max-w-[86%] {mine
+											? 'items-end'
+											: 'items-start'} {isHighlighted && !bubbled(message)
+											? 'outline-duvet-accent rounded-2xl outline-[3px] outline-offset-2'
+											: ''}"
+									>
+										{#if showAuthors && !mine && shape.first}
+											<div class="flex max-w-full items-center gap-1.5 px-1 text-[12.5px] leading-[1.2] font-semibold">
+												{@render authorName(message, "var(--duvet-ink2)")}
+												<AuthorTag {message} />
+											</div>
+										{/if}
+										<MessageReference
+											{message}
+											quotedCall={callNoticeLines.get(message.referenced_message?.message_id ?? "")}
+											{mentionMap}
+											{customEmojiMap}
+											{spaceId}
+											{channelId}
+										/>
+										{@render content(message, mine, isFailed, isMention, isHighlighted)}
+										{#if isFailed && message.unsent_note}
+											{@render unsentLine(message)}
+										{/if}
+										{#if isFailed}
+											{@render failedBar(message, mine)}
+										{:else if barShown}
+											{@render hoverBar(message, mine, shape.last ? null : clockTime(message.created_at))}
+										{/if}
+									</div>
+								</div>
+								{#if shape.last || ephemeral || message.reactions?.length}
+									<div
+										class="mt-1 flex max-w-[65%] flex-col gap-1 @max-xl:max-w-[86%] {mine
+											? 'items-end'
+											: 'items-start'} {showAuthors && !mine ? 'ml-9' : ''}"
+									>
+										<MessageReactions
+											reactions={message.reactions ?? []}
+											{customEmojiMap}
+											end={mine}
+											onToggle={(r) => handleReactionToggle(message, r.emoji_name, r.emoji_id)}
+											onShowReactors={(r) => showReactors(message, reactionKey(r))}
+											onAdd={ephemeral || isPending ? undefined : () => (reactingMessageId = message.id)}
+										/>
+										{#if ephemeral}
+											{@render ephemeralNote(message)}
+										{/if}
+										{#if shape.last}
+											<span class="text-duvet-ink2 px-1 text-[11px] leading-[1.3] tabular-nums select-none"
+												>{clockTime(message.created_at)}</span
+											>
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{/if}
+					{/each}
+
+					<!-- Bottom sentinel: under the newest message, in view at the bottom of a jump's pages. One height
+					     whether it spins or not, and shrink-0, as a flex column would shrink it to its content: a change
+					     would move the list (scroll anchoring), whose scroll asks for the page below again. Never the node
+					     the browser keeps in view as a page goes in (overflow-anchor none): Firefox picked it, and so took
+					     the reader to each new page's end. -->
+					{#if hasMoreMessagesBelow}
+						<div
+							data-sentinel-bottom
+							class="flex h-11 w-full shrink-0 flex-col items-center justify-center gap-1 [overflow-anchor:none]"
+						>
+							{#if isLoadingMoreBelow}
+								<SpinnerIcon class="text-duvet-ink2 size-5 animate-spin" />
+							{:else}
+								<span class="text-duvet-ink2 text-xs">{t("chat_list_newer_below")}</span>
 							{/if}
 						</div>
 					{/if}
-
-					{#if shape.newDay}
-						<!-- In its place in the list: it doesn't stick to the top. In flat rows it sits between two
-						     hairlines, as the unread divider; bubbles, more minimal, show the day alone. -->
-						<div
-							data-day-separator
-							class="text-duvet-ink2 pointer-events-none mt-[18px] mb-2 flex items-center justify-center gap-3 text-[11.5px] leading-none font-semibold tracking-[0.01em] select-none"
-						>
-							{#if flat}<div data-day-rule class="bg-duvet-line h-px flex-1"></div>{/if}
-							<span class="shrink-0 whitespace-nowrap">{dayLabel(message.created_at, now)}</span>
-							{#if flat}<div data-day-rule class="bg-duvet-line h-px flex-1"></div>{/if}
-						</div>
-					{/if}
-
-					{#if unreadDividerIdx !== null && unreadCount > 0 && i === unreadDividerIdx - 1}
-						<div
-							data-unread-divider
-							class="text-duvet-ink mt-4 mb-2 flex items-center gap-3 text-[11.5px] leading-none font-medium select-none"
-						>
-							<div class="bg-duvet-line h-px flex-1"></div>
-							<span class="shrink-0 whitespace-nowrap">
-								{t("chat_unread_divider", { count: unreadCount })}
-							</span>
-							<div class="bg-duvet-line h-px flex-1"></div>
-						</div>
-					{/if}
-				{/each}
-
-				{#if hasMoreMessages}
-					<div data-sentinel-top use:topObserverAction class="flex w-full justify-center py-4">
-						{#if isLoadingMore}
-							<SpinnerIcon class="text-duvet-ink2 size-5 animate-spin" />
-						{/if}
-					</div>
-				{:else if intro}
-					{@render intro()}
-				{/if}
+				</div>
 			{/if}
 		</div>
 	{/snippet}

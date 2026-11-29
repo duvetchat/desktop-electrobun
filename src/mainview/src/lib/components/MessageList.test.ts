@@ -471,8 +471,32 @@ describe("the two layouts", () => {
 		expect(html).not.toContain("radial-gradient(420px_80px_at_60px_50%");
 		expect(html).toContain("rounded-t-xl");
 		expect(html).toContain("rounded-b-xl");
-		// The DOM runs newest first, so the newest message's bottom edge comes before the oldest message's top one.
-		expect(html.indexOf("rounded-b-xl")).toBeLessThan(html.indexOf("rounded-t-xl"));
+		// The DOM runs as the list shows, oldest first, so the oldest message's top edge comes before the newest one's
+		// bottom edge.
+		expect(html.indexOf("rounded-t-xl")).toBeLessThan(html.indexOf("rounded-b-xl"));
+	});
+
+	// desktop#660: a selection takes the DOM's order, and over rows laid out bottom to top it took the text
+	// outside its ends. The rows run top to bottom, as they show: the chat's start above the oldest message, the unread
+	// divider and a day's label over the message they head, and the newer messages below a jump's pages under the newest.
+	test("the rows run in the DOM as they show, oldest first", () => {
+		const html = list({ hasMoreMessages: false, hasMoreMessagesBelow: true, unreadAfterMessageId: talk[1]!.id });
+		const order = [
+			"The start of #general.",
+			"data-day-separator",
+			"first of two",
+			"second of two",
+			"data-unread-divider",
+			"my own words",
+			"look ",
+			"data-sentinel-bottom",
+		].map((text) => html.indexOf(text));
+		expect(order).not.toContain(-1);
+		expect(order).toEqual(order.toSorted((a, b) => a - b));
+		// With older pages left, the sentinel that asks for them takes the start's place, above them all.
+		const paged = list({});
+		expect(paged.indexOf("data-sentinel-top")).toBeGreaterThan(-1);
+		expect(paged.indexOf("data-sentinel-top")).toBeLessThan(paged.indexOf("first of two"));
 	});
 
 	test("a day's label sits between two hairlines in flat rows, and alone in bubbles", async () => {
