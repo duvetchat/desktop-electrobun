@@ -669,10 +669,11 @@ export class Outbox {
 }
 
 /**
- * Whether Duvet may listen on path: a connection to it fails because it isn't there (ENOENT), or, for a socket file,
- * because nothing listens on it (ECONNREFUSED: a process that ended left it). A Windows pipe that refuses still has
- * connections open, with no one listening (its owner letting go of it): in the Bun the app ships (1.3.9), listening
- * there, as on a pipe that answers, kills the process past any try (#188).
+ * Whether Duvet may listen on path, as it asks of every pipe it listens on (index.ts's IPC and notification pipes too):
+ * a connection to it fails because it isn't there (ENOENT), or, for a socket file, because nothing listens on it
+ * (ECONNREFUSED: a process that ended left it). A Windows pipe that refuses still has connections open, with no one
+ * listening (its owner letting go of it): in the Bun the app ships (1.3.9), listening there, as on a pipe that answers,
+ * kills the process past any try (#188). Anything else, no answer included (#604), is taken for held.
  */
 export function freeToListen(path: string, socketFile: boolean): Promise<boolean> {
 	const answer = Bun.connect({ unix: path, socket: { data() {} } }).then(

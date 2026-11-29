@@ -64,9 +64,10 @@ The app's `local` target is that stack's API and gateway (`localhost:9876` and `
   gh release download test-<run number> --repo duvetchat/desktop-electrobun --pattern "*.zip"
   ```
 
-  Extract the zip and run `Duvet-Setup-canary.exe`. It installs over the canary this computer has, in its folder and
-  with its data (`%LOCALAPPDATA%\com.duvet.desktop\canary`): copy that folder first if that canary is in daily use, as
-  its session belongs to production, and install the usual canary again afterwards. The installed app's
+  Extract the zip and run `Duvet Canary-Setup-canary.exe`. It installs over the canary this computer has, in its folder
+  and with its data (`%LOCALAPPDATA%\com.duvet.desktop\canary`): copy that folder first if that canary is in daily use,
+  as its session belongs to production, and install the usual canary again afterwards. Its shortcuts, on the Desktop and
+  in the Start menu, are `Duvet Canary`, apart from a stable install's `Duvet` (#653). The installed app's
   `Resources\version.json` has the hash the release's `canary-win-x64-update.json` names.
 
 For a second side on the same computer, the web: `bun run dev` in `src/mainview`, with the same

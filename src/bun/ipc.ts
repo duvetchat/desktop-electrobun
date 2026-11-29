@@ -17,19 +17,6 @@ export function discordIpcPath(index: number, platform: NodeJS.Platform, env: Re
 const runtimeDir = (env: Record<string, string | undefined>) =>
 	env.XDG_RUNTIME_DIR || env.TMPDIR || env.TMP || env.TEMP || "/tmp";
 
-/** Whether something listens at path already: a connection to it goes through. Another Duvet that runs keeps its IPC
- * server: on Windows, Bun 1.3.9 panics listening on a pipe another process holds, past any try (#188), and on Unix the
- * stale-socket cleanup would take the live socket over. */
-export async function ipcHeld(path: string): Promise<boolean> {
-	try {
-		const socket = await Bun.connect({ unix: path, socket: { data() {} } });
-		socket.end();
-		return true;
-	} catch {
-		return false;
-	}
-}
-
 // A line of 64 KiB of UTF-8 has at most this many UTF-16 units, so the documented limit always fits.
 export const MAX_LINE_LENGTH = 64 << 10;
 
