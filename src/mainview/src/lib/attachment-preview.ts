@@ -1,9 +1,13 @@
 // What the attachments list in Settings can preview: a picture in the image viewer the chat uses, and a text file
 // (a log, source, JSON, Markdown) in a read-only dialog.
 
-/** Whether the file is a picture: the image viewer shows it. */
+/**
+ * Whether the file is a picture the app draws: the chat and the image viewer show it. An SVG, or any type with XML,
+ * isn't: the API serves it as a download, never inline (its streamedFileHeaders), so an <img> of it shows nothing.
+ */
 export function isImageAttachment(contentType: string): boolean {
-	return contentType.toLowerCase().startsWith("image/");
+	const type = contentType.toLowerCase().split(";")[0]!.trim();
+	return type.startsWith("image/") && !type.includes("xml") && !type.includes("svg");
 }
 
 // The types that are text without saying "text/": the ones a browser downloads rather than opens.
