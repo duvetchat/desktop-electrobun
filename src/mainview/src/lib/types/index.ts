@@ -977,6 +977,16 @@ export interface TeamInviteCreateEvent {
 	invited_by_username: string;
 }
 
+/** TEAM_UPDATE: a developer team as saved, the API's Team, which its members get once its owner hands it on. */
+export interface TeamUpdateEvent {
+	id: string;
+	name: string;
+	owner_id: string;
+	created_at: string;
+	updated_at: string;
+	deleted_at: string | null;
+}
+
 /** The conversation's name and owner as they are now (renamed, or its owner left). */
 export interface ConversationUpdateEvent {
 	id: string;
@@ -1259,6 +1269,7 @@ export type GatewayEventPayload =
 	| { type: "CALL_DECLINED"; data: CallDeclinedEvent }
 	| { type: "CALL_ENDED"; data: CallEndedEvent }
 	| { type: "TEAM_INVITE_CREATE"; data: TeamInviteCreateEvent }
+	| { type: "TEAM_UPDATE"; data: TeamUpdateEvent }
 	| { type: "STORAGE_TRANSFER_UPDATE"; data: StorageTransfer }
 	| { type: "MLS_COMMIT"; data: MlsCommitEvent }
 	| { type: "MLS_WELCOME"; data: MlsWelcomeEvent }

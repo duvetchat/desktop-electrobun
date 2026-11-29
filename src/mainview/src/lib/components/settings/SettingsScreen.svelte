@@ -16,6 +16,7 @@
 		Square as StopIcon,
 		Code as CodeIcon,
 		Copy as CopyIcon,
+		Crown as CrownIcon,
 		Bot as BotIcon,
 		UserPlus as UserPlusIcon,
 		RotateCw as RotateIcon,
@@ -86,6 +87,7 @@
 		listTeamMembers,
 		inviteToTeam,
 		removeTeamMember,
+		transferTeamOwnership,
 		listApplications,
 		createApplication,
 		updateApplication,
@@ -103,6 +105,7 @@
 	} from "$lib/api/developer";
 	import {
 		pendingTeamInvites,
+		onTeamUpdate,
 		myBuckets,
 		voiceFaces,
 		shareSpotify,
@@ -1232,12 +1235,20 @@
 		);
 	}
 
+	// A team as saved, renamed or handed on, here or from elsewhere (TEAM_UPDATE): where it's listed and open. Its new
+	// owner is an admin of it, as the API makes them.
+	function teamChanged(team: Team) {
+		devTeams = devTeams.map((each) => (each.id === team.id ? team : each));
+		if (devSelectedTeam?.id !== team.id) return;
+		devSelectedTeam = team;
+		devMembers = devMembers.map((m) => (m.user_id === team.owner_id ? { ...m, role: TeamRole.Admin } : m));
+	}
+	onMount(() => onTeamUpdate(teamChanged));
+
 	async function handleSaveTeamEdit() {
 		if (!devEditingTeam || !devEditTeamName.trim()) return;
 		try {
-			const updated = await updateTeam(devEditingTeam.id, devEditTeamName.trim());
-			devTeams = devTeams.map((each) => (each.id === updated.id ? updated : each));
-			if (devSelectedTeam?.id === updated.id) devSelectedTeam = updated;
+			teamChanged(await updateTeam(devEditingTeam.id, devEditTeamName.trim()));
 			devEditingTeam = null;
 		} catch (e) {
 			toast(getApiError(e, t("settings_team_save_failed")), "error");
@@ -1269,6 +1280,21 @@
 				devMembers = devMembers.filter((m) => m.user_id !== userId);
 			},
 			t("settings_team_member_remove_busy"),
+		);
+	}
+
+	// A refusal (a member who hasn't verified their email, above all) stays in the question, as the API says it.
+	async function handleTransferTeam(member: TeamMember) {
+		if (!devSelectedTeam) return;
+		const team = devSelectedTeam;
+		await confirmAction(
+			t("settings_team_transfer_confirm", { name: member.username, team: team.name }),
+			t("settings_team_transfer"),
+			async () => {
+				teamChanged(await transferTeamOwnership(team.id, member.user_id));
+				toast(t("settings_team_transfer_done", { name: member.username, team: team.name }), "success");
+			},
+			t("settings_team_transfer_busy"),
 		);
 	}
 
@@ -2712,15 +2738,25 @@
 							{/if}
 						</div>
 						{#if devSelectedTeam.owner_id === $currentUser?.id && member.user_id !== $currentUser?.id}
-							<IconButton
-								label={t("settings_team_member_remove")}
-								title={t("settings_team_member_remove")}
-								size="sm"
-								danger
-								onclick={() => handleRemoveMember(member.user_id, member.username)}
-							>
-								<XIcon size={15} />
-							</IconButton>
+							<div class="flex shrink-0 items-center gap-1">
+								<IconButton
+									label={t("settings_team_transfer")}
+									title={t("settings_team_transfer")}
+									size="sm"
+									onclick={() => handleTransferTeam(member)}
+								>
+									<CrownIcon size={15} />
+								</IconButton>
+								<IconButton
+									label={t("settings_team_member_remove")}
+									title={t("settings_team_member_remove")}
+									size="sm"
+									danger
+									onclick={() => handleRemoveMember(member.user_id, member.username)}
+								>
+									<XIcon size={15} />
+								</IconButton>
+							</div>
 						{/if}
 					</div>
 				{/each}

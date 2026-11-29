@@ -15,7 +15,7 @@ import type {
 } from "$lib/types";
 import type { FriendRequest, Friend } from "$lib/api/friends";
 import type { Conversation, DirectMessage } from "$lib/api/conversations";
-import type { TeamInvite } from "$lib/api/developer";
+import type { Team, TeamInvite } from "$lib/api/developer";
 import type { StorageBucket } from "$lib/api/user";
 
 const MAX_CACHED_CHANNELS = 50;
@@ -278,6 +278,23 @@ export const friendsReady = writable<boolean>(false);
 export const conversations = writable<Conversation[]>([]);
 export const dmMessages = createEvictingMessageStore<DirectMessage>();
 export const pendingTeamInvites = writable<TeamInvite[]>([]);
+
+const teamListeners = new Set<(team: Team) => void>();
+
+/** Hears TEAM_UPDATE, a developer team as saved once its owner hands it on, for Settings' Teams, which keep their own
+ * list: no store holds a team, so an update is applied once, where it's heard. Returns what stops hearing it. */
+export function onTeamUpdate(listener: (team: Team) => void): () => void {
+	teamListeners.add(listener);
+	return () => {
+		teamListeners.delete(listener);
+	};
+}
+
+/** Tells everything that hears team updates (onTeamUpdate) of one. */
+export function teamUpdated(team: Team) {
+	for (const listener of teamListeners) listener(team);
+}
+
 export const botInviteRequest = writable<string | null>(null);
 export const spaceInviteRequest = writable<string | null>(null);
 export const myBuckets = writable<StorageBucket[]>([]);

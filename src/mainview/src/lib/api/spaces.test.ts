@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { getSpaceMembers, updateSpace } from "$lib/api/spaces";
+import { getSpaceMembers, transferSpaceOwnership, updateSpace } from "$lib/api/spaces";
 
 // What the client sends: JSON through fetch, a form through XMLHttpRequest (Bun has none, this one stands in for the
 // webview's). Only while a test of this file runs (#166).
@@ -69,4 +69,18 @@ test("a page of a Space's members asks for as many as the API gives", async () =
 	expect(url.searchParams.get("count")).toBe("100");
 	expect(url.searchParams.get("after_id")).toBe("01920000-0000-7000-8000-0000000000e1");
 	expect(url.searchParams.get("after_pos")).toBe("3");
+});
+
+// #680: its owner hands a Space on to one of its members, by their user ID, and gets the Space as saved.
+test("a Space's transfer puts its new owner's user ID, as JSON, and gives the Space as saved", async () => {
+	const owner = "01920000-0000-7000-8000-0000000000b2";
+	fetched.mockImplementationOnce((async (_input: string | URL | Request) =>
+		Response.json({ id: SPACE, owner_id: owner })) as typeof fetch);
+	expect(await transferSpaceOwnership(SPACE, owner)).toMatchObject({ id: SPACE, owner_id: owner });
+	const [input, init] = fetched.mock.calls[0]!;
+	expect([init?.method, input instanceof Request ? input.url : input.toString(), init?.body]).toEqual([
+		"PUT",
+		`https://api.test/api/spaces/${SPACE}/owner`,
+		JSON.stringify({ user_id: owner }),
+	]);
 });

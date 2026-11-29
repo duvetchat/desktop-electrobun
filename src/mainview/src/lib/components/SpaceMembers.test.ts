@@ -127,6 +127,7 @@ describe("a member's details", () => {
 		const html = drawn(render(SpaceMemberDetails, { props: { space: shown, member: target, onBack: () => {} } }).body);
 		expect(html).toMatch(/>\s*Kick\s*<\/button>/);
 		expect(html).not.toMatch(/>\s*Ban\s*<\/button>/);
+		expect(html).not.toContain("Transfer ownership");
 		expect(html).toContain("Only roles below your highest role can be given or taken.");
 		// Someone who outranks the user: a role below the user's own is still theirs to give or take, as the API has it,
 		// and there's no kick.
@@ -143,7 +144,7 @@ describe("a member's details", () => {
 		expect(aboveHtml).not.toMatch(/>\s*Kick\s*<\/button>/);
 	});
 
-	test("the Space's owner gives and takes every role, and kicks and bans", async () => {
+	test("the Space's owner gives and takes every role, hands the Space on, and kicks and bans", async () => {
 		const owned = { ...space(3), owner_id: user(ME).id };
 		const target = managedMembers(owned).find((m) => m.id === user(3).id)!;
 		const props = { space: owned, member: target, onBack: () => {} };
@@ -153,6 +154,7 @@ describe("a member's details", () => {
 			false,
 		]);
 		const html = drawn(render(SpaceMemberDetails, { props }).body);
+		expect(html).toMatch(/>\s*Transfer ownership\s*<\/button>/);
 		expect(html).toMatch(/>\s*Kick\s*<\/button>/);
 		expect(html).toMatch(/>\s*Ban\s*<\/button>/);
 		expect(html).not.toContain("Only roles below your highest role");

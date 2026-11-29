@@ -18,16 +18,17 @@
 	import { getAvatarURL } from "$lib/common/common";
 	import { t } from "$lib/i18n";
 	import { formatDate } from "$lib/i18n/format";
+	import { canTransferSpace } from "$lib/member-menu";
 	import type { ManagedMember } from "$lib/members";
-	import { banRequest, kickFromSpace, moderationOf } from "$lib/moderation";
+	import { banRequest, kickFromSpace, moderationOf, transferSpace } from "$lib/moderation";
 	import { canManageRoleAt, hasSpacePermission, Permission } from "$lib/permissions";
 	import { toast } from "$lib/stores/toast.svelte";
 	import type { GatewayRole, GatewaySpace } from "$lib/types";
 
 	// A member, in the Members section of a Space's settings (#380): who they are and when they joined, their roles as
-	// switches, and Kick and Ban for those who may. A role is given or taken as the API's checkRoleHierarchy allows it:
-	// with Manage Roles, only a role below the user's own highest one (an Administrator's too), any for the Space's owner
-	// (canManageRoleAt).
+	// switches, Transfer ownership for the Space's owner, and Kick and Ban for those who may. A role is given or taken as
+	// the API's checkRoleHierarchy allows it: with Manage Roles, only a role below the user's own highest one (an
+	// Administrator's too), any for the Space's owner (canManageRoleAt).
 	let { space, member, onBack }: { space: GatewaySpace; member: ManagedMember; onBack: () => void } = $props();
 
 	const managesRoles = $derived(hasSpacePermission(space, Permission.ManageRoles));
@@ -75,6 +76,14 @@
 	// Kick and Ban, when the API would let the user act on them (a kick goes by their member ID).
 	const moderation = $derived(
 		moderationOf(space, { id: member.id, member_id: member.memberId ?? "", username: member.name }),
+	);
+	// Transfer ownership, for the Space's owner, to someone else who is a person.
+	const transfers = $derived(
+		canTransferSpace(space.member?.user_id, space, {
+			id: member.id,
+			memberId: member.memberId ?? "",
+			isBot: member.isBot,
+		}),
 	);
 
 	const joined = $derived(
@@ -145,9 +154,15 @@
 		{/each}
 	</SettingsGroup>
 
-	{#if moderation}
-		<div class="flex gap-2">
-			{#if moderation.kick}
+	{#if transfers || moderation}
+		<div class="flex flex-wrap gap-2">
+			{#if transfers}
+				<Button variant="secondary" size="sm" onclick={() => void transferSpace(space, member)}>
+					<CrownIcon size={14} />
+					{t("space_transfer")}
+				</Button>
+			{/if}
+			{#if moderation?.kick}
 				<Button
 					variant="quiet"
 					size="sm"
@@ -158,7 +173,7 @@
 					{t("space_member_kick")}
 				</Button>
 			{/if}
-			{#if moderation.ban}
+			{#if moderation?.ban}
 				<Button
 					variant="quiet"
 					size="sm"

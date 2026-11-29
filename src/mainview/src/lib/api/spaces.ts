@@ -1,5 +1,5 @@
 import api, { requestLimits, type UploadOptions } from "$lib/api/api";
-import type { GatewayUser, GatewayMember } from "$lib/types";
+import type { GatewayUser, GatewayMember, SpaceUpdateEvent } from "$lib/types";
 
 /** How many of a Space's members a page asks for: the most the API gives (100), as a Space's settings load every page. */
 export const MEMBERS_PAGE_SIZE = 100;
@@ -52,6 +52,14 @@ export async function leaveSpace(spaceId: string): Promise<void> {
  * then gets SPACE_DELETE. */
 export async function deleteSpace(spaceId: string): Promise<void> {
 	await api.delete(`/api/spaces/${spaceId}`);
+}
+
+/** Hands a Space to one of its members who is a person, by their user ID: only its owner may (403 for anyone else, an
+ * Administrator too). The owner stays a member with their roles. Answers with the Space as saved, its new owner in it,
+ * and its members then get SPACE_UPDATE. */
+export async function transferSpaceOwnership(spaceId: string, userId: string): Promise<SpaceUpdateEvent> {
+	const res = await api.put<SpaceUpdateEvent>(`/api/spaces/${spaceId}/owner`, { user_id: userId });
+	return res.data;
 }
 
 /** Changes a space; with a new icon or banner, or one removed, as a form, which upload follows. */
