@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Socket } from "bun";
@@ -754,5 +754,38 @@ describe("DiscordPipe's switch", () => {
 		expect(await started).toBe(false);
 		expect(pipe.listening).toBe(false);
 		expect(await freeToListen(paths.duvet, socketFile)).toBe(true);
+	});
+});
+
+// The check before Duvet listens on any pipe: Discord's, and its own IPC and notification pipes (index.ts).
+describe("freeToListen", () => {
+	test("tells a pipe or socket nothing listens on from one something does", async () => {
+		const path = testPaths().duvet;
+		expect(await freeToListen(path, socketFile)).toBe(true);
+		const other = Bun.listen({ unix: path, socket: { data() {} } });
+		cleanups.push(() => other.stop(true));
+		expect(await freeToListen(path, socketFile)).toBe(false);
+	});
+
+	// A Windows pipe whose listener stopped with a connection still open keeps a connection waiting, 30 s at most, and
+	// listening there kills the Bun the app ships (#604).
+	test("takes a pipe that hasn't answered within a second for one that's held", async () => {
+		const connect = spyOn(Bun, "connect").mockImplementation(() => new Promise<never>(() => {}));
+		try {
+			const start = performance.now();
+			expect(await freeToListen(testPaths().duvet, socketFile)).toBe(false);
+			expect(performance.now() - start).toBeLessThan(5_000);
+		} finally {
+			connect.mockRestore();
+		}
+	});
+
+	test.skipIf(!socketFile)("takes a refusal for a socket file left behind, and for a held pipe otherwise", async () => {
+		// A file that's no socket refuses a connection as a socket file nothing listens on does.
+		const path = testPaths().duvet;
+		writeFileSync(path, "");
+		cleanups.push(() => rmSync(path, { force: true }));
+		expect(await freeToListen(path, true)).toBe(true);
+		expect(await freeToListen(path, false)).toBe(false);
 	});
 });

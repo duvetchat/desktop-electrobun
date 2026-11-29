@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { discordIpcPath, ipcHeld, ipcPath, LineReader, MAX_LINE_LENGTH } from "./ipc";
+import { discordIpcPath, ipcPath, LineReader, MAX_LINE_LENGTH } from "./ipc";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -59,21 +56,5 @@ describe("discordIpcPath", () => {
 		expect(discordIpcPath(3, "linux", { XDG_RUNTIME_DIR: "/run/user/1000" })).toBe("/run/user/1000/discord-ipc-3");
 		expect(discordIpcPath(0, "darwin", { TMPDIR: "/var/folders/ab/T/" })).toBe("/var/folders/ab/T/discord-ipc-0");
 		expect(discordIpcPath(9, "linux", {})).toBe("/tmp/discord-ipc-9");
-	});
-});
-
-describe("ipcHeld", () => {
-	test("tells a pipe or socket something listens on from one nothing does", async () => {
-		// The test's own, never the app's.
-		const name = `duvet-ipc-test-${process.pid}-${Date.now()}`;
-		const path = process.platform === "win32" ? `\\\\.\\pipe\\${name}` : join(tmpdir(), `${name}.sock`);
-		expect(await ipcHeld(path)).toBe(false);
-		const server = Bun.listen({ unix: path, socket: { data() {} } });
-		try {
-			expect(await ipcHeld(path)).toBe(true);
-		} finally {
-			server.stop(true);
-			if (process.platform !== "win32") rmSync(path, { force: true });
-		}
 	});
 });
