@@ -71,6 +71,27 @@ async function groupOfThree(cyHost?: (host: CoreHost) => CoreHost) {
 }
 
 /**
+ * Ana's group with Bo and Cy, its group made by Ana's device, and Bo's first device outside it: it comes after the group
+ * was made, and its external commit is refused each time, so it waits to be let in.
+ */
+async function outsideItsGroup() {
+	const setup = setUp();
+	const { fake } = setup;
+	const [ana, bo, cy] = [fake.addUser(), fake.addUser(), fake.addUser()];
+	const conversation = fake.addConversation({ type: "group", members: [ana, bo, cy], owner: ana });
+	const a = await firstDevice(fake, ana);
+	await madeHere(a, conversation);
+	await a.engine.openConversation(conversation);
+	const refused = new CoreError("rule_violation", "the group info doesn't verify", { rule: "invalid_group_info" });
+	const host = answeringHost(testHost(), (command) =>
+		command.cmd === "join_external" ? Promise.reject(refused) : undefined,
+	);
+	const b = await firstDevice(fake, bo, { host });
+	await until(() => b.engine.conversationState(conversation)?.name === "wait_rejoin");
+	return { ...setup, ana, bo, cy, a, b, conversation };
+}
+
+/**
  * The same group, blocked by a commit no device can process, as a server that takes anything would let it in: Ana's
  * leaf renewal, one byte of its signature changed, sent under Bo's session. Every device says so, Ana's started again.
  */
@@ -387,20 +408,42 @@ describe.skipIf(!coreLibrary)("who is in a conversation", () => {
 	test(
 		"leaving from a device that holds no group says so, and sends nothing",
 		async () => {
-			const { fake, requests } = setUp();
-			const [ana, bo, cy] = [fake.addUser(), fake.addUser(), fake.addUser()];
-			const conversation = fake.addConversation({ type: "group", members: [ana, bo, cy], owner: ana });
-			const a = await firstDevice(fake, ana);
-			await madeHere(a, conversation);
-			await a.engine.openConversation(conversation);
-			// Bo's first device comes after the group was made, and its external commit is refused each time.
-			const refused = new CoreError("rule_violation", "the group info doesn't verify", { rule: "invalid_group_info" });
-			const host = answeringHost(testHost(), (command) =>
-				command.cmd === "join_external" ? Promise.reject(refused) : undefined,
-			);
-			const b = await firstDevice(fake, bo, { host });
-			await until(() => b.engine.conversationState(conversation)?.name === "wait_rejoin");
+			const { requests, ana, bo, cy, a, b, conversation } = await outsideItsGroup();
 			expect(await rejection(b.engine.leaveConversation(conversation))).toMatchObject({ code: "not_in_group" });
+			expect(requests.filter((request) => request.endsWith(`/${conversation}/members/@me`))).toEqual([]);
+			expect(await membersOf(a, conversation)).toEqual([ana, bo, cy]);
+		},
+		SLOW,
+	);
+
+	// An account's deletion (#379, api#315) carries the leave statement of each group the API names, which leaves them all
+	// at once: the device signs them as a leave does, and leaves nothing itself.
+	test(
+		"an account's deletion has this device sign the leave statement of each group it names, and leaves none",
+		async () => {
+			const { fake, requests, ana, bo, cy, a, b, c, conversation } = await groupOfThree();
+			const dm = fake.addConversation({ type: "dm", members: [cy, ana] });
+			await madeHere(c, dm);
+			await c.engine.openConversation(dm);
+			await sameGroup([a, c], dm);
+			const signed = await c.engine.leaveStatements([conversation]);
+			expect(signed).toEqual([{ conversation_id: conversation, statement: expect.any(String) }]);
+			// None for the DM, which it wasn't asked about; no leave went, and the group still holds Cy.
+			expect(requests.filter((request) => request.endsWith("/members/@me"))).toEqual([]);
+			expect(await membersOf(a, conversation)).toEqual([ana, bo, cy]);
+			expect(usersOf(await sameGroup([a, b, c], conversation))).toEqual([ana, bo, cy].sort());
+			// It's the statement a leave takes: the API takes it as his.
+			await c.api.leave(conversation, signed[0]?.statement);
+			expect(await membersOf(a, conversation)).toEqual([ana, bo]);
+		},
+		SLOW,
+	);
+
+	test(
+		"an account's deletion signs nothing for a group this device isn't in, and says so",
+		async () => {
+			const { requests, ana, bo, cy, a, b, conversation } = await outsideItsGroup();
+			expect(await rejection(b.engine.leaveStatements([conversation]))).toMatchObject({ code: "not_in_group" });
 			expect(requests.filter((request) => request.endsWith(`/${conversation}/members/@me`))).toEqual([]);
 			expect(await membersOf(a, conversation)).toEqual([ana, bo, cy]);
 		},

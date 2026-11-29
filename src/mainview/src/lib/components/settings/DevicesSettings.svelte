@@ -1,6 +1,7 @@
 <script module lang="ts">
 	import { FetchError, getApiError } from "$lib/api/api";
 	import type { Device } from "$lib/api/e2e";
+	import type { LeaveStatement } from "$lib/api/user";
 	import { CoreError } from "$lib/e2e/errors";
 	import { onlyDevice, type Drops } from "$lib/e2e/engine/devices";
 	import type { BackupShown, EngineState } from "$lib/e2e/engine/engine";
@@ -28,6 +29,10 @@
 		/** What the next list or change of keys leaves out beside what's asked (M3, #575). */
 		alsoRemoved(): Promise<Drops>;
 		removeThisDevice(): Promise<void>;
+		/** This device's leave statement of each of these groups, which the account's deletion carries (api#315). */
+		leaveStatements(conversationIds: string[]): Promise<LeaveStatement[]>;
+		/** The account was deleted: this device's data goes, and the person is signed out. */
+		accountDeleted(): Promise<void>;
 	}
 
 	/** A device by its name, its client and when it was added. */

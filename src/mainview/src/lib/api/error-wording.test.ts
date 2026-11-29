@@ -67,6 +67,26 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 	["password must be at least 8 characters long", "Your password must be at least 8 characters long"],
 	["this password is too common", "This password is too common. Pick another one."],
 	["only the space's owner can transfer it", "Only the Space's owner can transfer it"],
+	// Deleting the account (#379).
+	["invalid password", "Wrong password"],
+	["too many password tries, try again later", "Too many password tries. Try again later."],
+	[
+		"the account's places kept changing while it was being deleted: try again",
+		"Your Spaces or groups changed while your account was being deleted. Try again.",
+	],
+	[
+		"sign a leave statement for each of these groups with this session's device",
+		"Your Spaces or groups changed while your account was being deleted. Try again.",
+	],
+	[
+		"this device isn't on your device list",
+		"This device isn't set up for end-to-end encryption. Set it up first, or use another of your devices.",
+	],
+	[
+		"this session has no device",
+		"This device isn't set up for end-to-end encryption. Set it up first, or use another of your devices.",
+	],
+	["update Duvet", "Update Duvet"],
 ];
 
 // The other texts a user can meet (api/internal/services/errors.go, the handlers and the serializers in api/internal/http):

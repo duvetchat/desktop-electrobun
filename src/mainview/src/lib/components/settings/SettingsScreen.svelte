@@ -148,6 +148,7 @@
 	import Slider from "./Slider.svelte";
 	import VoiceVideoSettings from "./VoiceVideoSettings.svelte";
 	import DevicesSettings, { askToDeleteThisDevice, type DevicesEngine } from "./DevicesSettings.svelte";
+	import DeleteAccountDialog from "./DeleteAccountDialog.svelte";
 	import Dialog from "$lib/components/ui/Dialog.svelte";
 	import { e2eApi, type Device } from "$lib/api/e2e";
 	import { hasDeviceData } from "$lib/e2e/engine/devices";
@@ -209,6 +210,7 @@
 		section = undefined,
 		asked = null,
 		e2e = undefined,
+		openSpaceSettings = () => {},
 	}: {
 		mode?: "sheet" | "window";
 		chrome?: Shell["chrome"];
@@ -222,6 +224,8 @@
 		asked?: { section?: Section; at: number } | null;
 		/** The page's encryption engine, which only the app's own page has: Devices and deleting this device's data. */
 		e2e?: DevicesEngine;
+		/** Opens a Space's settings, over these: the app's own page does, for a Space the account's deletion names. */
+		openSpaceSettings?: (spaceId: string) => void;
 	} = $props();
 
 	// Only the desktop app reads what this computer plays.
@@ -1022,6 +1026,17 @@
 		if (e2e) void askToDeleteThisDevice(devices, e2e.removeThisDevice);
 	}
 
+	// Deleting the account (#379), which its dialog asks: a Space or a Team the person owns opens where it's handed on or
+	// deleted, the Space's settings over these (openSpaceSettings), a team in Applications.
+	let deleteAccountOpen = $state(false);
+	// Read as the teams load, which their section's effect starts: a plain value, which that effect doesn't follow.
+	let teamToOpen: string | null = null;
+
+	function openOwnedTeam(teamId: string) {
+		teamToOpen = teamId;
+		activeSection = "developer";
+	}
+
 	// Load attachments when switching to that section, and again for each location picked
 	$effect(() => {
 		if (open && activeSection === "attachments") {
@@ -1172,8 +1187,12 @@
 
 	async function loadDevTeams() {
 		devLoading = true;
+		const opening = teamToOpen;
+		teamToOpen = null;
 		try {
 			devTeams = await listTeams();
+			const named = devTeams.find((team) => team.id === opening);
+			if (named) void selectTeam(named);
 		} catch (e) {
 			toast(getApiError(e, t("settings_teams_load_failed")), "error");
 		} finally {
@@ -1913,6 +1932,17 @@
 				/>
 			</div>
 		</SettingsGroup>
+
+		<!-- Delete: it signs this device's leave statements, so only the page with the encryption engine offers it -->
+		{#if e2e}
+			<SettingsGroup plain class="ring-duvet-danger/40 ring-1">
+				<h3 class="text-duvet-danger text-[14.5px] font-medium">{t("settings_delete_account")}</h3>
+				<p class="text-duvet-ink2 mt-0.5 text-[13px]">{t("settings_delete_account_note")}</p>
+				<Button variant="danger" size="sm" class="mt-3" onclick={() => (deleteAccountOpen = true)}>
+					{t("settings_delete_account")}
+				</Button>
+			</SettingsGroup>
+		{/if}
 	{:else if activeSection === "security"}
 		<!-- Email verification -->
 		{#if $currentUser && !$currentUser.email_verified}
@@ -3197,3 +3227,11 @@
 		<Button onclick={signOut}>{t("settings_sign_out")}</Button>
 	{/snippet}
 </Dialog>
+{#if e2e}
+	<DeleteAccountDialog
+		bind:open={deleteAccountOpen}
+		engine={e2e}
+		onOpenSpace={openSpaceSettings}
+		onOpenTeam={openOwnedTeam}
+	/>
+{/if}
