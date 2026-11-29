@@ -17,6 +17,7 @@ import {
 	type DirectMessage,
 } from "$lib/api/conversations";
 import { e2eApi, type NewConversationRequest } from "$lib/api/e2e";
+import type { LeaveStatement } from "$lib/api/user";
 import { deviceRegistered } from "$lib/api/ws/connection";
 import { isElectrobunWindow } from "$lib/electrobun-rpc";
 import { useDeviceSearch } from "$lib/search";
@@ -333,6 +334,7 @@ export async function startEngine(userId: string, platform: EnginePlatform = pag
 			removeMember: ({ conversationId, userId: user }: MessageParams) =>
 				live().removeMember(conversationId, user ?? ""),
 			leaveConversation: (id: string) => live().leaveConversation(id),
+			leaveStatements: (ids: string[]) => live().leaveStatements(ids),
 			// A request without its member or its range is none the page sends: nothing is shared for it (M5).
 			shareHistory: ({ conversationId, userId: user, range }: MessageParams) => {
 				const picked = SHARE_RANGES.find((one) => one === range);
@@ -384,8 +386,8 @@ export async function startEngine(userId: string, platform: EnginePlatform = pag
 			changeKeys: (named?: string[]) => live().changeKeys([], named),
 			finishKeysWithout: () => live().finishKeysWithout(),
 			alsoRemoved: () => live().alsoRemoved(),
-			removeThisDevice: async () => {
-				await live().removeThisDevice();
+			removeThisDevice: async (accountGone?: boolean) => {
+				await live().removeThisDevice(accountGone === true);
 				forgetDevice(userId);
 				// Asked by another tab, which signs out next: this one's engine and lock don't outlive the data (M9).
 				setTimeout(() => void logout(), 0);
@@ -663,6 +665,10 @@ export function leaveConversation(conversationId: string): Promise<void> {
 	if (!tabs && !engine) return e2eApi().leave(conversationId);
 	return onMessages<void>("leaveConversation", conversationId, (made) => made.leaveConversation(conversationId));
 }
+/** The person's leave statement of each of these groups, signed by this device without leaving them: what the
+ *  account's deletion carries (api#315). */
+export const leaveStatements = (conversationIds: string[]) =>
+	onMessages<LeaveStatement[]>("leaveStatements", conversationIds, (made) => made.leaveStatements(conversationIds));
 
 type Tap =
 	| "makeIdentity"
@@ -793,5 +799,21 @@ export async function removeThisDevice(): Promise<void> {
 		forgetDevice(pageUser);
 		forgetAccount(pageUser);
 	}
+	await logout();
+}
+
+/**
+ * The account was deleted (api#315): this device's data is of no use any more. The account and its device are
+ * forgotten at once, as the session ended with them and any request's 401 lands on signing in; the data goes as
+ * removeThisDevice deletes it, without asking the API; and the person is signed out, whether it went or not.
+ */
+export async function accountDeleted(): Promise<void> {
+	if (pageUser) {
+		forgetDevice(pageUser);
+		forgetAccount(pageUser);
+	}
+	await onDevices("removeThisDevice", true, (made) => made.removeThisDevice(true)).catch((error: unknown) =>
+		console.error("[e2e] This device's data stays after the account's deletion:", error),
+	);
 	await logout();
 }
