@@ -397,7 +397,7 @@
 	"chat_thread_reply_to": "Responder a {name}",
 	"chat_thread_title": "Hilo de mensajes",
 	"chat_thread_view": "Ver hilo",
-	"chat_time_just_now": "Justo ahora",
+	"chat_time_just_now": "justo ahora",
 	"chat_typing": "{count,plural,other{Varias personas están escribiendo} =1{{names} está escribiendo} =2{{names} están escribiendo}}",
 	"chat_typing_and_recording": "{typing}… · {recording}",
 	"chat_typing_still": "{typing}…",

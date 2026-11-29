@@ -397,7 +397,7 @@
 	"chat_thread_reply_to": "Répondre à {name}",
 	"chat_thread_title": "Fil de discussion",
 	"chat_thread_view": "Afficher le fil de discussion",
-	"chat_time_just_now": "tout à l’ heure",
+	"chat_time_just_now": "tout à l’heure",
 	"chat_typing": "{count,plural,other{Plusieurs personnes tapent} =1{{names} est en train de taper} =2{{names} tape}}",
 	"chat_typing_and_recording": "{typing}… · {recording}",
 	"chat_typing_still": "{typing}…",
