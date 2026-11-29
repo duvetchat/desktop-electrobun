@@ -243,9 +243,11 @@
 
 	// A command and an edit are of the chat they started in: they end on leaving it, as neither is a draft, but an edit
 	// whose save went, which the chat keeps (lib/edit-box.svelte.ts, #584). Focus input when switching channels, unless
-	// keyboard navigation switched them and goes on
+	// keyboard navigation switched them and goes on. The chat as its ID: an object around it that changes isn't another
+	// chat, as a conversation's, which each message that comes replaces (#655).
+	const shownChat = $derived(channelId);
 	$effect(() => {
-		channelId;
+		shownChat;
 		command = null;
 		editingMessageId = null;
 		editMessageIndex = null;
