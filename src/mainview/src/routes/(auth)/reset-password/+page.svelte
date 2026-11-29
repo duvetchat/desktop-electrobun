@@ -1,11 +1,12 @@
 <script lang="ts">
 	import AuthScene from "$lib/components/AuthScene.svelte";
 	import AuthField from "$lib/components/auth/AuthField.svelte";
+	import AuthNote from "$lib/components/auth/AuthNote.svelte";
 	import AuthResult from "$lib/components/auth/AuthResult.svelte";
 	import AuthSubmit from "$lib/components/auth/AuthSubmit.svelte";
 	import PasswordEye from "$lib/components/auth/PasswordEye.svelte";
 	import { onMount } from "svelte";
-	import { resetPassword } from "$lib/api/auth";
+	import { passwordRefused, resetPassword } from "$lib/api/auth";
 	import { canResetPassword, mascotMood, PASSWORD_MIN, type FocusedField } from "$lib/auth-form";
 	import { route } from "$lib/common/common";
 	import { t, type MessageKey } from "$lib/i18n";
@@ -14,6 +15,8 @@
 	// What went wrong: the app's own sentence by its key, drawn in the language of the moment, or the API's words.
 	let errorKey = $state<MessageKey | null>(null);
 	let errorMessage = $state("");
+	// Why the API refused the new password, under the fields: the link still takes another.
+	let refusal = $state("");
 	let token = $state("");
 	let password = $state("");
 	let confirmPassword = $state("");
@@ -37,13 +40,20 @@
 	async function handleSubmit() {
 		if (!canSubmit) return;
 		status = "loading";
+		refusal = "";
 		try {
 			await resetPassword(token, password, removeDevices);
 			status = "success";
 		} catch (err) {
-			status = "error";
 			// resetPassword always throws an Error, in words of lib/api/auth.ts.
-			errorMessage = (err as Error).message;
+			const message = (err as Error).message;
+			if (passwordRefused(err)) {
+				status = "form";
+				refusal = message;
+				return;
+			}
+			status = "error";
+			errorMessage = message;
 		}
 	}
 
@@ -98,6 +108,10 @@
 				error={confirmPassword && !passwordsMatch ? t("auth_passwords_differ") : undefined}
 				{...onSecret}
 			/>
+
+			{#if refusal}
+				<AuthNote>{refusal}</AuthNote>
+			{/if}
 
 			<label class="text-duvet-ink flex items-start gap-2.5 text-[13.5px] leading-[1.45]">
 				<input type="checkbox" bind:checked={removeDevices} class="accent-duvet-accent mt-0.5 size-4 shrink-0" />

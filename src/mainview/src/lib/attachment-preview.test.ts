@@ -3,9 +3,14 @@ import { isImageAttachment, isTextAttachment } from "$lib/attachment-preview";
 
 describe("what the Attachments list can preview", () => {
 	test("a picture is an image, whatever its format", () => {
-		for (const type of ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "IMAGE/PNG"])
+		for (const type of ["image/png", "image/jpeg", "image/gif", "image/webp", "IMAGE/PNG", "image/png; q=1"])
 			expect(isImageAttachment(type), type).toBe(true);
 		for (const type of ["text/plain", "application/pdf", "audio/ogg", "video/mp4", ""])
+			expect(isImageAttachment(type), type).toBe(false);
+	});
+
+	test("an SVG is a file: the API serves it as a download, which no <img> draws", () => {
+		for (const type of ["image/svg+xml", "IMAGE/SVG+XML", "image/svg+xml; charset=utf-8", "image/svg", "image/x+xml"])
 			expect(isImageAttachment(type), type).toBe(false);
 	});
 

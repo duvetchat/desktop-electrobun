@@ -843,6 +843,7 @@
 	"error_owner_cannot_leave": "Omistaja ei voi poistua Spacesta",
 	"error_password_empty": "Anna salasana",
 	"error_password_reset_failed": "Salasanan palautus epäonnistui",
+	"error_password_too_common": "Tämä salasana on liian yleinen. Valitse toinen.",
 	"error_password_too_long": "Salasanasi saa olla enintään 72 merkkiä pitkä",
 	"error_password_too_short": "Salasanasi on oltava vähintään 8 merkkiä pitkä",
 	"error_permissions_not_yours": "Et voi myöntää tai evätä oikeuksia, joita sinulla ei ole",

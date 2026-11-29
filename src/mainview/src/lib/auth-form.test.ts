@@ -75,6 +75,13 @@ describe("a new password", () => {
 		expect(page).toContain('t("auth_reset_remove_devices")');
 		expect(page).toContain("await resetPassword(token, password, removeDevices);");
 	});
+
+	// api#316: a common password is refused, and the link takes another, so the page doesn't end there.
+	test("a password the API refuses keeps the form, with the API's reason under the fields", async () => {
+		const page = await Bun.file(new URL("../routes/(auth)/reset-password/+page.svelte", import.meta.url)).text();
+		expect(page).toMatch(/if \(passwordRefused\(err\)\) \{\s*status = "form";\s*refusal = message;\s*return;\s*\}/);
+		expect(page).toContain("<AuthNote>{refusal}</AuthNote>");
+	});
 });
 
 describe("sign-up", () => {

@@ -69,6 +69,7 @@ const KNOWN: Record<string, MessageKey> = {
 	"password must not be empty": "error_password_empty",
 	"password must be at least 8 characters long": "error_password_too_short",
 	"password must be at most 72 characters long": "error_password_too_long",
+	"this password is too common": "error_password_too_common",
 	"email must be verified to access developer features": "error_developer_needs_verified_email",
 	"username must not be empty": "error_username_empty",
 	"email must be an address alone, without a name or angle brackets": "error_email_not_bare",
