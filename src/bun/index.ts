@@ -20,8 +20,8 @@ import {
 } from "./notification-setup";
 import { Toasts } from "./toasts";
 import { startSpotifyReader, type SpotifyActivity } from "./spotify";
-import { discordIpcPath, ipcHeld, ipcPath, LineReader } from "./ipc";
-import { DiscordPipe } from "./discord-ipc";
+import { discordIpcPath, ipcPath, LineReader } from "./ipc";
+import { DiscordPipe, freeToListen } from "./discord-ipc";
 import { isAppPage, isOwnPage, navigatedTo, navigationRules } from "./navigation";
 import { startPlayerRelay } from "./player-relay";
 import { Maximizer, rectOf } from "./window-frame";
@@ -776,8 +776,8 @@ Electrobun.events.on("new-window-open", (event: { data?: { detail?: { url?: stri
 
 // ── IPC Server for external apps (VS Code, etc.) ────────────────────────────
 const IPC_PIPE = ipcPath(process.platform, process.env);
-// Another Duvet that runs keeps its apps, and this one doesn't listen (#188).
-const ipcHeldElsewhere = await ipcHeld(IPC_PIPE);
+// Another Duvet that runs keeps its apps, and this one doesn't listen (#188), nor where it can't tell (#604).
+const ipcHeldElsewhere = !(await freeToListen(IPC_PIPE, process.platform !== "win32"));
 
 // Clean up stale socket on Unix
 if (process.platform !== "win32" && !ipcHeldElsewhere) {
@@ -859,7 +859,7 @@ async function startNotifications() {
 // The channel's pipe, where the forwarder hands a click's link. Another Duvet of this channel that runs keeps it, as
 // the IPC pipe (#188).
 async function listenForClicks({ pipe, scheme }: NotificationIdentity) {
-	if (await ipcHeld(pipe)) return;
+	if (!(await freeToListen(pipe, false))) return;
 	try {
 		Bun.listen<LineReader>({
 			unix: pipe,

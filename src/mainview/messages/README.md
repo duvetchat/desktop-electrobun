@@ -4,10 +4,10 @@ Every word the app shows comes from here, through `t()` (`$lib/i18n`). `en.json`
 
 ## Adding words
 
-1. **Add the key to `en.json`, then run `bun run messages:sort`.**
+1. **Add the key to `en.json` and to every other language's file, then run `bun run messages:sort`.**
    - Keys are flat `snake_case`, starting with the area's prefix (below).
    - Name what the words mean, not what they say: `chat_pin_notice`, not `chat_pinned_a_message`. Then a reworded sentence keeps its key.
-   - Other languages get their words when they're translated: don't copy English into them.
+   - `src/lib/i18n.test.ts` fails while a shipped language (`SHIPPED`: all of them today) misses a key, so the pull request that adds the English adds each translation. Write them as `GLOSSARY.md` says, never with English copied in. A draft is fine, made with a machine's help as the first pass was: the tests hold it to English's placeholders, tags, plurals and selects, and a speaker reads it afterwards ([Review by speakers](#review-by-speakers)).
 2. **Show it:**
    - in text, `{t("chat_input_placeholder")}`;
    - in an attribute, `aria-label={t("call_mute")}`;
@@ -83,6 +83,19 @@ A plain placeholder writes a number as it is: `{n}` gives 1234567 in every langu
 - The Mac's key symbols: ⌘ ⌥ ⇧ ⌃.
 
 Key names are words, though: Ctrl, Alt, Shift and Esc are translated (German writes Strg).
+
+## Changing words
+
+A pull request that changes what an English message says changes every translation of it too. Nothing else notices: the tests compare a translation's placeholders, tags, plurals and selects with English, not what it says, and a reworded message keeps its key. A fix that leaves the meaning as it was (a typo, a comma) changes the English alone.
+
+## Review by speakers
+
+Drafted translations ship with the pull request that adds them. A speaker of each language then reads them in the app, and fixes their wording in a pull request of its own:
+
+- One language per pull request: its file, and `src/lib/i18n/long-labels.json` when a `[short]` label's length changes. The keys, placeholders, tags and cases stay as they are.
+- It says which screens were read, and why each message changed.
+- A term that changes goes into `GLOSSARY.md` in the same pull request, and into every message that uses it.
+- The mobile app copies these files, so the fix reaches it with its next copy.
 
 ## Prefixes
 

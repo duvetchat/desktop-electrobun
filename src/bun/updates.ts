@@ -63,14 +63,23 @@ export function platformPrefix(
 	return `${channel}-${os}-${arch}`;
 }
 
-/** The build's tarball in release file names, as Electrobun names it: the app's, with its channel off stable, and a
- *  Mac's is its .app's. */
+/** The app's name in a channel's build (electrobun.config.ts), after which Electrobun names the bundle, the installer
+ *  and, on Windows and Linux, the shortcuts that installer makes. A canary's is its notifications' sender's, so it never
+ *  takes stable's shortcuts (#653). A Mac's bundles differ by channel already (Duvet.app, Duvet-canary.app), and a dev
+ *  build, which no installer makes, keeps its bundle at build/dev-<system>/Duvet-dev. */
+export function appName(channel: string, platform: string = process.platform): string {
+	return channel === "canary" && platform !== "darwin" ? "Duvet Canary" : "Duvet";
+}
+
+/** The build's tarball in release file names, as Electrobun names it: the app's name without its spaces, with its
+ *  channel off stable, and a Mac's is its .app's. */
 export function updateTarball(
 	channel: string,
 	platform: string = process.platform,
 	arch: string = process.arch,
 ): string {
-	const app = channel === "stable" ? "Duvet" : `Duvet-${channel}`;
+	const name = appName(channel, platform).replaceAll(" ", "");
+	const app = channel === "stable" ? name : `${name}-${channel}`;
 	return `${platformPrefix(channel, platform, arch)}-${app}${platform === "darwin" ? ".app" : ""}.tar.zst`;
 }
 

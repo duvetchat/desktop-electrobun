@@ -14,13 +14,13 @@ Every value is an ICU MessageFormat string (the format Flutter's ARB files, Andr
 - `<b>…</b>`, `<link>…</link>`, `<kbd>…</kbd>`: keep each tag around the words that mean the same thing in your sentence.
 - An apostrophe before `{`, `}` or `#` escapes it. Write `’` (U+2019) in French and Italian elisions (`l’app`), which ICU never reads as one.
 
-`lib/i18n.test.ts` checks each file: the same placeholders, tags and select cases as English, plural cases your language has, and no forbidden word.
+`lib/i18n.test.ts` checks each file: the same placeholders, tags and select cases as English, plural cases your language has, no forbidden word, and no formal you in Spanish (*usted*) or German (*Sie*).
 
 ## Tone
 
 | Language | You | Notes |
 |---|---|---|
-| es | tú | Neutral Latin American: no *vosotros*, no Spain-only words (*ordenador* → *computadora*, or *equipo*). A storage bucket is *bucket*, as in es-ES. Unmute and undeafen are *Desactivar silencio*, *Desactivar ensordecimiento* (es-ES too); stopping anything else is *Dejar de…* (*Dejar de compartir*). Quotes “…”. |
+| es | tú | Neutral Latin American: no *vosotros*, no Spain-only words (*ordenador* → *computadora*, or *equipo*). A storage bucket is *bucket*, as in es-ES. Unmute and undeafen are *Desactivar silencio*, *Desactivar ensordecimiento* (es-ES too); stopping anything else is *Dejar de…* (*Dejar de compartir*). Kick is *expulsar*, ban *banear* (*baneo*, *desbanear*), es-ES too. Quotes “…”. |
 | fr | tu | Narrow no-break space (U+202F) before `? ! : ;` and inside « … ». |
 | de | du | Lower-case *du* in UI text. Quotes „…“. |
 | pt-BR | você | Brazilian spelling and words (*arquivo*, *tela*, *celular*). Quotes “…”. |
