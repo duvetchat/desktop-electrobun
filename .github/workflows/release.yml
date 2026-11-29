@@ -289,7 +289,7 @@ jobs:
               how="$how in System Settings, Privacy & Security." ;;
             *)
               files=(artifacts/canary-win-x64-*Setup*.zip artifacts/canary-win-x64-update.json)
-              how="Extract the zip and run Duvet-Setup-canary.exe: it installs over the canary this computer has, keeping"
+              how="Extract the zip and run Duvet Canary-Setup-canary.exe: it installs over the canary this computer has, keeping"
               how="$how its data folder." ;;
           esac
           ls -l "${files[@]}"

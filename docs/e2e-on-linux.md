@@ -67,16 +67,16 @@ The app's `local` target is that stack's API and gateway (`localhost:9876` and `
   ```bash
   gh workflow run release.yml --repo duvetchat/desktop-electrobun --ref e2e -f system=linux -f target=local
   gh release download test-<run number> --repo duvetchat/desktop-electrobun --pattern "*.tar.gz"
-  tar -xzf canary-linux-x64-Duvet-canary-Setup.tar.gz && ./installer
+  tar -xzf canary-linux-x64-DuvetCanary-canary-Setup.tar.gz && ./installer
   ```
 
   The installer unpacks the app into `~/.local/share/com.duvet.desktop/canary/app` (`$XDG_DATA_HOME` in place of
   `~/.local/share` when it's set), keeps the build's tar beside it in `self-extraction/` for the updater, and puts
-  `Duvet.desktop` in `~/Desktop` when that folder exists, with no entry in the applications menu. Run it again and it
-  replaces `app/` and keeps the rest of the folder, the app's data among it: copy that folder first if this computer's
-  canary is in daily use, as its session belongs to production. The shortcut is named as a stable install's, so it
-  takes that one's place in `~/Desktop`. The installed app's `Resources/version.json` has the hash the release's
-  `canary-linux-x64-update.json` names.
+  `Duvet Canary.desktop` in `~/Desktop` when that folder exists, with no entry in the applications menu. Run it again
+  and it replaces `app/` and keeps the rest of the folder, the app's data among it: copy that folder first if this
+  computer's canary is in daily use, as its session belongs to production. The shortcut is named apart from a stable
+  install's `Duvet.desktop` (#653), so both stay in `~/Desktop`. The installed app's `Resources/version.json` has the
+  hash the release's `canary-linux-x64-update.json` names.
 
 For a second side on the same computer, the web: `bun run dev` in `src/mainview`, with the same
 `.env.development.local`, serves the app at `http://localhost:5173`, which the stack's API takes. Each browser, or a

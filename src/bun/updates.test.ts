@@ -2,14 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import config from "../../electrobun.config";
 import {
 	getAppFileName,
 	getPlatformPrefix,
 	getTarballFileName,
 } from "../../node_modules/electrobun/dist/api/shared/naming";
+import { notificationIdentity } from "./notification-setup";
 import { signManifest, type UpdateFacts } from "./update-manifest";
 import {
+	appName,
 	fileSha256,
 	platformPrefix,
 	shellCanQuote,
@@ -331,12 +332,14 @@ describe("the app's own updates (#456)", () => {
 		] as const;
 		for (const [platform, os, arch] of systems) {
 			for (const channel of ["stable", "canary"]) {
-				const tarball = getTarballFileName(getAppFileName(config.app.name, channel), os);
+				const tarball = getTarballFileName(getAppFileName(appName(channel, platform), channel), os);
 				expect(updateTarball(channel, platform, arch)).toBe(`${getPlatformPrefix(channel, os, arch)}-${tarball}`);
 			}
 		}
 		expect(updateTarball("stable", "linux", "x64")).toBe("stable-linux-x64-Duvet.tar.zst");
 		expect(updateTarball("stable", "win32", "x64")).toBe("stable-win-x64-Duvet.tar.zst");
+		expect(updateTarball("canary", "win32", "x64")).toBe("canary-win-x64-DuvetCanary-canary.tar.zst");
+		expect(updateTarball("canary", "darwin", "arm64")).toBe("canary-macos-arm64-Duvet-canary.app.tar.zst");
 		expect(await Bun.file(join(import.meta.dir, "../../scripts/sign-update.ts")).text()).toContain(
 			'updateTarball("stable")',
 		);
@@ -347,5 +350,39 @@ describe("the app's own updates (#456)", () => {
 		const path = join(dir, "build.tar");
 		writeFileSync(path, "duvet");
 		expect(await fileSha256(path)).toBe(new Bun.CryptoHasher("sha256").update("duvet").digest("hex"));
+	});
+});
+
+// Electrobun names the installer's shortcuts after the app, so the stable and canary installers wrote the same ones
+// (#653).
+describe("the app's name", () => {
+	test("is Duvet, but a canary's off macOS, which is named as its notifications' sender", () => {
+		for (const platform of ["win32", "linux", "darwin"]) {
+			expect(appName("stable", platform)).toBe("Duvet");
+			expect(appName("dev", platform)).toBe("Duvet");
+		}
+		expect(appName("canary", "win32")).toBe(notificationIdentity("canary").displayName);
+		expect(appName("canary", "linux")).toBe("Duvet Canary");
+		expect(appName("canary", "darwin")).toBe("Duvet");
+	});
+
+	// Electrobun's CLI loads the config in its own process, the one it runs with --env=<channel>.
+	test("is the config's for the channel the CLI builds, under the same identifier", () => {
+		const appOf = (...args: string[]) => {
+			const read = Bun.spawnSync([
+				process.execPath,
+				"-e",
+				`const { app } = (await import(${JSON.stringify(join(import.meta.dir, "..", "..", "electrobun.config.ts"))})).default;
+				console.log(JSON.stringify({ name: app.name, identifier: app.identifier }));`,
+				"--",
+				...args,
+			]);
+			if (read.exitCode !== 0) throw new Error(read.stderr.toString());
+			return JSON.parse(read.stdout.toString());
+		};
+		const named = (name: string) => ({ name, identifier: "com.duvet.desktop" });
+		expect(appOf("build", "--env=canary")).toEqual(named(appName("canary")));
+		expect(appOf("build", "--env=stable")).toEqual(named("Duvet"));
+		expect(appOf("dev")).toEqual(named("Duvet"));
 	});
 });

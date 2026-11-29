@@ -3,6 +3,7 @@ import type { ElectrobunConfig } from "electrobun";
 
 import pkg from "./package.json";
 import { coreLibraryCopy } from "./src/bun/e2e/library";
+import { appName } from "./src/bun/updates";
 import en from "./src/mainview/messages/en.json";
 import { secondWindowCopyRules } from "./src/mainview/src/lib/app-windows";
 
@@ -22,11 +23,17 @@ const noUnusedEngines = {
 // and GNU tar takes options from TAR_OPTIONS: PAX names long paths as the extractor reads them, as Windows' tar does.
 if (process.platform === "linux") process.env.TAR_OPTIONS = `${process.env.TAR_OPTIONS ?? ""} --format=pax`.trim();
 
+// The channel being built, which the CLI reads from its own arguments as this file is loaded (--env=canary): dev
+// without one, as `electrobun dev` runs.
+const channel = process.argv.find((arg) => arg.startsWith("--env="))?.slice("--env=".length) ?? "dev";
+
 export default {
 	app: {
-		// The shortcut, the bundle (`Duvet-<channel>`) and the installer are named after it. The install folder, the
-		// app's data and the uninstall key go by the identifier, so renaming the app moves none of them.
-		name: "Duvet",
+		// The bundle (`Duvet-<channel>`), the installer and the installer's shortcuts are named after it: a canary built on
+		// Windows or Linux is Duvet Canary (`DuvetCanary-canary`), so installing it leaves stable's shortcuts alone (#653,
+		// src/bun/updates.ts's appName). The install folder and the app's data go by the identifier and the channel, and
+		// the uninstall key by the identifier, so the name moves none of them.
+		name: appName(channel),
 		version: pkg.version,
 		identifier: "com.duvet.desktop",
 		// The Linux desktop entry's Comment, which launchers show beside the app's name: English's os_ message (#464), the
