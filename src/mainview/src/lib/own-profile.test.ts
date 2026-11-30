@@ -12,14 +12,14 @@ const {
 	withProfile,
 } = await import("$lib/own-profile");
 
-const saved = { id: "u1", username: "tamsin", alias: "Tamsin", avatar: "a2", banner: "b2", custom: "new bio" };
+const saved = { id: "u1", username: "tamsin", alias: "Tamsin", avatar: "a2", banner: "b2", bio: "new bio" };
 const user = (id: string) => ({
 	id,
 	username: `old-${id}`,
 	alias: null as string | null,
 	avatar: "a1" as string | null,
 	banner: null as string | null,
-	custom: "old",
+	bio: "old" as string | null,
 });
 
 describe("a saved profile shows everywhere at once", () => {
@@ -31,7 +31,7 @@ describe("a saved profile shows everywhere at once", () => {
 			alias: null,
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 		});
 	});
 
@@ -107,7 +107,7 @@ describe("a saved profile shows everywhere at once", () => {
 			alias: "Tamsin",
 			avatar: "https://host/a2",
 			banner: "b2",
-			custom: "new bio",
+			bio: "new bio",
 		});
 		expect(next[0]!.members[1]).toBe(chats[0]!.members[1]!);
 	});
@@ -121,7 +121,7 @@ describe("a saved profile that crossed the windows", () => {
 			alias: "Tamsin",
 			avatar: null,
 			banner: null,
-			custom: null,
+			bio: null,
 		});
 	});
 

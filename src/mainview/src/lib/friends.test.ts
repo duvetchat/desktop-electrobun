@@ -19,7 +19,7 @@ function user(id: string, fields: Partial<GatewayUser> = {}): GatewayUser {
 		alias: null,
 		avatar: null,
 		banner: null,
-		custom: "",
+		bio: null,
 		flags: 0,
 		badges: 0,
 		is_bot: false,
@@ -30,7 +30,7 @@ function user(id: string, fields: Partial<GatewayUser> = {}): GatewayUser {
 	};
 }
 
-const ana = user("ana", { alias: "Ana", avatar: ANA_AVATAR, banner: ANA_BANNER, custom: "Hi", badges: 1 });
+const ana = user("ana", { alias: "Ana", avatar: ANA_AVATAR, banner: ANA_BANNER, bio: "Hi", badges: 1 });
 const bob = user("bob", { avatar: "bob-avatar" });
 
 /** The other user as the API gives it: user, and the user_* fields that repeat it. */
@@ -79,7 +79,7 @@ function anaUpdate(fields: Partial<UserUpdateEvent> = {}): UserUpdateEvent {
 		alias: "Ana B.",
 		avatar: "ana-avatar-2",
 		banner: "ana-banner-2",
-		custom: "Hello",
+		bio: "Hello",
 		flags: 4,
 		badges: 3,
 		...fields,
@@ -171,7 +171,7 @@ describe("withUserUpdate", () => {
 		const withBob = friendship("bob", me, other(bob));
 		const [updated, untouched] = withUserUpdate([withAna, withBob], anaUpdate(), me);
 		const profile = { username: "ana2", alias: "Ana B.", avatar: "ana-avatar-2", banner: "ana-banner-2" };
-		expect(updated!.user).toEqual({ ...ana, ...profile, custom: "Hello", flags: 4, badges: 3 });
+		expect(updated!.user).toEqual({ ...ana, ...profile, bio: "Hello", flags: 4, badges: 3 });
 		expect(updated).toMatchObject({
 			id: withAna.id,
 			user_username: "ana2",
@@ -193,8 +193,8 @@ describe("withUserUpdate", () => {
 	});
 
 	test("keeps the bio when the update has none, as an API from before bios sends it", () => {
-		const [updated] = withUserUpdate([friendship(me, "ana", other(ana))], anaUpdate({ custom: undefined }), me);
-		expect(updated!.user?.custom).toBe("Hi");
+		const [updated] = withUserUpdate([friendship(me, "ana", other(ana))], anaUpdate({ bio: undefined }), me);
+		expect(updated!.user?.bio).toBe("Hi");
 		expect(updated!.user?.alias).toBe("Ana B.");
 	});
 

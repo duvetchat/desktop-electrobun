@@ -639,12 +639,12 @@ describe("a user's custom status", () => {
 	const profile = (id: string, username: string) => ({ id, username, alias: null, avatar: null, banner: null });
 	const user = (id: string, username: string, fields: Record<string, unknown> = {}) => ({
 		...profile(id, username),
-		...{ email_verified: true, custom: "", flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		...{ email_verified: true, bio: null, flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
 		...fields,
 	});
 	const update = (fields: Record<string, unknown>) => ({
 		...profile(ALICE, "alice"),
-		custom: "",
+		bio: null,
 		flags: 0,
 		badges: 0,
 		...fields,
