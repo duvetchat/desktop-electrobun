@@ -70,6 +70,10 @@
 		if (video && video.srcObject !== stream) video.srcObject = stream;
 	});
 
+	// The dialog's panel, which takes the focus as it opens: what's typed while a stream fills the screen is its own,
+	// never the chat's behind it, which leaves a dialog's keys alone (Chat.svelte).
+	let panel = $state<HTMLDivElement | null>(null);
+
 	// The bar and the pointer show while the pointer moves, and go once it rests: the stream alone fills the screen.
 	let active = $state(true);
 	let idle: ReturnType<typeof setTimeout> | undefined;
@@ -102,13 +106,15 @@
 >
 	<Dialog.Portal>
 		<Dialog.Content
+			bind:ref={panel}
 			style={layerStyle(layer)}
 			class="group bg-duvet-stage fixed inset-0 z-200 outline-none select-none {active ? '' : 'cursor-none'}"
 			tabindex={-1}
 			onOpenAutoFocus={(e) => {
-				// The dialog itself takes the focus, not its first button: the bar stays away until it's asked for.
+				// The dialog itself takes the focus, not its first button: the bar stays away until it's asked for. By its
+				// ref: bits-ui hands this an event it never dispatches, whose currentTarget is null.
 				e.preventDefault();
-				(e.currentTarget as HTMLElement | null)?.focus();
+				panel?.focus();
 			}}
 			onpointermove={wake}
 			onpointerdown={wake}

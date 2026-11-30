@@ -84,6 +84,13 @@ describe("full screen in the app", () => {
 		expect(viewer).toMatch(/onDestroy\(\(\) => \{\s*if \(filled\) void setStreamFullScreen\(false\);\s*\}\);/);
 	});
 
+	// By the event's currentTarget nothing took the focus: what the user typed over the stream went into the message box
+	// of the chat behind it, and Enter sent it.
+	test("it takes the focus as it opens, by its own panel: what's typed while it shows is its own", () => {
+		expect(viewer).toContain("bind:ref={panel}");
+		expect(viewer).toMatch(/onOpenAutoFocus=\{\(e\) => \{[^}]*e\.preventDefault\(\);\s*panel\?\.focus\(\);\s*\}\}/);
+	});
+
 	test("Esc, its button and a double click leave it", () => {
 		expect(viewer).toMatch(/\(value\) => \{\s*if \(!value\) leaveFullScreen\(\);\s*\}/);
 		expect(viewer).toContain("onclick={leaveFullScreen}");

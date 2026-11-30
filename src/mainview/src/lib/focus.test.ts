@@ -132,3 +132,30 @@ describe("what a screen reader is told", () => {
 		expect(doubled).toEqual([]);
 	});
 });
+
+describe("what a dialog focuses as it opens or closes", () => {
+	/** What the braces opened at `open` hold. */
+	function braced(source: string, open: number): string {
+		let depth = 0;
+		for (let i = open; i < source.length; i++) {
+			if (source[i] === "{") depth++;
+			else if (source[i] === "}" && --depth === 0) return source.slice(open + 1, i);
+		}
+		return source.slice(open + 1);
+	}
+
+	// bits-ui calls onOpenAutoFocus and onCloseAutoFocus with an event it never dispatches, whose currentTarget and
+	// target are null: a handler that focused either focused nothing (the stream's full screen did, StreamFullScreen).
+	test("is never found from the event the handler is given", () => {
+		const handlers = sources.flatMap(({ file, source }) =>
+			[...source.matchAll(/on(?:Open|Close)AutoFocus=\{/g)].map((m) => ({
+				file,
+				body: braced(source, m.index + m[0].length - 1),
+			})),
+		);
+		expect(handlers.length).toBeGreaterThan(5);
+		expect(handlers.filter(({ body }) => /\.(?:currentTarget|target)\b/.test(body)).map(({ file }) => file)).toEqual(
+			[],
+		);
+	});
+});
