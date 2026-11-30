@@ -274,6 +274,9 @@
 	}
 
 	onMount(async () => {
+		// Taken as it mounts, not once the mic is open: one destroyed meanwhile (a Leave, a move back) leaves no camera for a
+		// later join of this room to turn on by itself.
+		const cameraBack = takeCameraAfterMove(ownRoomId);
 		unsubscribeWs = onWebRTCEvent(handleWebRTCEvent);
 		// A camera or screen left on in the room just left stayed there: this connection starts without them.
 		isScreenSharing.set(false);
@@ -306,7 +309,7 @@
 		joinVoice();
 		// A call placed as a video call turns the camera on as it joins, as the camera button would (#370), and so does a
 		// voice a moderator moved here with the camera on (VOICE_MOVE): one that can't open says why, and voice goes on.
-		if (takeVideoCall(channelId) || takeCameraAfterMove(channelId)) queueCamera(startCamera);
+		if (takeVideoCall(channelId) || cameraBack) queueCamera(startCamera);
 	});
 
 	onDestroy(() => {
