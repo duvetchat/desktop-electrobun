@@ -42,6 +42,11 @@ export function isSticker(message: WithSticker): boolean {
 	return !!stickerOf(message);
 }
 
+/** Whether a message is its sticker alone: one with text beside it draws its text, then its sticker. */
+export function onlySticker(message: WithSticker & { content?: string | null }): boolean {
+	return isSticker(message) && !message.content?.trim();
+}
+
 /** A sticker to send as a message row's fields, both of them, as the API gives a message: one set, the other null. */
 export function stickerRow(sticker: string | null | undefined): {
 	sticker_attachment_id: string | null;

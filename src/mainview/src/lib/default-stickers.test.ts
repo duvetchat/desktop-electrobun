@@ -6,6 +6,7 @@ import {
 	isSticker,
 	loadDefaultStickers,
 	MANIFEST_MAX_AGE_MS,
+	onlySticker,
 	resolveDefaultSticker,
 	searchDefaultStickers,
 	stickerFields,
@@ -49,6 +50,11 @@ test("a message is a sticker when it has either, and carries it back as the same
 	expect(stickerOf({})).toBeUndefined();
 	expect(isSticker({ default_sticker_id: "ghost/lol" })).toBe(true);
 	expect(isSticker({ sticker_attachment_id: null, default_sticker_id: null })).toBe(false);
+	// A sticker alone is drawn as it; text beside it draws first.
+	expect(onlySticker({ default_sticker_id: "ghost/lol", content: "" })).toBe(true);
+	expect(onlySticker({ sticker_attachment_id: ATTACHMENT, content: null })).toBe(true);
+	expect(onlySticker({ default_sticker_id: "ghost/lol", content: "and some words" })).toBe(false);
+	expect(onlySticker({ content: "" })).toBe(false);
 });
 
 test("a default sticker is found by its ID, and searched by its name and tags", () => {

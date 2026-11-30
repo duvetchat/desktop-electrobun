@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isSticker } from "$lib/default-stickers";
+	import { onlySticker } from "$lib/default-stickers";
 	import { Hash as HashIcon, Phone as PhoneIcon } from "@lucide/svelte";
 	import { onMount } from "svelte";
 	import AuthorTag from "$lib/components/AuthorTag.svelte";
@@ -139,7 +139,7 @@
 					{callNoticeSentence(callLine)}
 				</p>
 			{/if}
-			{#if message.type === MessageType.Voice || isSticker(message)}
+			{#if message.type === MessageType.Voice || onlySticker(message)}
 				<MessageAttachments {message} channelName={playerPlace} {onPreview} maxWidth={320} maxHeight={240} preview />
 			{:else if isLoading(message)}
 				<DeferredResponse {message} />

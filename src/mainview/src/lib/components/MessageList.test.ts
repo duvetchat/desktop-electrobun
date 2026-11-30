@@ -642,3 +642,20 @@ test("a conversation's message not read yet is read out as loading, in the table
 	const html = shown({ messages: [{ ...message, content: null, loading: true }] });
 	expect(html).toMatch(/<span class="sr-only">Loading message<\/span>/);
 });
+
+// A message can carry text beside its sticker: the API takes both, as a bot may send them, and the mobile app draws both.
+// Its text shows, then its sticker; only a sticker alone is all its row draws.
+describe("a message's sticker", () => {
+	const STICKER = /<div[^>]*role="img"[^>]*aria-label="Sticker"/;
+	const SAID = "text sent with a sticker";
+
+	test("alone, is all its row draws", () => {
+		expect(shown({ messages: [{ ...message, content: "", default_sticker_id: "ghost/wave" }] })).toMatch(STICKER);
+	});
+
+	test("beside text, shows after the text", () => {
+		const html = shown({ messages: [{ ...message, content: SAID, default_sticker_id: "ghost/headphones" }] });
+		expect(html).toContain(SAID);
+		expect(html.search(STICKER)).toBeGreaterThan(html.indexOf(SAID));
+	});
+});
