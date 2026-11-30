@@ -14,6 +14,7 @@
 // bytes went with the app waits for the person's Dismiss. Only the core's calls take the engine's turn: a message's
 // request waits outside it, in its conversation's lane, so a large upload holds up nothing but what comes after it
 // there (task 18's review, I2).
+import { stickerFields } from "$lib/default-stickers";
 import { FetchError, PausedError, UpdateRequiredError, type UploadOptions } from "$lib/api/api";
 import type { DirectMessage } from "$lib/api/conversations";
 import type { AllowedMentions, MessageReference, MlsEntry } from "$lib/types";
@@ -37,6 +38,8 @@ export interface Outgoing {
 	text?: string;
 	message_reference?: MessageReference;
 	allowed_mentions?: AllowedMentions;
+	/** Its sticker: a Space's sticker's attachment ID, or a default sticker's ID (lib/default-stickers.ts's stickerFields
+	 * sends it as one or the other). */
 	sticker_attachment_id?: string;
 	/** Its files, sealed as it's first made: neither they nor their bytes go in the record. */
 	files?: OutgoingFile[];
@@ -579,7 +582,8 @@ export class Sends {
 			...(text && mentionsIn(text).length ? { mentions: mentionsIn(text) } : {}),
 			...(kept.message_reference ? { message_reference: kept.message_reference } : {}),
 			...(kept.allowed_mentions ? { allowed_mentions: kept.allowed_mentions } : {}),
-			...(kept.sticker_attachment_id ? { sticker_attachment_id: kept.sticker_attachment_id } : {}),
+			// Its sticker in the clear, a Space's or a default one, by what the record keeps (lib/default-stickers.ts).
+			...stickerFields(kept.sticker_attachment_id),
 			...(files ? { attachment_ids: files.ids } : {}),
 		};
 		// Its request stops with its Cancel, or with a Dismiss, which waits for it to settle.

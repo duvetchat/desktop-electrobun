@@ -85,6 +85,7 @@
 		/** The chat whose draft the box holds (lib/drafts.ts), for as long as it lives: it starts from that draft, keeps
 		 * it as it changes, and shows what another pane's box of the chat writes to it. */
 		draftChat?: string;
+		/** sticker: a Space's sticker's attachment ID, or a default sticker's ID (lib/default-stickers.ts). */
 		onSubmit: (text: string, files?: File[], stickerAttachmentId?: string) => void;
 		onVoiceNote?: (blob: Blob) => void;
 		/** Called when a voice note's recording starts, and every second while it goes on. */
@@ -108,7 +109,7 @@
 		rooms?: GatewayRoom[];
 		/** The custom emojis of every Space the user is in, by Space, as the emoji picker shows them. */
 		emojiGroups?: PickerGroup<SpaceEmoji>[];
-		/** The stickers of every Space the user is in, by Space: the sticker picker shows wherever there is one. */
+		/** The stickers of every Space the user is in, by Space, which the sticker picker shows after the default ones. */
 		stickerGroups?: PickerGroup<SpaceSticker>[];
 		/** The Space the box writes in, whose emojis ":" suggests first; none in a conversation. */
 		spaceId?: string | null;
@@ -143,7 +144,8 @@
 			: [
 					{ value: "emoji", label: t("chat_picker_emoji") },
 					{ value: "gif", label: t("chat_picker_gifs") },
-					...(stickerGroups.length > 0 ? [{ value: "sticker" as const, label: t("chat_picker_stickers") }] : []),
+					// The default stickers are there for anyone, so the stickers' tab always is.
+					{ value: "sticker" as const, label: t("chat_picker_stickers") },
 				],
 	);
 	// Once the + menu has closed and given the focus back: the picker opening under it would close with it.
@@ -1050,9 +1052,10 @@
 		changed(newRaw);
 	}
 
-	function handleStickerPick(sticker: SpaceSticker) {
+	/** A sticker picked: a default sticker's ID, or a Space's sticker's attachment ID (lib/default-stickers.ts). */
+	function handleStickerPick(sticker: string) {
 		showPicker = false;
-		onSubmit("", undefined, sticker.attachment_id);
+		onSubmit("", undefined, sticker);
 	}
 
 	function handleGifPick(url: string) {
@@ -1421,9 +1424,7 @@
 						</button>
 					{/snippet}
 					<MenuItem icon={AttachIcon} onSelect={() => fileInputEl?.click()}>{t("chat_add_files")}</MenuItem>
-					{#if stickerGroups.length > 0}
-						<MenuItem icon={StickerIcon} onSelect={() => openPicker("sticker")}>{t("chat_add_sticker")}</MenuItem>
-					{/if}
+					<MenuItem icon={StickerIcon} onSelect={() => openPicker("sticker")}>{t("chat_add_sticker")}</MenuItem>
 					<MenuItem icon={GifIcon} onSelect={() => openPicker("gif")}>{t("chat_add_gif")}</MenuItem>
 				</Menu>
 			{/if}
@@ -1476,7 +1477,7 @@
 								{/if}
 								{#if pickerTab === "gif" && !editing}
 									<GifPicker onSelect={handleGifPick} />
-								{:else if pickerTab === "sticker" && !editing && stickerGroups.length > 0}
+								{:else if pickerTab === "sticker" && !editing}
 									<StickerPicker groups={stickerGroups} onSelect={handleStickerPick} />
 								{:else}
 									<EmojiPicker onSelect={handleEmojiPick} groups={emojiGroups} />

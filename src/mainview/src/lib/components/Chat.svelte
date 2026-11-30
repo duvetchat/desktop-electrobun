@@ -28,6 +28,7 @@
 </script>
 
 <script lang="ts">
+	import { isSticker, stickerRow } from "$lib/default-stickers";
 	import {
 		AtSign as AtIcon,
 		Eye as EyeIcon,
@@ -309,7 +310,7 @@
 					m.author_id === user.id &&
 					(m.content ?? "").trim() !== "" &&
 					m.type !== MessageType.Voice &&
-					!m.sticker_attachment_id &&
+					!isSticker(m) &&
 					!isComponentsV2(m) &&
 					!isLoading(m) &&
 					!isNotice(m) &&
@@ -496,7 +497,7 @@
 			nonce,
 			known_newest: newestKnownIn(channelId),
 			attachments: pendingAttachments.length > 0 ? pendingAttachments : null,
-			sticker_attachment_id: stickerAttachmentId ?? null,
+			...stickerRow(stickerAttachmentId),
 			...(ref && quoted
 				? {
 						referenced_message: {
@@ -648,7 +649,7 @@
 				isNotice(message) ||
 				!message.content?.trim() ||
 				message.type === MessageType.Voice ||
-				message.sticker_attachment_id ||
+				isSticker(message) ||
 				isComponentsV2(message) ||
 				isLoading(message)
 			)

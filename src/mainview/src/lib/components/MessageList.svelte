@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isSticker, onlySticker } from "$lib/default-stickers";
 	import { hasPermission, mentionableRooms, Permission } from "$lib/permissions";
 	import { onDestroy, onMount, tick, type Snippet } from "svelte";
 	import {
@@ -724,7 +725,7 @@
 	// nor a lone link whose preview takes its place. A voice note, a sticker, a bot's pending answer and a message made of
 	// components have no text of their own.
 	function bubbled(message: Message): boolean {
-		if (message.type === MessageType.Voice || message.sticker_attachment_id) return false;
+		if (message.type === MessageType.Voice || onlySticker(message)) return false;
 		if (isLoading(message) || isComponentsV2(message) || previewReplacesText(message)) return false;
 		const text = message.content ?? "";
 		return text !== "" && !largeEmojis(text);
@@ -1044,7 +1045,7 @@
 			mine &&
 			(message.content ?? "").trim() !== "" &&
 			message.type !== MessageType.Voice &&
-			!message.sticker_attachment_id &&
+			!isSticker(message) &&
 			!isLoading(message) &&
 			!isComponentsV2(message)
 		);
@@ -1589,7 +1590,7 @@
      its components, each a piece of its own in the column -->
 {#snippet content(message: Message, mine: boolean, isFailed: boolean, isMention: boolean, isHighlighted: boolean)}
 	{@const own = mine && !flat}
-	{#if message.type === MessageType.Voice || message.sticker_attachment_id}
+	{#if message.type === MessageType.Voice || onlySticker(message)}
 		<MessageAttachments {message} {channelName} onPreview={openPreview} />
 	{:else if isLoading(message)}
 		<!-- A bot's deferred response: it has 15 minutes to complete it -->

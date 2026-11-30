@@ -305,6 +305,36 @@ describe("what a conversation draws", () => {
 		});
 	});
 
+	// #721: a sticker goes in the clear beside an empty envelope. Beside text or files, or before the device holds the
+	// row, a row's sticker is the server's word alone, which would draw in place of what the member wrote.
+	test("a row's sticker draws only beside an empty envelope the device holds, or as the person's own being sent", () => {
+		const SPACE_STICKER = "0193a4b2-0000-7000-8000-0000000000e1";
+		const stickers = (served: DirectMessage, reader: MessageContent) => {
+			const message = directMessageToMessage(served, members, reader);
+			return [message?.sticker_attachment_id ?? null, message?.default_sticker_id ?? null];
+		};
+		const empty = holding(held({ [ID]: shownRow(ID) }));
+		expect(stickers(row(ID, { default_sticker_id: "ghost/wave" }), empty)).toEqual([null, "ghost/wave"]);
+		expect(stickers(row(ID, { sticker_attachment_id: SPACE_STICKER }), empty)).toEqual([SPACE_STICKER, null]);
+		// The member's text, with the server's sticker beside it: the text, and no sticker.
+		const said = holding(held({ [ID]: { ...shownRow(ID), text: "what they wrote" } }));
+		for (const marked of [{ default_sticker_id: "ghost/smug" }, { sticker_attachment_id: SPACE_STICKER }]) {
+			expect(directMessageToMessage(row(ID, marked), members, said)).toMatchObject({
+				...{ content: "what they wrote", sticker_attachment_id: null, default_sticker_id: null },
+			});
+		}
+		// Not held yet: it waits as any row does, without the sticker.
+		expect(stickers(row(ID, { default_sticker_id: "ghost/wave" }), holding(held({})))).toEqual([null, null]);
+		// The person's own sticker keeps the sticker they picked while it's sent, by its nonce, then by its ID until its row
+		// is read; their own text with the server's sticker beside it isn't one.
+		const sending = holding(held({}), { [ID]: "" });
+		const picked = { default_sticker_id: "ghost/wave" };
+		expect(stickers(row(ID, { ...picked, seq: undefined }), sending)).toEqual([null, "ghost/wave"]);
+		expect(stickers(row(ID, picked), sending)).toEqual([null, "ghost/wave"]);
+		const typed = holding(held({}), { [ID]: "what I typed" });
+		expect(stickers(row(ID, { default_sticker_id: "ghost/smug" }), typed)).toEqual([null, null]);
+	});
+
 	// #643: a row this device doesn't hold, numbered before it joined the conversation's group (its joined_seq), comes
 	// from no queue of this device's: it isn't on this device. From that number on, or while it's unknown, it waits.
 	test("a row from before this device joined the group isn't on it; from then on, or unknown, it waits", () => {
