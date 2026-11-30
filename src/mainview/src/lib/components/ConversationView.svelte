@@ -1537,9 +1537,10 @@
 		</button>
 	{/if}
 
-	<!-- Active call view: a flex column, so the tiles scroll within its half and the controls stay in sight -->
+	<!-- Active call view: a flex column, so the tiles shrink within its part of the pane and the controls stay in sight.
+	     Its stage is as tall as the user made it (VoiceChannelView), as far as the chat under it keeps a quarter. -->
 	{#if isInCall}
-		<div class="border-duvet-line flex max-h-[50%] shrink-0 flex-col overflow-hidden border-b">
+		<div class="border-duvet-line flex max-h-[75%] shrink-0 flex-col overflow-hidden border-b">
 			<VoiceChannelView
 				channelId={conversation.id}
 				channelName={conversationTitle()}

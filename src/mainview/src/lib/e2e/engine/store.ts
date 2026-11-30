@@ -47,8 +47,9 @@ export const REFUSED_GENERATIONS = "refused_generations";
 /**
  * The conversations whose queue brought a welcome to another group at the generation this device holds (sync.ts:
  * apply's another_group, #553), with that generation, until the device let its own go or there was nothing at that
- * generation to let go (#584): the welcome is spent as it's applied, and this note is all that's left of it. A
- * conversation's ID and a number, nothing secret.
+ * generation to let go (#584): the welcome is spent as it's applied, and this note and the core's own mark of it
+ * (forgotten's another_groups, which a start takes back: duvetchat/e2e#66) are all that's left of it. A conversation's
+ * ID and a number, nothing secret.
  */
 export const ANOTHER_GROUPS = "another_groups";
 /**
