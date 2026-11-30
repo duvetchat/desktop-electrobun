@@ -80,7 +80,10 @@ test("the main window's page asks for it, and a failure stays in the log", () =>
 	);
 });
 
-// Kept, the window would open full screen the next time, with no stream to leave it by.
+// Kept, the window would open full screen the next time, with no stream to leave it by, or at the display's size: the
+// window keeper keeps neither (main-window.test.ts), as it's told the window is full screen for a stream.
 test("full screen for a stream isn't kept as the window's own", () => {
-	expect(index).toMatch(/fullScreen: currentOS !== "win32" && win\.isFullScreen\(\) && !streamScreen\.ours,/);
+	expect(index).toMatch(
+		/fullScreen: currentOS !== "win32" && win\.isFullScreen\(\),\s*\/\/[^\n]*\n\s*fullScreenForStream: streamScreen\.ours,/,
+	);
 });

@@ -599,8 +599,9 @@ const mainWindowKeeper = new MainWindowKeeper(
 			maximized: win.isMaximized(),
 			// Not on Windows, where nothing in the app makes the window full screen, and Electrobun takes a window with
 			// no caption, as this one is without window-snap's styles, for a full-screen one.
-			// Nor while it is full screen for a stream alone (stream-full-screen.ts), which the next start wouldn't have.
-			fullScreen: currentOS !== "win32" && win.isFullScreen() && !streamScreen.ours,
+			fullScreen: currentOS !== "win32" && win.isFullScreen(),
+			// Full screen for a stream alone (stream-full-screen.ts), which the next start wouldn't have.
+			fullScreenForStream: streamScreen.ours,
 		}),
 		filled: (frame) => maximizer.fills(frame),
 		displays: () => Screen.getAllDisplays(),
