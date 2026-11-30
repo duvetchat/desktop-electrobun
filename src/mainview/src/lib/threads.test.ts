@@ -44,6 +44,21 @@ describe("a thread as it is now", () => {
 	test("is empty until it loads", () => {
 		expect(threadNow([], [root, reply])).toEqual([]);
 	});
+
+	// #722: a pin notice references the message it pins as a reply does, and the thread drew it as an empty reply.
+	test("takes no notice of the list for a reply: a pin's, a call's or a shared history's", () => {
+		const notices = [MessageType.PinNotice, MessageType.Call, MessageType.HistoryShare].map((type, i) =>
+			message(`notice ${type}`, 2 + i, i === 0 ? "root" : "reply", { type, content: null }),
+		);
+		expect(threadNow([root, reply], [root, reply, ...notices]).map((m) => m.id)).toEqual(["root", "reply"]);
+	});
+
+	// The API's thread starts at the message its replies lead up to, which a reply to a call notice makes a notice.
+	test("keeps the notice it loaded as its root", () => {
+		const call = message("call", 0, undefined, { type: MessageType.Call, content: null });
+		const answer = message("answer", 1, "call");
+		expect(threadNow([call, answer], [call, answer]).map((m) => m.id)).toEqual(["call", "answer"]);
+	});
 });
 
 describe("a reply in a thread", () => {
