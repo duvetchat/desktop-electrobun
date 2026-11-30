@@ -1,7 +1,7 @@
 import type { ChatDraft } from "$lib/drafts";
 import type { MessageContent } from "$lib/e2e/engine/content";
 import type { Conversation, DirectMessage } from "$lib/api/conversations";
-import { directMessageToMessage, type Message } from "$lib/types";
+import { directMessageToMessage, isNotice, type Message } from "$lib/types";
 
 /**
  * A conversation's thread as the API answers it, each row built as the chat's list builds its own (lib/types'
@@ -17,7 +17,8 @@ export const conversationThread = (
 
 /**
  * A thread as it is now: its messages as loaded, each as the chat's list has it now when it has it, and the replies to
- * any of them that the list has since, the user's own being sent among them, oldest first.
+ * any of them that the list has since, the user's own being sent among them, oldest first. A notice is no reply: a pin
+ * notice references the message it pins, and stays in the chat (#722), as the API's thread leaves it out.
  */
 export function threadNow(loaded: Message[], list: Message[]): Message[] {
 	if (loaded.length === 0) return loaded;
@@ -27,7 +28,7 @@ export function threadNow(loaded: Message[], list: Message[]): Message[] {
 		grew = false;
 		for (const m of list) {
 			const to = m.ref_message_id ?? m.referenced_message?.message_id;
-			if (to && shown.has(to) && !shown.has(m.id)) {
+			if (to && shown.has(to) && !shown.has(m.id) && !isNotice(m)) {
 				shown.set(m.id, m);
 				grew = true;
 			}
