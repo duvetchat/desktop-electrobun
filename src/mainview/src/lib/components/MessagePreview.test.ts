@@ -284,3 +284,11 @@ test("a preview hears its code blocks' copy buttons", () => {
 	const preview = readFileSync(join(import.meta.dir, "MessagePreview.svelte"), "utf8");
 	expect(preview).toMatch(/<div class="flex flex-col" onclickcapture=\{openRoomMention\} onclick=\{copyCode\}>/);
 });
+
+// A message with text beside its sticker shows its text in a preview too, then its sticker, as the list draws it.
+test("a preview of a message with text beside its sticker shows the text, then the sticker", () => {
+	const said = "text sent with a sticker";
+	const drawnHtml = html(message({ content: said, default_sticker_id: "ghost/headphones" }));
+	expect(drawnHtml).toContain(said);
+	expect(drawnHtml.search(/<div[^>]*role="img"[^>]*aria-label="Sticker"/)).toBeGreaterThan(drawnHtml.indexOf(said));
+});

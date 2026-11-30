@@ -84,6 +84,8 @@ export interface DirectMessage {
 	reactions?: import("$lib/types").MessageReaction[] | null;
 	embeds?: import("$lib/types").Embed[] | null;
 	sticker_attachment_id?: string | null;
+	/** The default sticker it is (DefaultSticker.id, "<pack>/<sticker>"), if it's one: a message has one sticker at most. */
+	default_sticker_id?: string | null;
 	/** When it was pinned; null while it isn't. Events that create or edit a message leave it out. */
 	pinned_at?: string | null;
 	/** A call notice's call: who was in it, and when. No other message has one. */

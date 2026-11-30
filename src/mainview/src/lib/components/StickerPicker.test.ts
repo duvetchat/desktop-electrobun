@@ -33,18 +33,29 @@ const groups = [
 	{ space: space("s1", "Alpha"), items: [sticker("s1", "cat")] },
 	{ space: space("s2", "Beta"), items: [sticker("s2", "dog")] },
 ];
-const props = { groups, onSelect: () => {} };
+const files = { light: "/l.svg?v=1", dark: "/d.svg?v=1" };
+const ghost = {
+	id: "ghost",
+	name: "Duvet ghost",
+	stickers: [
+		{ id: "ghost/wave", name: "Ghost waving", tags: ["hi"], files: { svg: files, webp: files, still: files } },
+	],
+};
+const props = { groups, defaults: [ghost], onSelect: () => {} };
 
-// The stickers of every Space the user is in, wherever they write: a section for each Space, named as its Space, in the
-// order pickerGroups gives.
-test("a section for each Space, named as its Space, with its stickers", async () => {
+// The default stickers first, a section for each pack, then the stickers of every Space the user is in: a section for
+// each Space, named as its Space, in the order pickerGroups gives.
+test("the default packs first, then a section for each Space, named as its Space, with its stickers", async () => {
 	const html = render(StickerPicker, { props }).body;
-	expect(html.indexOf("Alpha")).toBeGreaterThan(-1);
+	expect(html.indexOf("Duvet ghost")).toBeGreaterThan(-1);
+	expect(html.indexOf("Duvet ghost")).toBeLessThan(html.indexOf("Alpha"));
 	expect(html.indexOf("Alpha")).toBeLessThan(html.indexOf("Beta"));
 	const stickers = (await tags(StickerPicker, props)).filter((t) => t.name === "button" && t.attributes.title);
-	expect(stickers.map((t) => t.attributes.title)).toEqual(["cat", "dog"]);
+	expect(stickers.map((t) => t.attributes.title)).toEqual(["Ghost waving", "cat", "dog"]);
 });
 
-test("with no stickers in any Space, says so", () => {
-	expect(render(StickerPicker, { props: { groups: [], onSelect: () => {} } }).body).toContain("No stickers available");
+test("with no stickers at all, says so", () => {
+	expect(render(StickerPicker, { props: { groups: [], defaults: [], onSelect: () => {} } }).body).toContain(
+		"No stickers available",
+	);
 });

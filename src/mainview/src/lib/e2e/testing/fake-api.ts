@@ -482,6 +482,7 @@ interface Message {
 	mentions?: string[];
 	message_reference?: unknown;
 	sticker_attachment_id?: string | null;
+	default_sticker_id?: string | null;
 	attachments?: FileRow[];
 	history_share?: { to_user_id: string; range: string };
 	pinned_at?: string | null;
@@ -2247,6 +2248,7 @@ export class FakeApi {
 			...{ generation: framed.generation!, epoch: framed.epoch!, sender_device_id: device!.id, edited_at: null },
 			...{ mentions, message_reference: body.message_reference ?? null },
 			sticker_attachment_id: body.sticker_attachment_id ?? null,
+			default_sticker_id: body.default_sticker_id ?? null,
 		};
 		for (const row of rows) row.message_id = message.id;
 		message.attachments = rows;
@@ -2297,7 +2299,7 @@ export class FakeApi {
 					(!authors.length || authors.includes(m.author_id)) &&
 					(!mentions.length || (m.mentions ?? []).some((user) => mentions.includes(user))) &&
 					(!has.length ||
-						(has.includes("sticker") && !!m.sticker_attachment_id) ||
+						(has.includes("sticker") && (!!m.sticker_attachment_id || !!m.default_sticker_id)) ||
 						(has.includes("file") && !!m.attachments?.length)) &&
 					(pinned === null || !!m.pinned_at === (pinned === "true")) &&
 					(!after || m.created_at >= after) &&

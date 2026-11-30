@@ -1,3 +1,4 @@
+import { stickerFields } from "$lib/default-stickers";
 import api, { formBytes, MAX_REQUEST_BYTES, TooLargeError, type UploadOptions } from "$lib/api/api";
 import { sealedSize } from "$lib/e2e/engine/files";
 import { createAckThrottle } from "$lib/api/ack";
@@ -137,7 +138,8 @@ export async function sendMessage(
 	messageReference?: MessageReference,
 	files?: File[],
 	msgEmbeds?: import("$lib/types").Embed[],
-	stickerAttachmentId?: string,
+	/** A Space's sticker's attachment ID, or a default sticker's ID (lib/default-stickers.ts). */
+	sticker?: string,
 	allowedMentions?: AllowedMentions,
 	upload?: UploadOptions,
 ): Promise<GatewayMessage> {
@@ -159,7 +161,7 @@ export async function sendMessage(
 		...(messageReference ? { message_reference: messageReference } : {}),
 		...(allowedMentions ? { allowed_mentions: allowedMentions } : {}),
 		...(msgEmbeds && msgEmbeds.length > 0 ? { embeds: msgEmbeds } : {}),
-		...(stickerAttachmentId ? { sticker_attachment_id: stickerAttachmentId } : {}),
+		...stickerFields(sticker),
 	});
 	return res.data;
 }

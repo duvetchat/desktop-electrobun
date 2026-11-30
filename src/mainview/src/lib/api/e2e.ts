@@ -198,6 +198,8 @@ export interface EncryptedMessage {
 	message_reference?: MessageReference;
 	allowed_mentions?: AllowedMentions;
 	sticker_attachment_id?: string;
+	/** A default sticker, instead of a Space's: in the clear too, beside the empty envelope. */
+	default_sticker_id?: string;
 	attachment_ids?: string[];
 }
 

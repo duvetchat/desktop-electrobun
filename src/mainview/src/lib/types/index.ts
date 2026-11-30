@@ -5,6 +5,7 @@ import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
 import type { Conversation, DirectMessage } from "$lib/api/conversations";
 import { drawnAs } from "$lib/e2e/conventions";
+import { isSticker, stickerOf, stickerRow } from "$lib/default-stickers";
 import { drawnRow, shownOf, type MessageContent, type ShownMessage } from "$lib/e2e/engine/content";
 import { shownFile, type SealedFile } from "$lib/e2e/engine/files";
 import type { UserActivity } from "$lib/stores.svelte";
@@ -379,6 +380,8 @@ export interface GatewayMessage {
 	attachments?: Attachment[] | null;
 	reactions?: MessageReaction[] | null;
 	sticker_attachment_id?: string | null;
+	/** The default sticker it is (DefaultSticker.id, "<pack>/<sticker>"), if it's one: a message has one sticker at most. */
+	default_sticker_id?: string | null;
 	/** When it was pinned; null while it isn't. Events that create or edit a message leave it out. */
 	pinned_at?: string | null;
 	/** MessageFlag bits. */
@@ -415,6 +418,8 @@ export interface Message {
 	attachments?: Attachment[] | null;
 	reactions?: MessageReaction[] | null;
 	sticker_attachment_id?: string | null;
+	/** The default sticker it is (DefaultSticker.id, "<pack>/<sticker>"), if it's one: a message has one sticker at most. */
+	default_sticker_id?: string | null;
 	/** When it was pinned; null while it isn't. Events that create or edit a message leave it out. */
 	pinned_at?: string | null;
 	flags?: number;
@@ -472,6 +477,7 @@ export interface MessageUpdateEvent {
 	created_at: string;
 	updated_at: string;
 	sticker_attachment_id: string | null;
+	default_sticker_id?: string | null;
 	embeds: Embed[] | null;
 	flags: number;
 	components: Component[] | null;
@@ -682,6 +688,35 @@ export interface SpaceSticker {
 	attachment_id: string;
 	created_at: string;
 	updated_at: string;
+}
+
+/** One format's file of a default sticker, for a light and a dark background: its path on the API, with its ?v=. */
+export interface DefaultStickerThemeFiles {
+	light: string;
+	dark: string;
+}
+
+/**
+ * A default sticker: one the API ships, which anyone may send anywhere (GET /api/stickers/default). A message names it
+ * by its id, "<pack>/<sticker>", in default_sticker_id. Its files: svg, its picture animated with CSS, which the app
+ * draws; webp, the same animation as an animated WebP, and still, its picture with reduced motion, for the apps that
+ * can't play an SVG's CSS.
+ */
+export interface DefaultSticker {
+	id: string;
+	name: string;
+	tags: string[];
+	files: { svg: DefaultStickerThemeFiles; webp: DefaultStickerThemeFiles; still: DefaultStickerThemeFiles };
+}
+
+export interface DefaultStickerPack {
+	id: string;
+	name: string;
+	stickers: DefaultSticker[];
+}
+
+export interface DefaultStickerManifest {
+	packs: DefaultStickerPack[];
 }
 
 export interface GatewaySpaceCreateSpace {
@@ -1531,6 +1566,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 		attachments: msg.attachments ?? null,
 		reactions: mergedByKey(msg.reactions),
 		sticker_attachment_id: msg.sticker_attachment_id ?? null,
+		default_sticker_id: msg.default_sticker_id ?? null,
 		pinned_at: msg.pinned_at ?? null,
 		flags: msg.flags ?? 0,
 		components: msg.components ?? null,
@@ -1643,8 +1679,12 @@ export function directMessageToMessage(
 	// bytes it can't open. A row being sent keeps its own, for its upload's bars.
 	const held = msg.seq === undefined ? null : shownOf(content, msg.id, msg.author_id);
 	const files = held ? heldFiles(held, msg) : null;
-	const voice =
-		held && files && drawnAs({ text: held.text, attachments: files.map(saidOf) }, !!msg.sticker_attachment_id);
+	const voice = held && files && drawnAs({ text: held.text, attachments: files.map(saidOf) }, isSticker(msg));
+	// A sticker goes in the clear beside an empty envelope (#721): only the one of a row this device holds as that, or of
+	// the person's own sent without text and not read yet. Beside text or files, or before the row is held, it's the
+	// server's word alone.
+	const ownSticker = !held && content.typed(msg.id, msg.author_id) === "";
+	const sticker = voice === "sticker" || ownSticker ? stickerOf(msg) : undefined;
 	return {
 		id: msg.id,
 		// Only a text or voice row has text, the device's (heldText): a notice's words come from its own fields.
@@ -1671,7 +1711,7 @@ export function directMessageToMessage(
 		attachments: msg.seq !== undefined ? files : written ? ownFiles(msg) : null,
 		reactions: mergedByKey(msg.reactions),
 		embeds: null,
-		sticker_attachment_id: msg.sticker_attachment_id ?? null,
+		...stickerRow(sticker),
 		pinned_at: msg.pinned_at ?? null,
 		call: msg.call,
 		history_share: msg.history_share,

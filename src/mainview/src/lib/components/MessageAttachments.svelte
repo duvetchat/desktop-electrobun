@@ -2,6 +2,7 @@
 	import { SvelteSet } from "svelte/reactivity";
 	import { Download as DownloadIcon, FileText as FileIcon, Trash2 as TrashIcon } from "@lucide/svelte";
 	import AudioFilePlayer from "$lib/components/AudioFilePlayer.svelte";
+	import DefaultStickerImage from "$lib/components/DefaultStickerImage.svelte";
 	import SealedFile from "$lib/components/e2e/SealedFile.svelte";
 	import SpoilerCover from "$lib/components/SpoilerCover.svelte";
 	import VoiceNotePlayer from "$lib/components/VoiceNotePlayer.svelte";
@@ -135,6 +136,9 @@
 				<span class="text-xs italic">{t("chat_voice_note_deleted")}</span>
 			</div>
 		{/if}
+	{:else if message.default_sticker_id}
+		<!-- One of the default stickers: its own animated picture, for the theme -->
+		<DefaultStickerImage id={message.default_sticker_id} />
 	{:else if message.sticker_attachment_id}
 		{@const stickerId = message.sticker_attachment_id}
 		{#if failedSticker === stickerId}
