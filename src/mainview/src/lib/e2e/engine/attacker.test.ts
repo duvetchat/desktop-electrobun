@@ -36,7 +36,7 @@ import {
 } from "../testing/engines";
 import { useXHR } from "../testing/xhr";
 import { LEGACY_RECORDS, keepMade } from "./legacy";
-import { PENDING_SENDS, type EngineStore } from "./store";
+import { ANOTHER_GROUPS, PENDING_SENDS, type EngineStore } from "./store";
 
 // Step 5: the server as an attacker, against the desktop's and the web's engine (PLAN-E2E-CLIENTES.md, «Lo que el paso
 // 5 revisa»). End-to-end encryption lets the server withhold and delay, but never read, forge, or make a device act on
@@ -1751,9 +1751,10 @@ describe.skipIf(!coreLibrary)("a group the API doesn't hold is let go for the AP
 		SLOW,
 	);
 
-	// The welcome another_group answers is spent as the core applies it: the engine's note of it is all that brings the
-	// device to let its own group go (#584, FG-M1). A forget that fails for the moment leaves the note for the turn's
-	// retry, and a close before the forget leaves it in the record for the next start.
+	// The welcome another_group answers is spent as the core applies it: the engine's note of it and the core's mark
+	// (duvetchat/e2e#66, below) are all that bring the device to let its own group go (#584, FG-M1). A forget that fails
+	// for the moment leaves the note for the turn's retry, and a close before the forget leaves it in the record for the
+	// next start.
 	test(
 		"another member's group is taken by the turn's retry after a forget that failed for the moment",
 		async () => {
@@ -1787,6 +1788,42 @@ describe.skipIf(!coreLibrary)("a group the API doesn't hold is let go for the AP
 			const again = await restarted(fake, closed, { host: a.host });
 			const held = await sameGroup([again, b], conversation);
 			expect(held.authenticator).not.toBe(own.authenticator);
+		},
+		SLOW,
+	);
+
+	// The core marks another group's welcome in the apply that refuses it, and gives the marks back beside its records
+	// (forgotten's another_groups, duvetchat/e2e#66): a close before the engine's own note of the refusal leaves the mark
+	// alone, and the next start takes it as the engine notes a refusal it sees.
+	test(
+		"a mark the core kept is taken at a start",
+		async () => {
+			const forgotten = (device: TestDevice) =>
+				device.host.handle<{ records: unknown[]; another_groups: unknown[] }>({ cmd: "forgotten" });
+			const { fake, ana, a, b, conversation } = await foundingForgotten(true);
+			await a.host.open(ana);
+			const own = (await groupOf(a, conversation))!;
+			await b.engine.openConversation(conversation);
+			// The welcome is applied, and the app goes before the forget and before its own note of the refusal.
+			const host = answeringHost(a.host, (command) =>
+				command.cmd === "forget_group" ? Promise.reject(new Error("the core's worker went")) : undefined,
+			);
+			const closed = await restarted(fake, a, { host });
+			await closed.engine.stop();
+			expect(closed.store.read<Record<string, number>>(ANOTHER_GROUPS)).toEqual({ [conversation]: 0 });
+			closed.store.write(ANOTHER_GROUPS, null);
+			await closed.host.open(ana);
+			expect(await forgotten(closed)).toEqual({
+				records: [],
+				another_groups: [{ conversation_id: conversation, generation: 0 }],
+			});
+			const again = await restarted(fake, closed, { host: a.host });
+			const held = await sameGroup([again, b], conversation);
+			expect(held.authenticator).not.toBe(own.authenticator);
+			// The mark went with the group it was about, and the note it brought with the forget.
+			await turnEnded(again);
+			expect(await forgotten(again)).toEqual({ records: [], another_groups: [] });
+			expect(again.store.read(ANOTHER_GROUPS)).toBeNull();
 		},
 		SLOW,
 	);

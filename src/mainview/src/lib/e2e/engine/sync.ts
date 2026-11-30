@@ -103,6 +103,12 @@ interface KeptForgotten extends Forgotten {
 	conversation_id: string;
 }
 
+/** A mark the core keeps of another group's welcome it refused, with that welcome's generation (forgotten, e2e#66). */
+interface KeptAnother {
+	conversation_id: string;
+	generation: number;
+}
+
 /** The group as the core holds it (its `group`). */
 interface Held extends HeldMembers {
 	blocked: boolean;
@@ -287,7 +293,8 @@ export class Conversations {
 	 * #553), with the welcome's generation: what's applied stops there, and the device lets its own go for the API's.
 	 * Kept in the record too, as the welcome is spent once applied, until the forget is done or there's nothing at that
 	 * generation to forget (#584): a close, or a forget that fails for the moment, leaves it for the next start or the
-	 * turn's retry. Any forget lets it go, as what's held after one is another group.
+	 * turn's retry. A close before the record's own write leaves the core's mark of it (duvetchat/e2e#66), which the
+	 * next start takes back (takeBack). Any forget lets it go, as what's held after one is another group.
 	 */
 	readonly #another: Map<string, number>;
 	/**
@@ -441,11 +448,17 @@ export class Conversations {
 	 * (forgotten), as a close between the core's forget and the app's own write leaves it, is taken back by the forget's
 	 * path (keepForgotten), whose rules place it among the records the engine keeps. Over an older forget's the engine
 	 * kept too: the core's is always the newest, as a forget needs the group held and holding it again lets the core's
-	 * go (#594's review, M1).
+	 * go (#594's review, M1). Beside them, each mark the core keeps of another group's welcome it refused, written in the
+	 * apply that spent the welcome (duvetchat/e2e#66), as a close before the engine's own note leaves it: noted as a
+	 * refusal the engine sees is, over a note of its own, as the core's goes only with the group it's about.
 	 */
 	async takeBack(): Promise<void> {
-		const { records } = await this.#parts.host.handle<{ records: KeptForgotten[] }>({ cmd: "forgotten" });
+		const { records, another_groups } = await this.#parts.host.handle<{
+			records: KeptForgotten[];
+			another_groups: KeptAnother[];
+		}>({ cmd: "forgotten" });
 		for (const { conversation_id, expected } of records) keepForgotten(this.#parts.store, conversation_id, expected);
+		for (const { conversation_id, generation } of another_groups) this.#noteAnother(conversation_id, generation);
 	}
 
 	/**
