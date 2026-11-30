@@ -288,6 +288,13 @@
 		dragHeight = null;
 	}
 
+	// The edge going mid-drag (the staged tile gone, the stage folded) takes its pointer's capture with it, and no up or
+	// cancel comes to end the drag: the stage would keep the drag's height, and follow the next pointer over the edge.
+	function dropStageResize() {
+		resizeFrom = null;
+		dragHeight = null;
+	}
+
 	// The same edge from the keyboard: the arrows move it 16 px at a time.
 	function keyStageResize(e: KeyboardEvent) {
 		if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || !stageEl) return;
@@ -815,6 +822,7 @@
 				onpointercancel={endStageResize}
 				onkeydown={keyStageResize}
 				ondblclick={() => (streamSizes.callStage = null)}
+				{@attach () => dropStageResize}
 			>
 				<span
 					class="h-1 w-10 rounded-full transition-colors duration-150 motion-reduce:transition-none {dragHeight !== null

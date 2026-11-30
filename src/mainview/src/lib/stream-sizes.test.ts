@@ -136,6 +136,19 @@ describe("the sizes, kept", () => {
 		expect(view).toMatch(/role="separator"\s*aria-orientation="horizontal"\s*aria-label=\{t\("call_resize_call"\)\}/);
 	});
 
+	// Its handle gone mid-drag (the share stopped), no pointerup or pointercancel came, nor a lostpointercapture to it,
+	// which the browser fires at the document: the box kept the drag's size and followed the next pointer over it.
+	test("a drag ends with its handle", () => {
+		const stage = source("components/VoiceChannelView.svelte");
+		expect(stage).toMatch(/function dropStageResize\(\) \{\s*resizeFrom = null;\s*dragHeight = null;\s*\}/);
+		expect(stage).toMatch(
+			/ondblclick=\{\(\) => \(streamSizes\.callStage = null\)\}\s*\{@attach \(\) => dropStageResize\}/,
+		);
+		const floating = source("components/StreamWindow.svelte");
+		expect(floating).toMatch(/function dropDrags\(\) \{\s*drag = null;\s*resizeFrom = null;\s*dragWidth = null;\s*\}/);
+		expect(floating).toMatch(/\{onkeydown\}\s*\{@attach \(\) => dropDrags\}/);
+	});
+
 	test("the call takes up to three quarters of its chat's pane, where it took half", () => {
 		expect(source("components/ConversationView.svelte")).toContain("max-h-[75%]");
 	});

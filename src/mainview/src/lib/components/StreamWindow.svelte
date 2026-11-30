@@ -172,6 +172,14 @@
 		dragWidth = null;
 	}
 
+	// The window going mid-drag (the stream stopped, or fills the screen) takes its pointer's capture with it, and no up
+	// or cancel comes to end the drag: shown again, it would keep the drag's size, and follow the next pointer over it.
+	function dropDrags() {
+		drag = null;
+		resizeFrom = null;
+		dragWidth = null;
+	}
+
 	// The same corner from the keyboard: the arrows move it 16 px at a time, up and left for wider.
 	function keyResize(e: KeyboardEvent) {
 		const wider = e.key === "ArrowLeft" || e.key === "ArrowUp";
@@ -202,6 +210,7 @@
 		{onpointerup}
 		{onpointercancel}
 		{onkeydown}
+		{@attach () => dropDrags}
 	>
 		<video bind:this={video} autoplay muted playsinline class="pointer-events-none size-full object-contain"></video>
 		<div
