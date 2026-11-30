@@ -9,8 +9,9 @@
 
 	// A user's custom status beside their name (lib/custom-status.ts): its emoji, then its text, inline, so the caller's
 	// class cuts it to one line (truncate) or lets it wrap. A Unicode emoji draws as its Twemoji, as in messages, and so
-	// do the text's; a custom one the user's Spaces have as its image; any other from the API's /emojis/{id}, and not at
-	// all once that's gone (emoji-retry.ts, data-emoji-hide). Nothing draws without a status.
+	// do the text's; a custom one the user's Spaces have as its image; any other from the API's /emojis/{id}. Once that's
+	// gone (emoji-retry.ts), it goes beside a text (data-emoji-hide), and a status that is the emoji alone reads :emoji:,
+	// as a message does, rather than an empty line. Nothing draws without a status.
 	let {
 		text = null,
 		emoji = null,
@@ -40,7 +41,9 @@
 				<img
 					src={emojiImageUrl(shown.id)}
 					alt=":{t('chat_emoji_unknown')}:"
-					data-emoji-hide=""
+					title=":{t('chat_emoji_unknown')}:"
+					data-emoji-hide={text ? "" : undefined}
+					data-emoji-unnamed={text ? undefined : ""}
 					class="emoji-img mr-1 object-contain {CUSTOM_EMOJI_CLASS}"
 					draggable="false"
 				/>

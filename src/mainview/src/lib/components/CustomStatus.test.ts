@@ -37,9 +37,17 @@ describe("a custom status", () => {
 		expect(emoji?.attributes).toMatchObject({ src: "https://api.test/attachments/party-file", alt: ":party:" });
 	});
 
-	test("draws any other custom emoji from the API, marked to go once it's gone (emoji-retry.ts)", async () => {
-		const [emoji] = await inside({ emoji: ELSEWHERE });
+	test("draws any other custom emoji from the API, marked to go once it's gone beside a text (emoji-retry.ts)", async () => {
+		const [emoji] = await inside({ emoji: ELSEWHERE, text: "Away" });
 		expect(emoji?.attributes).toMatchObject({ src: `https://api.test/emojis/${ELSEWHERE}`, "data-emoji-hide": "" });
+		expect(emoji?.attributes.class?.split(" ")).toContain("custom-emoji");
+	});
+
+	// #694's review: a status that is the emoji alone kept an empty span where the activity or "Online" would show.
+	test("a status that is that emoji alone reads :emoji: once it's gone, as a message's, not an empty line", async () => {
+		const [emoji] = await inside({ emoji: ELSEWHERE });
+		expect(emoji?.attributes).toMatchObject({ title: ":emoji:", "data-emoji-unnamed": "" });
+		expect(emoji?.attributes).not.toHaveProperty("data-emoji-hide");
 		expect(emoji?.attributes.class?.split(" ")).toContain("custom-emoji");
 	});
 
