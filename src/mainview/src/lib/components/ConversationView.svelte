@@ -38,6 +38,7 @@
 </script>
 
 <script lang="ts">
+	import { stickerOf, stickerRow } from "$lib/default-stickers";
 	import { onMount, tick, untrack, type Snippet } from "svelte";
 	import { get } from "svelte/store";
 	import { showChat } from "$lib/on-screen";
@@ -771,7 +772,7 @@
 						created_at: refMsg.created_at,
 					}
 				: null,
-			sticker_attachment_id: stickerAttachmentId ?? null,
+			...stickerRow(stickerAttachmentId),
 		};
 	}
 
@@ -926,7 +927,8 @@
 		for (const row of waiting) {
 			const nonce = row.nonce ?? "";
 			if (gone || !nonce || listed.has(nonce)) continue;
-			const { message_reference: ref, sticker_attachment_id: sticker, allowed_mentions: allowedMentions } = row;
+			const { message_reference: ref, allowed_mentions: allowedMentions } = row;
+			const sticker = stickerOf(row);
 			dmRetryData.set(nonce, { ref, stickerAttachmentId: sticker, allowedMentions, draft: convId });
 			const at = new Date(row.sent_at).toISOString();
 			// Its files by the names and sizes its message gives them, as they wait to go up.

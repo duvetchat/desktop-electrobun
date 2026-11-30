@@ -1,3 +1,4 @@
+import { stickerOf, stickerRow } from "$lib/default-stickers";
 import { searchConversationMessages, type Conversation, type DirectMessage } from "$lib/api/conversations";
 import { searchSpaceMessages, type MessageSearch } from "$lib/api/messages";
 import type { MessageContent, ShownMessage } from "$lib/e2e/engine/content";
@@ -188,12 +189,13 @@ function shownRow(row: ShownMessage, conversations: Conversation[], reads: Devic
 	const conversation = conversations.find((c) => c.id === row.conversation_id);
 	if (row.status !== "ok" || !row.message_id || !conversation) return null;
 	const empty = !row.text && !row.attachments.length;
-	const sticker = empty ? reads.loaded(conversation.id, row.message_id)?.sticker_attachment_id : null;
+	const loaded = empty ? reads.loaded(conversation.id, row.message_id) : undefined;
+	const sticker = loaded ? stickerOf(loaded) : undefined;
 	if (empty && !sticker) return null;
 	const at = new Date(row.sent_at).toISOString();
 	const listed: DirectMessage = {
 		...{ id: row.message_id, conversation_id: conversation.id, author_id: row.user_id, content: null, type: 0 },
-		...{ created_at: at, updated_at: at, seq: row.seq ?? 0, sent_at: row.sent_at, sticker_attachment_id: sticker },
+		...{ created_at: at, updated_at: at, seq: row.seq ?? 0, sent_at: row.sent_at, ...stickerRow(sticker) },
 	};
 	const message = directMessageToMessage(listed, conversation.members, holding([row]));
 	return message && { message, roomId: null, conversationId: conversation.id };
