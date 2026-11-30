@@ -47,6 +47,8 @@ const inputs = (over: Partial<MediaInputs> = {}): MediaInputs => ({
 	camera: false,
 	sharing: false,
 	canSpeak: true,
+	serverMuted: false,
+	serverDeafened: false,
 	canVideo: true,
 	micId: "",
 	speaking: new Set(),
@@ -332,6 +334,13 @@ describe("a mirrored state", () => {
 		expect(parseMediaState(JSON.parse(JSON.stringify(IDLE_MEDIA)))).toEqual(IDLE_MEDIA);
 		const shared = { ...state, live: "screen" as const };
 		expect(parseMediaState(JSON.parse(JSON.stringify(shared)))).toEqual(shared);
+	});
+
+	test("a moderator's mute and deafen reach the pop-out, which locks its buttons by them (#672)", () => {
+		const held = mediaStateOf(inputs({ place: lounge(), serverMuted: true, serverDeafened: true }));
+		expect([held.serverMuted, held.serverDeafened]).toEqual([true, true]);
+		expect(parseMediaState(JSON.parse(JSON.stringify(held)))).toEqual(held);
+		expect([state.serverMuted, state.serverDeafened]).toEqual([false, false]);
 	});
 
 	test("anything else isn't a state: the pop-out draws nothing it can't read", () => {

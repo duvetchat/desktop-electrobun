@@ -3,10 +3,12 @@
 // conversations). Settings calls this where the app's stores are: in the page itself on the web, and in the main
 // window for a save made in the Settings window (#357), which has none of them.
 import { getAvatarURL } from "$lib/common/common";
+import { customStatusPatch, type CustomStatus } from "$lib/custom-status";
 import { channelMessages, conversations, currentUser, dmMessages, gatewaySpaces } from "$lib/stores.svelte";
 
-/** The user as PATCH /api/users/@me answers. */
-export interface SavedProfile {
+/** The user as PATCH /api/users/@me answers. Its custom status shows only when it carries one: what saves the rest of
+ * the profile hands on only what it saved. */
+export interface SavedProfile extends CustomStatus {
 	id: string;
 	username: string;
 	alias?: string | null;
@@ -29,7 +31,7 @@ export function parseSavedProfile(value: unknown): SavedProfile | null {
 	return { id, username, alias: text("alias"), avatar: text("avatar"), banner: text("banner"), custom: text("custom") };
 }
 
-interface SpaceUser {
+interface SpaceUser extends CustomStatus {
 	id: string;
 	username: string;
 	alias: string | null;
@@ -47,6 +49,7 @@ export function withProfile<User extends Omit<SpaceUser, "id">>(user: User, save
 		avatar: saved.avatar ?? null,
 		banner: saved.banner ?? null,
 		custom: saved.custom ?? "",
+		...customStatusPatch(saved),
 	};
 }
 

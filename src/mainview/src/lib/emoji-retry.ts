@@ -218,6 +218,8 @@ export function retryEmojis(doc: Pick<EventTarget, "addEventListener" | "removeE
 				img.src = src;
 			},
 			showName: () => {
+				// One with no name to show (a custom status's emoji, CustomStatus.svelte) goes instead.
+				if (img.dataset.emojiHide !== undefined) return img.remove();
 				const span = Object.assign(img.ownerDocument.createElement("span"), {
 					title: t("media_emoji_load_failed"),
 					textContent: img.title,

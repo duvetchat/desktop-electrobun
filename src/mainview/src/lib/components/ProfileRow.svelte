@@ -6,18 +6,20 @@
 	import ProfileControls from "$lib/components/ProfileControls.svelte";
 	import StatusMenu from "$lib/components/StatusMenu.svelte";
 	import StatusDot from "$lib/components/StatusDot.svelte";
+	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import MediaControls from "$lib/components/MediaControls.svelte";
 	import Avatar from "$lib/components/ui/Avatar.svelte";
 	import { ownMobileOnly } from "$lib/api/ws/connection";
 	import { t } from "$lib/i18n";
 	import { STATUS_CHOICES, chosenStatus } from "$lib/status";
+	import { hasCustomStatus } from "$lib/custom-status";
 	import { userStatusToString } from "$lib/types";
 
 	// The profile row at the sidebar's foot (#357, S-07): who the user is (their avatar with its status, their name
-	// and the status they chose), which opens the status menu, with the microphone, deafen and Settings at its end
-	// (ProfileControls.svelte). Folded (`collapsed`), it is the edge's narrow column instead, which still stacks the
-	// media controls (with the voice the user is in and its Leave) and Settings under the avatar: the edge has no room
-	// for them elsewhere. It was UserStatusBar until the redesign split it.
+	// and the status they chose, or their custom status in place of Online), which opens the status menu, with the
+	// microphone, deafen and Settings at its end (ProfileControls.svelte). Folded (`collapsed`), it is the edge's narrow
+	// column instead, which still stacks the media controls (with the voice the user is in and its Leave) and Settings
+	// under the avatar: the edge has no room for them elsewhere. It was UserStatusBar until the redesign split it.
 	let { collapsed = false }: { collapsed?: boolean } = $props();
 
 	// The status the user chose, which everyone sees while they're connected.
@@ -77,7 +79,16 @@
 				<span class="text-duvet-ink truncate text-[13.5px] leading-tight font-semibold"
 					>{$currentUser.alias || $currentUser.username}</span
 				>
-				<span class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]">{myStatusLabel}</span>
+				<!-- Do not disturb, else the custom status they set, else Online. -->
+				{#if myChoice !== 2 && hasCustomStatus($currentUser)}
+					<CustomStatus
+						text={$currentUser.status_text}
+						emoji={$currentUser.status_emoji}
+						class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]"
+					/>
+				{:else}
+					<span class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]">{myStatusLabel}</span>
+				{/if}
 			</span>
 			<ChevronsUpDownIcon class="text-duvet-ink2 size-3.5 shrink-0" aria-hidden="true" />
 		</StatusMenu>

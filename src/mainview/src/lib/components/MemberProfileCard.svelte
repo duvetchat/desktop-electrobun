@@ -3,6 +3,7 @@
 	import type { MemberOnSidebar, Role } from "$lib/types";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import ProfileBio from "$lib/components/ProfileBio.svelte";
+	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import { Camera as CameraIcon, Trash2 as TrashIcon } from "@lucide/svelte";
 	import { userActivities } from "$lib/stores.svelte";
 	import { BADGES } from "$lib/badges";
@@ -184,6 +185,11 @@
 			<p class="text-duvet-ink2 mt-0.5 text-[12.5px] break-all">
 				@{member.raw_username}
 			</p>
+			<CustomStatus
+				text={member.status_text}
+				emoji={member.status_emoji}
+				class="text-duvet-ink mt-1.5 block text-[13px] leading-[1.4] break-words"
+			/>
 
 			{#if BADGES.some((b) => member.badges & b.flag)}
 				<div class="mt-2 flex gap-1">

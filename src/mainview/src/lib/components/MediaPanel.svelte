@@ -62,8 +62,13 @@
 		micsLoaded = true;
 	}
 
-	const micLabel = $derived(media.muted ? t("call_unmute") : t("call_mute"));
-	const micTip = $derived(media.canSpeak ? micLabel : t("call_cannot_speak"));
+	// A moderator's mute or deafen is in the button's name, as the button shows it held and can't take it off.
+	const micLabel = $derived(
+		media.serverMuted ? t("call_server_muted") : media.muted ? t("call_unmute") : t("call_mute"),
+	);
+	const micTip = $derived(
+		media.serverMuted ? t("call_server_muted") : media.canSpeak ? micLabel : t("call_cannot_speak"),
+	);
 	const blocked = $derived(videoBlockLabel(media.video, media.place?.kind));
 	const inVoice = $derived(media.place !== null);
 </script>
@@ -91,16 +96,16 @@
 				<MediaButton
 					label={micLabel}
 					tip={micTip}
-					keys={media.canSpeak ? keys.mute : undefined}
-					pressed={media.muted}
+					keys={media.canSpeak && !media.serverMuted ? keys.mute : undefined}
+					pressed={media.muted || media.serverMuted}
 					pressedTone="danger"
 					stateInName
-					disabled={!media.canSpeak}
+					disabled={!media.canSpeak || media.serverMuted}
 					triggerProps={props}
 					class="rounded-r-[3px]"
 					onclick={actions.toggleMute}
 				>
-					{#if media.muted}<MicOff size={16} />{:else}<Mic size={16} />{/if}
+					{#if media.muted || media.serverMuted}<MicOff size={16} />{:else}<Mic size={16} />{/if}
 				</MediaButton>
 			{/snippet}
 			{@render micList()}
@@ -127,14 +132,15 @@
 
 {#snippet deafen()}
 	<MediaButton
-		label={media.deafened ? t("call_undeafen") : t("call_deafen")}
-		keys={keys.deafen}
-		pressed={media.deafened}
+		label={media.serverDeafened ? t("call_server_deafened") : media.deafened ? t("call_undeafen") : t("call_deafen")}
+		keys={media.serverDeafened ? undefined : keys.deafen}
+		pressed={media.deafened || media.serverDeafened}
 		pressedTone="danger"
 		stateInName
+		disabled={media.serverDeafened}
 		onclick={actions.toggleDeafen}
 	>
-		{#if media.deafened}<HeadphoneOff size={16} />{:else}<Headphones size={16} />{/if}
+		{#if media.deafened || media.serverDeafened}<HeadphoneOff size={16} />{:else}<Headphones size={16} />{/if}
 	</MediaButton>
 {/snippet}
 

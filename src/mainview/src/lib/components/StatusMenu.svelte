@@ -3,20 +3,30 @@
 	import { DropdownMenu } from "bits-ui";
 	import type { Snippet } from "svelte";
 	import { Check } from "@lucide/svelte";
-	import { currentUser } from "$lib/stores.svelte";
+	import SmilePlusIcon from "$lib/components/ui/icons/SmilePlus.svelte";
+	import { currentUser, everyEmoji } from "$lib/stores.svelte";
 	import { setMyStatus } from "$lib/api/user";
 	import { getApiError } from "$lib/api/api";
 	import { t } from "$lib/i18n";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { STATUS_CHOICES, chosenStatus } from "$lib/status";
+	import { customStatusLabel, customStatusRequest, hasCustomStatus } from "$lib/custom-status";
 	import { userStatusToString, type ChosenStatus } from "$lib/types";
 	import StatusDot from "$lib/components/StatusDot.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import { MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
 
-	// The user panel's status menu: its trigger is the children, and it lists the statuses the user can choose.
+	// The user panel's status menu: its trigger is the children, and it lists the statuses the user can choose, then
+	// what sets their custom status (CustomStatusDialog, which the app's page holds).
 	let { children, class: className = "" }: { children: Snippet; class?: string } = $props();
 
 	const current = $derived(chosenStatus($currentUser?.status));
+	const hasStatus = $derived(hasCustomStatus($currentUser));
+	// The row shows the custom status in place of Online (ProfileRow), and its label reads it so.
+	const customLabel = $derived(
+		current !== 2 && $currentUser && hasStatus ? customStatusLabel($currentUser, $everyEmoji) : "",
+	);
+	const name = $derived($currentUser?.alias || $currentUser?.username || "");
 	let saving = $state(false);
 
 	async function choose(status: ChosenStatus) {
@@ -46,10 +56,9 @@
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger
 		class={className}
-		aria-label={t("status_menu_label", {
-			name: $currentUser?.alias || $currentUser?.username || "",
-			status: current === 2 ? "dnd" : "online",
-		})}
+		aria-label={customLabel
+			? t("status_menu_label_custom", { name, custom: customLabel })
+			: t("status_menu_label", { name, status: current === 2 ? "dnd" : "online" })}
 	>
 		{@render children()}
 	</DropdownMenu.Trigger>
@@ -87,6 +96,15 @@
 							{/if}
 						</DropdownMenu.Item>
 					{/each}
+					<MenuSeparator />
+					<DropdownMenu.Item class="{menuItemClass()} cursor-pointer" onSelect={() => customStatusRequest.set(true)}>
+						<span class="grid w-[18px] shrink-0 place-items-center">
+							<SmilePlusIcon size={15} class="text-duvet-ink2" aria-hidden="true" />
+						</span>
+						<span class="min-w-0 flex-1 truncate"
+							>{t("status_custom_menu", { state: hasStatus ? "set" : "unset" })}</span
+						>
+					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</div>
 		{/if}

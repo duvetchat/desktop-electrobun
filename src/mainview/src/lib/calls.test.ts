@@ -168,6 +168,10 @@ describe("voiceEndedNotice", () => {
 	test("with one, they can't be in that room any more: nothing moved anywhere", () => {
 		expect(voiceEndedNotice({ room_id: CONV, reason: "permissions" })).toBe("You can't be in this voice room anymore");
 	});
+
+	test("a moderator's disconnect says so, not that the voice moved (#672)", () => {
+		expect(voiceEndedNotice({ room_id: CONV, reason: "disconnected" })).toBe("You were disconnected from voice");
+	});
 });
 
 describe("callOngoingAction", () => {

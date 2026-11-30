@@ -126,6 +126,7 @@
 	import VoiceChannelView from "$lib/components/VoiceChannelView.svelte";
 	import type { MemberOnSidebar } from "$lib/types";
 	import { getAvatarURL } from "$lib/common/common";
+	import { customStatusOf } from "$lib/custom-status";
 	import { activityLine, shownActivities } from "$lib/activity";
 	import ChatIntro from "$lib/components/ChatIntro.svelte";
 	import ConversationState from "$lib/components/e2e/ConversationState.svelte";
@@ -325,6 +326,7 @@
 			is_owner: conversation.type === 2 && m.user_id === conversation.owner_id,
 			roles: [],
 			bio: m.user?.custom ?? "",
+			...customStatusOf(m.user),
 		})),
 	);
 	// A group's members column (#409), while its pane has room for it, which the bar's members button opens and closes.
