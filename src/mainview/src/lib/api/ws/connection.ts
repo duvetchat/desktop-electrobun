@@ -127,6 +127,7 @@ import {
 	type PlacedCall,
 } from "$lib/calls";
 import { withUserUpdate } from "$lib/friends";
+import { customStatusPatch } from "$lib/custom-status";
 import { sendAgain } from "$lib/resend";
 import { dropReplyTo, takeBack } from "$lib/drafts";
 import { sentBeforeCancel } from "$lib/uploads";
@@ -1282,8 +1283,10 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 		}
 		case "USER_UPDATE": {
 			const raw = payload.data;
-			// An API from before bios sends no custom: the one shown stays.
+			// An API from before bios sends no custom: the one shown stays. So does the custom status, from an API from before
+			// it.
 			const bio = raw.custom === undefined ? {} : { custom: raw.custom };
+			const status = customStatusPatch(raw);
 			const patch: Record<string, any> = {
 				username: raw.username,
 				alias: raw.alias,
@@ -1292,6 +1295,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 				flags: raw.flags,
 				badges: raw.badges,
 				...bio,
+				...status,
 			};
 			currentUser.update((u) => (u?.id === raw.id ? { ...u, ...patch } : u));
 			gatewaySpaces.update((spaces) =>
@@ -1344,6 +1348,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 										avatar: raw.avatar,
 										banner: raw.banner,
 										...bio,
+										...status,
 									},
 								}
 							: m,

@@ -14,10 +14,12 @@
 		PinOff as PinOffIcon,
 	} from "@lucide/svelte";
 	import GroupMark from "$lib/components/GroupMark.svelte";
+	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import NotificationSubmenu from "$lib/components/NotificationSubmenu.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import type { Conversation } from "$lib/api/conversations";
 	import { getAvatarURL } from "$lib/common/common";
+	import { hasCustomStatus } from "$lib/custom-status";
 	import { getUserMobileOnly, getUserOnlineStatus } from "$lib/api/ws/connection";
 	import { userStatusToString, type MemberOnSidebar } from "$lib/types";
 	import { groupChats } from "$lib/nav";
@@ -173,6 +175,13 @@
 								<PhoneCallIcon class="size-3 shrink-0" aria-hidden="true" />
 								<span class="truncate">{t("shell_in_a_call")}</span>
 							</span>
+						{:else if !typing && other?.user && hasCustomStatus(other.user)}
+							<!-- A DM's other person's custom status, in place of saying it's a direct message -->
+							<CustomStatus
+								text={other.user.status_text}
+								emoji={other.user.status_emoji}
+								class="truncate text-[12.5px] leading-[1.3] {unread ? 'text-duvet-ink' : 'text-duvet-ink2'}"
+							/>
 						{:else}
 							<span
 								class="truncate text-[12.5px] leading-[1.3] {typing

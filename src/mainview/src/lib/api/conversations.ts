@@ -22,6 +22,9 @@ export interface ConversationMember extends Partial<Presence> {
 		banner: string | null;
 		/** The bio. */
 		custom?: string;
+		/** The custom status (lib/custom-status.ts), each null when there's none. */
+		status_text?: string | null;
+		status_emoji?: string | null;
 		badges?: number;
 		is_bot?: boolean;
 	};

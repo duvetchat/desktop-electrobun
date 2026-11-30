@@ -35,6 +35,20 @@ describe("a saved profile shows everywhere at once", () => {
 		});
 	});
 
+	test("the custom status saved shows, and one the profile leaves out stays, as what saves the rest hands on none (#694)", () => {
+		const away = { ...user("u1"), status_text: "Away", status_emoji: "🌴" };
+		expect(withProfile(away, { ...saved, status_text: "Back soon", status_emoji: null })).toMatchObject({
+			status_text: "Back soon",
+			status_emoji: null,
+		});
+		expect(withProfile(away, saved)).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+		const spaces = [{ id: "s1", users: [away] }];
+		expect(profileInSpaces(spaces, { ...saved, status_text: null }, null)[0]!.users[0]).toMatchObject({
+			status_text: null,
+			status_emoji: "🌴",
+		});
+	});
+
 	test("each Space's member list has the new profile for them, their picture by its address, and nobody else's", () => {
 		const spaces = [
 			{ id: "s1", users: [user("u1"), user("u2")] },

@@ -533,6 +533,68 @@ describe("an owner handing on", () => {
 	});
 });
 
+// #694: a user's custom status shows wherever they do, as USER_UPDATE brings it.
+describe("a user's custom status", () => {
+	const SPACE = "01a15f8c-0000-7000-8000-0000000000ee";
+	const DM = conversation(60);
+	const profile = (id: string, username: string) => ({ id, username, alias: null, avatar: null, banner: null });
+	const user = (id: string, username: string, fields: Record<string, unknown> = {}) => ({
+		...profile(id, username),
+		...{ email_verified: true, custom: "", flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		...fields,
+	});
+	const update = (fields: Record<string, unknown>) => ({
+		...profile(ALICE, "alice"),
+		custom: "",
+		flags: 0,
+		badges: 0,
+		...fields,
+	});
+	// Alice in a Space and a DM with the user, and the user themselves, each with the custom status given.
+	function showing(status: Record<string, unknown>) {
+		stores.currentUser.set(user(ME, "me", status));
+		stores.gatewaySpaces.set([
+			{
+				...{ id: SPACE, name: "S", description: null, banner: null, owner_id: ME, locale: null },
+				...{ member_roles: {}, room_overwrites: [], rooms: [], members: [], roles: [], created_at: "", updated_at: "" },
+				users: [user(ALICE, "alice", status)],
+			},
+		]);
+		const member = { id: "m1", conversation_id: DM, user_id: ALICE, created_at: "", updated_at: "" };
+		stores.conversations.set([
+			{
+				...{ id: DM, type: 1, name: null, owner_id: ME, created_at: "", updated_at: "", deleted_at: null },
+				members: [{ ...member, user: { ...profile(ALICE, "alice"), ...status } }],
+			},
+		]);
+	}
+	const shown = () => ({
+		inSpace: get(stores.gatewaySpaces)[0]!.users.find((u) => u.id === ALICE),
+		inDM: get(stores.conversations).find((c) => c.id === DM)?.members[0]?.user,
+	});
+
+	test("comes with USER_UPDATE to their Spaces' users and their conversations' members, and to the user's own", () => {
+		showing({});
+		deliver("USER_UPDATE", update({ status_text: "Away", status_emoji: "🌴" }));
+		expect(shown().inSpace).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+		expect(shown().inDM).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+
+		deliver("USER_UPDATE", { ...update({ status_text: "Back soon", status_emoji: null }), id: ME, username: "me" });
+		expect(get(stores.currentUser)).toMatchObject({ status_text: "Back soon", status_emoji: null });
+	});
+
+	test("stays through an update from an API from before custom statuses, and goes with one that clears it", () => {
+		showing({ status_text: "Away", status_emoji: "🌴" });
+		deliver("USER_UPDATE", update({ alias: "Alice" }));
+		expect(shown().inSpace).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+		expect(shown().inDM).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+
+		deliver("USER_UPDATE", update({ status_text: null, status_emoji: null }));
+		expect(shown().inSpace).toMatchObject({ status_text: null, status_emoji: null });
+		expect(shown().inDM).toMatchObject({ status_text: null, status_emoji: null });
+	});
+});
+
 // A message moves its conversation up the list, as the API orders it, whatever it notifies.
 describe("a conversation's message", () => {
 	test("moves its conversation to the top of the list", () => {

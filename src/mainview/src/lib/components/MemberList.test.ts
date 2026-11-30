@@ -66,6 +66,8 @@ describe("a long members list", () => {
 		is_bot: false,
 		is_owner: false,
 		bio: "",
+		status_text: null,
+		status_emoji: null,
 		roles: [],
 	});
 

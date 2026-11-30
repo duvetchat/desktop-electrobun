@@ -1,4 +1,5 @@
 import { getAvatarURL } from "$lib/common/common";
+import { customStatusOf } from "$lib/custom-status";
 import { t } from "$lib/i18n";
 import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
@@ -608,6 +609,10 @@ export interface GatewayUser {
 	avatar: string | null;
 	banner: string | null;
 	custom: string;
+	/** The custom status (lib/custom-status.ts): a line of text, and a Unicode emoji or a custom emoji's ID, each null
+	 * when there's none. An API or a gateway from before custom statuses leaves both out. */
+	status_text?: string | null;
+	status_emoji?: string | null;
 	flags: number;
 	badges: number;
 	is_bot: boolean;
@@ -876,6 +881,10 @@ export interface UserUpdateEvent {
 	banner: string | null;
 	/** The bio, "" when there's none. */
 	custom: string;
+	/** The custom status, each null when there's none. An API from before custom statuses leaves both out, and the one
+	 * shown stays. */
+	status_text?: string | null;
+	status_emoji?: string | null;
 	flags: number;
 	badges: number;
 }
@@ -1818,6 +1827,9 @@ export interface MemberOnSidebar {
 	roles: Role[];
 	/** The user's bio (their custom), "" when they have none. */
 	bio: string;
+	/** Their custom status (customStatusOf, lib/custom-status.ts), each null when they have none. */
+	status_text: string | null;
+	status_emoji: string | null;
 }
 
 /** How a status_id shows: online, do not disturb, or else offline. */
@@ -1857,6 +1869,7 @@ export function gatewaySpaceToMembers(
 				is_bot: u.is_bot ?? false,
 				is_owner: u.id === space.owner_id,
 				bio: u.custom ?? "",
+				...customStatusOf(u),
 				roles: (space.member_roles[u.id] ?? [])
 					.map((roleId) => roleOf.get(roleId))
 					.filter(Boolean)
