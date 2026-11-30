@@ -1,6 +1,6 @@
 {
   "name": "@duvet/desktop",
-  "version": "1.2.10",
+  "version": "1.2.11",
   "scripts": {
     "start": "bun run --cwd ./src/mainview build --mode development && electrobun dev",
     "dev": "electrobun dev --watch",
