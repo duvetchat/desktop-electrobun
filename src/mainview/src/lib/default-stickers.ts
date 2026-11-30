@@ -10,7 +10,8 @@ import type { DefaultSticker, DefaultStickerManifest } from "$lib/types";
 //
 // A default sticker's picture is an SVG animated with CSS, which the API serves itself; the app fetches each file once
 // and draws it from memory (a blob: URL), so a sticker on screen many times is one request, and each theme's picture is
-// at hand when the theme changes.
+// at hand when the theme changes. The packs' list is kept an hour, as the API lets it be, and asked for again early for
+// a sticker it doesn't have; one it still doesn't have is drawn from its files by name.
 
 /** A default sticker's ID: its pack's and its own, lower-case letters, digits and hyphens. */
 const DEFAULT_STICKER_ID = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/;
@@ -54,22 +55,62 @@ export function stickerRow(sticker: string | null | undefined): {
 }
 
 let manifest: Promise<DefaultStickerManifest> | null = null;
+let manifestAt = 0;
+let missRefetchAt = 0;
+
+/** How long the manifest is kept before it's asked for again: the hour the API lets it be kept, so a new pack shows. */
+export const MANIFEST_MAX_AGE_MS = 60 * 60 * 1000;
+/** A sticker the manifest doesn't have asks for it again at most this often (a newer pack than the one kept). */
+const MISS_REFETCH_MS = 60 * 1000;
 
 /**
- * The default packs, asked for once (with no session: the API answers anyone) and kept while the app runs; a failure
- * isn't kept, so the next call asks again.
+ * The default packs, asked for with no session (the API answers anyone) and kept for MANIFEST_MAX_AGE_MS, or asked for
+ * again at once when fresh; a failure isn't kept, so the next call asks again.
  */
-export function loadDefaultStickers(fetcher: typeof fetch = fetch): Promise<DefaultStickerManifest> {
-	manifest ??= fetcher(`${getHostURL()}/api/stickers/default`)
+export function loadDefaultStickers(
+	fetcher: typeof fetch = fetch,
+	{ fresh = false, now = Date.now() }: { fresh?: boolean; now?: number } = {},
+): Promise<DefaultStickerManifest> {
+	if (manifest && !fresh && now - manifestAt < MANIFEST_MAX_AGE_MS) return manifest;
+	manifestAt = now;
+	const asked: Promise<DefaultStickerManifest> = fetcher(`${getHostURL()}/api/stickers/default`)
 		.then((res): Promise<DefaultStickerManifest> => {
 			if (!res.ok) throw new Error(`default stickers: ${res.status}`);
 			return res.json();
 		})
-		.catch((e) => {
-			manifest = null;
+		.catch((e: unknown) => {
+			if (manifest === asked) manifest = null;
 			throw e;
 		});
-	return manifest;
+	manifest = asked;
+	return asked;
+}
+
+/** A default sticker by its ID alone, for one the manifest doesn't have: its files by their names, which the API serves. */
+export function stickerByName(id: string): DefaultSticker {
+	const files = (suffix: string) => ({
+		light: `/stickers/${id}/light${suffix}`,
+		dark: `/stickers/${id}/dark${suffix}`,
+	});
+	return { id, name: "", tags: [], files: { svg: files(".svg"), webp: files(".webp"), still: files(".still.webp") } };
+}
+
+/**
+ * The default sticker of id, as a message names it: the manifest's; else, once a minute at most, the manifest asked for
+ * again (a pack newer than the one kept); else the sticker by its files' names (known: false), which the API serves
+ * if it has it.
+ */
+export async function resolveDefaultSticker(
+	id: string,
+	fetcher: typeof fetch = fetch,
+	now = Date.now(),
+): Promise<{ sticker: DefaultSticker; known: boolean }> {
+	let found = defaultSticker(await loadDefaultStickers(fetcher, { now }), id);
+	if (!found && now - missRefetchAt >= MISS_REFETCH_MS) {
+		missRefetchAt = now;
+		found = defaultSticker(await loadDefaultStickers(fetcher, { fresh: true, now }), id);
+	}
+	return found ? { sticker: found, known: true } : { sticker: stickerByName(id), known: false };
 }
 
 /** The default sticker of id in the manifest, or undefined when no pack has it. */
@@ -122,6 +163,8 @@ export function stickerPicture(
 /** Forgets what was fetched (tests). */
 export function forgetDefaultStickers() {
 	manifest = null;
+	manifestAt = 0;
+	missRefetchAt = 0;
 	for (const picture of pictures.values())
 		void picture.then(
 			(url) => URL.revokeObjectURL(url),

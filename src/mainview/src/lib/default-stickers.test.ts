@@ -5,6 +5,8 @@ import {
 	isDefaultStickerId,
 	isSticker,
 	loadDefaultStickers,
+	MANIFEST_MAX_AGE_MS,
+	resolveDefaultSticker,
 	searchDefaultStickers,
 	stickerFields,
 	stickerOf,
@@ -100,4 +102,39 @@ test("a sticker's picture for each theme is its SVG, fetched once and drawn from
 	await expect(stickerPicture(lol, "light", fetcher)).rejects.toThrow("404");
 	await expect(stickerPicture(lol, "light", fetcher)).rejects.toThrow("404");
 	expect(asked.filter((u) => u.includes("lol"))).toHaveLength(2);
+});
+
+test("the manifest is kept an hour, then asked for again, and at once when fresh", async () => {
+	const { fetcher, asked } = fakeFetch(() => Response.json(manifest));
+	await loadDefaultStickers(fetcher, { now: 1000 });
+	await loadDefaultStickers(fetcher, { now: 1000 + MANIFEST_MAX_AGE_MS - 1 });
+	expect(asked).toHaveLength(1);
+	await loadDefaultStickers(fetcher, { now: 1000 + MANIFEST_MAX_AGE_MS });
+	expect(asked).toHaveLength(2);
+	await loadDefaultStickers(fetcher, { fresh: true, now: 1000 + MANIFEST_MAX_AGE_MS + 1 });
+	expect(asked).toHaveLength(3);
+});
+
+test("a sticker the manifest lacks asks for it again once, then is drawn from its files by name", async () => {
+	const newer: DefaultStickerManifest = {
+		packs: [
+			{ id: "cat", name: "Cat", stickers: [{ id: "cat/wave", name: "Cat waving", tags: [], files: files("x") }] },
+		],
+	};
+	let answer = manifest;
+	const { fetcher, asked } = fakeFetch(() => Response.json(answer));
+	expect(await resolveDefaultSticker("ghost/lol", fetcher, 0)).toEqual({ sticker: lol, known: true });
+	expect(asked).toHaveLength(1);
+
+	// A pack newer than the one kept: the manifest is asked for again, and has it.
+	answer = newer;
+	const cat = await resolveDefaultSticker("cat/wave", fetcher, 70_000);
+	expect([cat.known, cat.sticker.name]).toEqual([true, "Cat waving"]);
+	expect(asked).toHaveLength(2);
+
+	// One nobody has: within the minute it isn't asked for again, and it's drawn by its files' names.
+	const gone = await resolveDefaultSticker("dog/sit", fetcher, 80_000);
+	expect(gone.known).toBe(false);
+	expect(gone.sticker.files.svg.dark).toBe("/stickers/dog/sit/dark.svg");
+	expect(asked).toHaveLength(2);
 });

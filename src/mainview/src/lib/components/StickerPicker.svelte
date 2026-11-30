@@ -29,6 +29,8 @@
 	} = $props();
 
 	let loaded = $state<DefaultStickerPack[]>([]);
+	// Whether the default packs are still on their way: the picker says it has no stickers only once they came.
+	let loading = $state(true);
 	$effect(() => {
 		if (given) return;
 		let live = true;
@@ -36,7 +38,10 @@
 			.then((m) => {
 				if (live) loaded = m.packs;
 			})
-			.catch(() => {}); // the Spaces' stickers still show; the next opening asks again
+			.catch(() => {}) // the Spaces' stickers still show; the next opening asks again
+			.finally(() => {
+				if (live) loading = false;
+			});
 		return () => {
 			live = false;
 		};
@@ -70,7 +75,9 @@
 
 	<!-- Sticker grid -->
 	<div class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-2">
-		{#if groups.length === 0 && packs.length === 0}
+		{#if groups.length === 0 && packs.length === 0 && loading && !given}
+			<div class="h-full" aria-busy="true"></div>
+		{:else if groups.length === 0 && packs.length === 0}
 			<div class="text-duvet-ink2 flex h-full flex-col items-center justify-center gap-2 text-center">
 				<StickerIcon size={32} strokeWidth={1.5} aria-hidden="true" />
 				<p class="text-xs">{t("media_sticker_empty")}</p>
