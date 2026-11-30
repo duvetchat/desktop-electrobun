@@ -1,7 +1,9 @@
 # Deploys main to the production VPS (duvet.chat) on every push to it; by hand from the Actions tab
 # too, which deploys main whatever branch it's started from. CI already ran on the pull request.
-# DEPLOY_SSH_KEY can only run /usr/local/bin/duvet-deploy on the VPS (the forced command of its
-# entry in root's authorized_keys), which pulls main and rebuilds the service named after this repo.
+# The page is built here and handed to the VPS whole (#704): vite build ran out of memory on the
+# VPS's 2 GB. DEPLOY_SSH_KEY can only run /usr/local/bin/duvet-deploy there (the forced command of
+# its entry in root's authorized_keys), whose desktop-electrobun-web mode takes the build as a tar on
+# its standard input and puts it in place of the web it serves.
 name: Deploy
 
 on:
@@ -12,7 +14,7 @@ on:
 permissions:
   contents: read
 
-# Never cancelled halfway through a build: a newer push waits for the running deploy instead. The
+# Never cancelled halfway through a deploy: a newer push waits for the running one instead. The
 # VPS also takes one deploy at a time across the repos.
 concurrency:
   group: ${{ github.workflow }}
@@ -24,6 +26,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # main, whatever branch a run by hand starts from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      # svelte-kit starts with node (its shebang), as in CI's check job.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      # The root packages hold electrobun/view, which the page imports; --ignore-scripts skips the
+      # native binaries the page has no use for.
+      - name: Build the page
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          cd src/mainview
+          bun install --frozen-lockfile
+          bun run build
+          test -s build/index.html && test -s build/app.html
       - name: Deploy on the VPS
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -33,4 +55,5 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
           chmod 600 ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 root@server.duvet.chat "${{ github.event.repository.name }}"
+          tar -C src/mainview/build -cz . |
+            ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 root@server.duvet.chat desktop-electrobun-web
