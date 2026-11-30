@@ -75,7 +75,7 @@ describe("a pinned chat", () => {
 	currentUser.set({
 		...user(ME, "Me"),
 		email_verified: true,
-		custom: "",
+		bio: null,
 		flags: 0,
 		badges: 0,
 		is_bot: false,

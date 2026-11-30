@@ -77,7 +77,7 @@ describe("an author the client doesn't know", () => {
 			alias: null,
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 			flags: 0,
 			badges: 0,
 			is_bot: false,

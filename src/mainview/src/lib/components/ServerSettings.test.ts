@@ -40,7 +40,7 @@ test("a screen that mounts open starts with what it edits, so nothing reads as c
 	for (const field of [
 		'username = $state(opensAs?.username ?? "")',
 		'alias = $state(opensAs?.alias ?? "")',
-		'bio = $state(opensAs?.custom ?? "")',
+		'bio = $state(opensAs?.bio ?? "")',
 	]) {
 		expect(user).toContain(`let ${field};`);
 	}

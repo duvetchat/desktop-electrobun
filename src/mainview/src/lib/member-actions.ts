@@ -93,7 +93,7 @@ export async function changeDisplayName(): Promise<void> {
 			alias: saved.alias ?? null,
 			avatar: saved.avatar ?? null,
 			banner: saved.banner ?? null,
-			custom: saved.custom ?? "",
+			bio: saved.bio ?? null,
 		});
 	} catch (err) {
 		toast(getApiError(err, t("people_display_name_failed")), "error");

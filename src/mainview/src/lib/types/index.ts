@@ -617,7 +617,8 @@ export interface GatewayUser {
 	alias: string | null;
 	avatar: string | null;
 	banner: string | null;
-	custom: string;
+	/** The bio, null when there's none. */
+	bio: string | null;
 	/** The custom status (lib/custom-status.ts): a line of text, and a Unicode emoji or a custom emoji's ID, each null
 	 * when there's none. An API or a gateway from before custom statuses leaves both out. */
 	status_text?: string | null;
@@ -933,8 +934,8 @@ export interface UserUpdateEvent {
 	alias: string | null;
 	avatar: string | null;
 	banner: string | null;
-	/** The bio, "" when there's none. */
-	custom: string;
+	/** The bio, null when there's none. */
+	bio: string | null;
 	/** The custom status, each null when there's none. An API from before custom statuses leaves both out, and the one
 	 * shown stays. */
 	status_text?: string | null;
@@ -1933,7 +1934,7 @@ export function gatewaySpaceToMembers(
 				badges: u.badges ?? 0,
 				is_bot: u.is_bot ?? false,
 				is_owner: u.id === space.owner_id,
-				bio: u.custom ?? "",
+				bio: u.bio ?? "",
 				...customStatusOf(u),
 				roles: (space.member_roles[u.id] ?? [])
 					.map((roleId) => roleOf.get(roleId))

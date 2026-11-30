@@ -1297,9 +1297,8 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 		}
 		case "USER_UPDATE": {
 			const raw = payload.data;
-			// An API from before bios sends no custom: the one shown stays. So does the custom status, from an API from before
-			// it.
-			const bio = raw.custom === undefined ? {} : { custom: raw.custom };
+			// An API from before bios sends no bio: the one shown stays. So does the custom status, from an API from before it.
+			const bio = raw.bio === undefined ? {} : { bio: raw.bio };
 			const status = customStatusPatch(raw);
 			const patch: Record<string, any> = {
 				username: raw.username,

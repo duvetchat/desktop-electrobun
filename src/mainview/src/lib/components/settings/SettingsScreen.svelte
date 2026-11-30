@@ -958,7 +958,7 @@
 	const opensAs = untrack(() => (open ? $currentUser : null));
 	let username = $state(opensAs?.username ?? "");
 	let alias = $state(opensAs?.alias ?? "");
-	let bio = $state(opensAs?.custom ?? "");
+	let bio = $state(opensAs?.bio ?? "");
 	let saving = $state(false);
 	// How far a new avatar or banner has gone up while the profile saves, in percent, which Save says: null until its
 	// first progress, and while nothing new goes up.
@@ -977,7 +977,7 @@
 		if (open && $currentUser) {
 			username = $currentUser.username ?? "";
 			alias = $currentUser.alias ?? "";
-			bio = $currentUser.custom ?? "";
+			bio = $currentUser.bio ?? "";
 			saveFailure = null;
 			saveSuccess = false;
 		}
@@ -1502,7 +1502,7 @@
 		$currentUser !== null &&
 			(username !== ($currentUser.username ?? "") ||
 				alias !== ($currentUser.alias ?? "") ||
-				bio.trim() !== ($currentUser.custom ?? "") ||
+				bio.trim() !== ($currentUser.bio ?? "") ||
 				hasImageChanges),
 	);
 
@@ -1520,7 +1520,7 @@
 				const form = new FormData();
 				form.append("username", username.trim() || $currentUser!.username);
 				form.append("alias", alias.trim() || "");
-				form.append("custom", bio.trim());
+				form.append("bio", bio.trim());
 
 				if (pendingAvatar instanceof File) {
 					form.append("avatar", pendingAvatar);
@@ -1547,7 +1547,7 @@
 				updated = await updateUser({
 					username: username.trim() || $currentUser!.username,
 					alias: alias.trim() || null,
-					custom: bio.trim(),
+					bio: bio.trim() || null,
 				});
 			}
 
@@ -1560,7 +1560,7 @@
 				alias: updated.alias ?? null,
 				avatar: updated.avatar ?? null,
 				banner: updated.banner ?? null,
-				custom: updated.custom ?? "",
+				bio: updated.bio ?? null,
 			});
 
 			saveSuccess = true;
@@ -1577,7 +1577,7 @@
 		if (!$currentUser) return;
 		username = $currentUser.username ?? "";
 		alias = $currentUser.alias ?? "";
-		bio = $currentUser.custom ?? "";
+		bio = $currentUser.bio ?? "";
 		resetImageStages();
 		saveFailure = null;
 	}
