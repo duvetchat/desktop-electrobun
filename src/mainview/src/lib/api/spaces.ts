@@ -82,8 +82,10 @@ export async function updateSpace(
 	if (hasFiles || data.remove_banner || data.remove_icon) {
 		const form = new FormData();
 		if (data.name) form.append("name", data.name);
-		if (data.description !== undefined && data.description !== null) form.append("description", data.description);
-		if (data.locale !== undefined && data.locale !== null) form.append("locale", data.locale);
+		// A field the save clears goes empty, which the API clears as it does a JSON null (api#448); one the save doesn't
+		// touch is left out, which the API keeps.
+		if (data.description !== undefined) form.append("description", data.description ?? "");
+		if (data.locale !== undefined) form.append("locale", data.locale ?? "");
 		if (data.banner instanceof File) form.append("banner", data.banner);
 		if (data.icon instanceof File) form.append("icon", data.icon);
 		if (data.remove_banner) form.append("remove_banner", "true");

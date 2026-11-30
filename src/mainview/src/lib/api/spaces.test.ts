@@ -60,6 +60,19 @@ test("and in the form that carries a new icon", async () => {
 	expect(forms[0]!.get("default_notifications")).toBe("0");
 });
 
+// #698: a save that also changes an image goes as a form, where a cleared description or locale is an empty field (the
+// API clears it), and one the save doesn't touch isn't there (the API keeps it).
+test("its form sends a cleared description or locale empty, and leaves out one the save doesn't touch", async () => {
+	const icon = new File([new Uint8Array(4)], "icon.png");
+	await updateSpace(SPACE, { icon, description: null, locale: null });
+	await updateSpace(SPACE, { icon, name: "Harbour" });
+	await updateSpace(SPACE, { icon, description: "Boats", locale: "en-GB" });
+	expect(forms).toHaveLength(3);
+	expect([forms[0]!.get("description"), forms[0]!.get("locale")]).toEqual(["", ""]);
+	expect([forms[1]!.has("description"), forms[1]!.has("locale")]).toEqual([false, false]);
+	expect([forms[2]!.get("description"), forms[2]!.get("locale")]).toEqual(["Boats", "en-GB"]);
+});
+
 // #380: a Space's settings load its every page of members. The API gives 100 a page at most (GetSpaceMembersForUser),
 // half the requests of the 50 it gives by default.
 test("a page of a Space's members asks for as many as the API gives", async () => {
