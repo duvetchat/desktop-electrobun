@@ -80,6 +80,11 @@ test("the main window's page asks for it, and a failure stays in the log", () =>
 	);
 });
 
+// A reload or a sign-out while a stream filled the screen never told Bun it went: the window stayed full screen.
+test("a page that loads leaves the stream's full screen", () => {
+	expect(index).toMatch(/win\.webview\.on\("dom-ready", \(\) => \{\s*try \{\s*streamScreen\.set\(false\);\s*\} catch/);
+});
+
 // Kept, the window would open full screen the next time, with no stream to leave it by, or at the display's size: the
 // window keeper keeps neither (main-window.test.ts), as it's told the window is full screen for a stream.
 test("full screen for a stream isn't kept as the window's own", () => {

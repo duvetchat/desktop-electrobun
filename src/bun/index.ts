@@ -585,6 +585,15 @@ if (appkit) {
 
 // The window, full screen while a stream fills its page.
 const streamScreen = streamFullScreen(win, currentOS);
+// A page that loads (a reload, signing out) has no stream filling it, and the page before never said its own went: the
+// window goes back as it was.
+win.webview.on("dom-ready", () => {
+	try {
+		streamScreen.set(false);
+	} catch (err) {
+		console.error("[window] the window didn't leave a stream's full screen:", err);
+	}
+});
 
 // Where the window is and how, kept as it moves, is resized and closes (main-window.ts), for the next time it opens.
 const mainWindowKeeper = new MainWindowKeeper(
