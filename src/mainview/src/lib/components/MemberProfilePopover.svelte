@@ -26,6 +26,7 @@
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import ActivityList from "$lib/components/ActivityList.svelte";
 	import ProfileBio from "$lib/components/ProfileBio.svelte";
+	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import StatusDot from "$lib/components/StatusDot.svelte";
 	import OverlayLayer from "$lib/components/OverlayLayer.svelte";
 	import { GLASS, OVERLINE, buttonClass, menuItemClass } from "$lib/components/ui/recipes";
@@ -365,6 +366,11 @@
 								<p class="text-duvet-ink2 mt-0.5 text-[12.5px] select-text">
 									@{member.raw_username}
 								</p>
+								<CustomStatus
+									text={member.status_text}
+									emoji={member.status_emoji}
+									class="text-duvet-ink mt-1.5 block text-[13px] leading-[1.4] break-words select-text"
+								/>
 
 								{#if BADGES.some((b) => member.badges & b.flag)}
 									<div class="mt-2 flex gap-1">

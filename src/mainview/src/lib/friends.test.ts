@@ -128,6 +128,8 @@ describe("friendMember", () => {
 		is_owner: false,
 		roles: [],
 		bio: "Hi",
+		status_text: null,
+		status_emoji: null,
 	};
 
 	test("is a friend's profile card, from user, with the status they show", () => {
@@ -137,6 +139,15 @@ describe("friendMember", () => {
 
 	test("shows a phone for them when they're connected only from the mobile app (#82)", () => {
 		expect(friendMember(friendship(me, "ana", other(ana)), me, "online", true)).toEqual({ ...card, mobile_only: true });
+	});
+
+	test("shows the custom status they set (#694)", () => {
+		const away = user("ana", { ...ana, status_text: "Away", status_emoji: "🌴" });
+		expect(friendMember(friendship(me, "ana", other(away)), me, "online", false)).toEqual({
+			...card,
+			status_text: "Away",
+			status_emoji: "🌴",
+		});
 	});
 
 	test("is the profile card of whoever sent a request received", () => {
@@ -185,6 +196,20 @@ describe("withUserUpdate", () => {
 		const [updated] = withUserUpdate([friendship(me, "ana", other(ana))], anaUpdate({ custom: undefined }), me);
 		expect(updated!.user?.custom).toBe("Hi");
 		expect(updated!.user?.alias).toBe("Ana B.");
+	});
+
+	test("gives the friend the custom status the update carries, and keeps theirs when it has none (#694)", () => {
+		const [set] = withUserUpdate(
+			[friendship(me, "ana", other(ana))],
+			anaUpdate({ status_text: "Away", status_emoji: "🌴" }),
+			me,
+		);
+		expect(set!.user).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+		const [cleared] = withUserUpdate([set!], anaUpdate({ status_text: null, status_emoji: null }), me);
+		expect(cleared!.user).toMatchObject({ status_text: null, status_emoji: null });
+		// An API from before custom statuses sends neither: the one shown stays.
+		const [kept] = withUserUpdate([set!], anaUpdate(), me);
+		expect(kept!.user).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
 	});
 
 	test("from an API from before user: updates the user_* fields of the side that isn't the user", () => {
