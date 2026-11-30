@@ -5,7 +5,7 @@ import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
 import type { Conversation, DirectMessage } from "$lib/api/conversations";
 import { drawnAs } from "$lib/e2e/conventions";
-import { isSticker } from "$lib/default-stickers";
+import { isSticker, stickerOf, stickerRow } from "$lib/default-stickers";
 import { drawnRow, shownOf, type MessageContent, type ShownMessage } from "$lib/e2e/engine/content";
 import { shownFile, type SealedFile } from "$lib/e2e/engine/files";
 import type { UserActivity } from "$lib/stores.svelte";
@@ -1680,6 +1680,11 @@ export function directMessageToMessage(
 	const held = msg.seq === undefined ? null : shownOf(content, msg.id, msg.author_id);
 	const files = held ? heldFiles(held, msg) : null;
 	const voice = held && files && drawnAs({ text: held.text, attachments: files.map(saidOf) }, isSticker(msg));
+	// A sticker goes in the clear beside an empty envelope (#721): only the one of a row this device holds as that, or of
+	// the person's own sent without text and not read yet. Beside text or files, or before the row is held, it's the
+	// server's word alone.
+	const ownSticker = !held && content.typed(msg.id, msg.author_id) === "";
+	const sticker = voice === "sticker" || ownSticker ? stickerOf(msg) : undefined;
 	return {
 		id: msg.id,
 		// Only a text or voice row has text, the device's (heldText): a notice's words come from its own fields.
@@ -1706,8 +1711,7 @@ export function directMessageToMessage(
 		attachments: msg.seq !== undefined ? files : written ? ownFiles(msg) : null,
 		reactions: mergedByKey(msg.reactions),
 		embeds: null,
-		sticker_attachment_id: msg.sticker_attachment_id ?? null,
-		default_sticker_id: msg.default_sticker_id ?? null,
+		...stickerRow(sticker),
 		pinned_at: msg.pinned_at ?? null,
 		call: msg.call,
 		history_share: msg.history_share,
