@@ -78,28 +78,35 @@
 			</MediaButton>
 		{/if}
 		<MediaButton
-			label={media.muted ? t("call_unmute") : t("call_mute")}
-			tip={media.canSpeak ? (media.muted ? t("call_unmute") : t("call_mute")) : t("call_cannot_speak")}
-			pressed={media.muted}
+			label={media.serverMuted ? t("call_server_muted") : media.muted ? t("call_unmute") : t("call_mute")}
+			tip={media.serverMuted
+				? t("call_server_muted")
+				: media.canSpeak
+					? media.muted
+						? t("call_unmute")
+						: t("call_mute")
+					: t("call_cannot_speak")}
+			pressed={media.muted || media.serverMuted}
 			pressedTone="danger"
 			stateInName
-			disabled={!media.canSpeak}
+			disabled={!media.canSpeak || media.serverMuted}
 			shape="square"
 			side="right"
 			onclick={actions.toggleMute}
 		>
-			{#if media.muted}<MicOff size={16} />{:else}<Mic size={16} />{/if}
+			{#if media.muted || media.serverMuted}<MicOff size={16} />{:else}<Mic size={16} />{/if}
 		</MediaButton>
 		<MediaButton
-			label={media.deafened ? t("call_undeafen") : t("call_deafen")}
-			pressed={media.deafened}
+			label={media.serverDeafened ? t("call_server_deafened") : media.deafened ? t("call_undeafen") : t("call_deafen")}
+			pressed={media.deafened || media.serverDeafened}
 			pressedTone="danger"
 			stateInName
+			disabled={media.serverDeafened}
 			shape="square"
 			side="right"
 			onclick={actions.toggleDeafen}
 		>
-			{#if media.deafened}<HeadphoneOff size={16} />{:else}<Headphones size={16} />{/if}
+			{#if media.deafened || media.serverDeafened}<HeadphoneOff size={16} />{:else}<Headphones size={16} />{/if}
 		</MediaButton>
 		{#if media.place}
 			<MediaButton

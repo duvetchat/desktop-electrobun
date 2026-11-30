@@ -1,13 +1,20 @@
 <script lang="ts">
 	import { SvelteMap, SvelteSet } from "svelte/reactivity";
 	import {
+		ArrowRightLeft,
 		AtSign,
 		BadgeCheck,
 		Ban,
 		Copy,
 		Crown,
+		HeadphoneOff,
+		Headphones,
 		History,
 		MessageCircle,
+		Mic,
+		MicOff,
+		PhoneOff,
+		Volume2,
 		Pencil,
 		Phone,
 		Shield,
@@ -20,6 +27,7 @@
 		UserX,
 	} from "@lucide/svelte";
 	import { getApiError } from "$lib/api/api";
+	import { moderateVoice, type VoiceModeration } from "$lib/api/moderation";
 	import { assignRoleToMember, removeRoleFromMember } from "$lib/api/roles";
 	import { isStaff } from "$lib/badges";
 	import { t } from "$lib/i18n";
@@ -111,6 +119,7 @@
 		items.profile || items.mention || items.message || items.call || items.shareHistory || items.verify,
 		items.friend !== null,
 		items.roles.length > 0 || items.displayName,
+		!!items.voice,
 		items.transfer || !!items.moderation || items.removeFromGroup,
 		true,
 		items.staff,
@@ -143,6 +152,17 @@
 			toast(getApiError(err, fallback), "error");
 		} finally {
 			changing.delete(role.id);
+		}
+	}
+
+	// Their voice, as a moderator changes it (#672): the gateway's VOICE_STATE_UPDATE shows it, and a refusal the API's
+	// reason.
+	async function changeVoice(change: VoiceModeration) {
+		if (!space || !person.memberId) return;
+		try {
+			await moderateVoice(space.id, person.memberId, change);
+		} catch (err) {
+			toast(getApiError(err, t("people_voice_failed", { name: person.name })), "error");
 		}
 	}
 
@@ -202,6 +222,34 @@
 {/if}
 
 {#if lineBefore(3)}<MenuSeparator />{/if}
+{#if items.voice}
+	{@const voice = items.voice}
+	{#if voice.mute}
+		<MenuItem icon={voice.muted ? Mic : MicOff} onSelect={() => void changeVoice({ muted: !voice.muted })}>
+			{t("people_menu_voice_mute", { state: voice.muted ? "held" : "free" })}
+		</MenuItem>
+		<MenuItem
+			icon={voice.deafened ? Headphones : HeadphoneOff}
+			onSelect={() => void changeVoice({ deafened: !voice.deafened })}
+		>
+			{t("people_menu_voice_deafen", { state: voice.deafened ? "held" : "free" })}
+		</MenuItem>
+	{/if}
+	{#if voice.moveTo.length > 0}
+		<MenuSub label={t("people_menu_voice_move")} icon={ArrowRightLeft}>
+			{#each voice.moveTo as room (room.id)}
+				<MenuItem icon={Volume2} onSelect={() => void changeVoice({ room_id: room.id })}>{room.name}</MenuItem>
+			{/each}
+		</MenuSub>
+	{/if}
+	{#if voice.disconnect}
+		<MenuItem icon={PhoneOff} danger onSelect={() => void changeVoice({ room_id: null })}>
+			{t("people_menu_voice_disconnect")}
+		</MenuItem>
+	{/if}
+{/if}
+
+{#if lineBefore(4)}<MenuSeparator />{/if}
 {#if items.transfer && space}
 	{@const owned = space}
 	<MenuItem icon={Crown} onSelect={() => void transferSpace(owned, person)}>{t("space_transfer")}</MenuItem>
@@ -228,12 +276,12 @@
 	</MenuItem>
 {/if}
 
-{#if lineBefore(4)}<MenuSeparator />{/if}
+{#if lineBefore(5)}<MenuSeparator />{/if}
 <MenuItem icon={Copy} onSelect={() => void navigator.clipboard.writeText(person.id).catch(console.error)}>
 	{t("people_menu_copy_id")}
 </MenuItem>
 
-{#if lineBefore(5) && person.flags}
+{#if lineBefore(6) && person.flags}
 	{@const { flags, badges } = person.flags}
 	<MenuSeparator />
 	<MenuItem icon={BadgeCheck} onSelect={() => userFlagsRequest.set({ id: person.id, flags, badges })}>

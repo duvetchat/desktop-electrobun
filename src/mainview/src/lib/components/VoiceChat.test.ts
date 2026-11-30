@@ -30,13 +30,33 @@ test("a microphone that can't open says so, and voice joins to listen, muted: un
 
 // #370: a call placed as a video call turns the camera on as its voice joins, as the camera button does: a camera that
 // can't open (refused, missing, busy) says why, and the call goes on without it.
-test("a video call's voice turns the camera on as it joins, through the camera's own start", () => {
+// A moderator's move (VOICE_MOVE, #672) brings the camera along the same way.
+test("a video call's voice, or a moved one with the camera on, turns it on as it joins, through the camera's own start", () => {
 	expect(voiceChat).toMatch(
-		/joining = true;\s*joinVoice\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(takeVideoCall\(channelId\)\) queueCamera\(startCamera\);/,
+		/joining = true;\s*joinVoice\(\);\s*(?:\/\/[^\n]*\n\s*)*if \(takeVideoCall\(channelId\) \|\| cameraBack\) queueCamera\(startCamera\);/,
 	);
 	expect(voiceChat).toMatch(
 		/stream = await openCamera\(\$selectedCameraId\);\s*\} catch \(err\) \{\s*console\.error\("\[Voice\] Couldn't open the camera:", err\);\s*toast\(cameraErrorMessage\(err\), "error"\);\s*return;\s*\}/,
 	);
+});
+
+// #672's review: a VoiceChat destroyed while its mic opens (a Leave, a move back) never joins, so the camera a move
+// brought it is taken as it mounts, before the mic's wait, or a later join of that room with the camera off turned it on.
+test("a moved voice's camera is taken as the voice mounts, before the mic's wait, and used once it joins", () => {
+	const mount = voiceChat.slice(voiceChat.indexOf("onMount(async () => {"), voiceChat.indexOf("onDestroy(() => {"));
+	const taken = mount.indexOf("const cameraBack = takeCameraAfterMove(ownRoomId);");
+	expect(taken).toBeGreaterThan(-1);
+	expect(taken).toBeLessThan(mount.indexOf("await "));
+	expect(mount.match(/takeCameraAfterMove\(/g)).toHaveLength(1);
+	expect(mount).toMatch(
+		/if \(isDestroyed\) return;[\s\S]*if \(takeVideoCall\(channelId\) \|\| cameraBack\) queueCamera/,
+	);
+});
+
+// #672: nobody hears the user while a moderator holds their mute, so their own ring and face stay still, as while they're
+// muted themselves.
+test("the user's own meter stays still while they're muted, by themselves or by a moderator", () => {
+	expect(voiceChat).toContain("showLevel(myUserId, $isMuted || $serverVoice.muted ? 0 : averageLevel(dataArray));");
 });
 
 test("a connection that fails with the gateway up says so, and leaves", () => {

@@ -24,6 +24,7 @@ Object.assign(globalThis, {
 
 const stores = await import("$lib/stores.svelte");
 const { toastStore } = await import("$lib/stores/toast.svelte");
+const { takeCameraAfterMove } = await import("$lib/api/ws/connection");
 
 const ME = "01920000-0000-7000-8000-00000000b0b0";
 const ALICE = "01920000-0000-7000-8000-00000000a11c";
@@ -530,6 +531,141 @@ describe("an owner handing on", () => {
 		stop();
 		deliver("TEAM_UPDATE", { ...team, owner_id: ME });
 		expect(heard).toEqual([team]);
+	});
+});
+
+// #694: a user's custom status shows wherever they do, as USER_UPDATE brings it.
+// #672: a moderator moves the user's voice to another room of the Space (VOICE_MOVE), or takes them out of voice
+// (VOICE_SESSION_REPLACED with "disconnected").
+describe("a moderator's move and disconnect", () => {
+	const ROOM = "01a15f8c-0000-7000-8000-0000000000f1";
+	const LOUNGE = "01a15f8c-0000-7000-8000-0000000000f2";
+	const STAGE = "01a15f8c-0000-7000-8000-0000000000f3";
+	const move = (from_room_id: string, room_id: string) => deliver("VOICE_MOVE", { from_room_id, room_id });
+
+	test("a move takes the voice to the room it names, and the camera with it, once", () => {
+		stores.activeVoiceRoomId.set(ROOM);
+		stores.isCameraOn.set(true);
+		move(ROOM, LOUNGE);
+		expect(get(stores.activeVoiceRoomId)).toBe(LOUNGE);
+		expect(takeCameraAfterMove(ROOM)).toBe(false);
+		expect(takeCameraAfterMove(LOUNGE)).toBe(true);
+		expect(takeCameraAfterMove(LOUNGE)).toBe(false);
+		stores.isCameraOn.set(false);
+		stores.activeVoiceRoomId.set(null);
+	});
+
+	test("with the camera off none comes on there, and a move from a room the user isn't in changes nothing", () => {
+		stores.activeVoiceRoomId.set(ROOM);
+		move(ROOM, LOUNGE);
+		expect(takeCameraAfterMove(LOUNGE)).toBe(false);
+		move(ROOM, STAGE);
+		expect(get(stores.activeVoiceRoomId)).toBe(LOUNGE);
+		stores.activeVoiceRoomId.set(null);
+	});
+
+	test("a voice state keeps a moderator's mute and deafen, and loses them as they're taken off", () => {
+		const SPACE = "01a15f8c-0000-7000-8000-0000000000e9";
+		const CAROL = "01a15f8c-0000-7000-8000-00000000ca01";
+		stores.gatewaySpaces.set([
+			{
+				...{ id: SPACE, name: "S", description: null, banner: null, owner_id: ME, locale: null },
+				...{ member_roles: {}, room_overwrites: [], members: [], roles: [], users: [], created_at: "", updated_at: "" },
+				rooms: [
+					{
+						...{ id: ROOM, space_id: SPACE, parent_id: null, type: 2, name: "general", description: null },
+						...{ position: 0, nsfw: false, created_at: "", updated_at: "" },
+					},
+				],
+			},
+		]);
+		const update = (version: number, held: { server_muted?: boolean; server_deafened?: boolean }) =>
+			deliver("VOICE_STATE_UPDATE", {
+				...{ room_id: ROOM, user_id: CAROL, joined: true, muted: true, deafened: false },
+				...{ screen_sharing: false, camera: false, version, ...held },
+			});
+		const held = () => {
+			const state = get(stores.gatewaySpaces)[0]?.voice_states?.find((v) => v.user_id === CAROL);
+			return [state?.server_muted, state?.server_deafened];
+		};
+		update(1, { server_muted: true });
+		expect(held()).toEqual([true, false]);
+		update(2, { server_muted: true, server_deafened: true });
+		expect(held()).toEqual([true, true]);
+		// A gateway from before leaves them out: nobody holds anything then.
+		update(3, {});
+		expect(held()).toEqual([false, false]);
+		stores.gatewaySpaces.set([]);
+	});
+
+	test("a disconnect leaves voice and says so as a notice, not an error", () => {
+		stores.activeVoiceRoomId.set(ROOM);
+		deliver("VOICE_SESSION_REPLACED", { room_id: ROOM, reason: "disconnected" });
+		expect(get(stores.activeVoiceRoomId)).toBeNull();
+		expect(toastStore.items.filter((t) => t.message === "You were disconnected from voice").map((t) => t.type)).toEqual(
+			["info"],
+		);
+	});
+});
+
+describe("a user's custom status", () => {
+	const SPACE = "01a15f8c-0000-7000-8000-0000000000ee";
+	const DM = conversation(60);
+	const profile = (id: string, username: string) => ({ id, username, alias: null, avatar: null, banner: null });
+	const user = (id: string, username: string, fields: Record<string, unknown> = {}) => ({
+		...profile(id, username),
+		...{ email_verified: true, custom: "", flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		...fields,
+	});
+	const update = (fields: Record<string, unknown>) => ({
+		...profile(ALICE, "alice"),
+		custom: "",
+		flags: 0,
+		badges: 0,
+		...fields,
+	});
+	// Alice in a Space and a DM with the user, and the user themselves, each with the custom status given.
+	function showing(status: Record<string, unknown>) {
+		stores.currentUser.set(user(ME, "me", status));
+		stores.gatewaySpaces.set([
+			{
+				...{ id: SPACE, name: "S", description: null, banner: null, owner_id: ME, locale: null },
+				...{ member_roles: {}, room_overwrites: [], rooms: [], members: [], roles: [], created_at: "", updated_at: "" },
+				users: [user(ALICE, "alice", status)],
+			},
+		]);
+		const member = { id: "m1", conversation_id: DM, user_id: ALICE, created_at: "", updated_at: "" };
+		stores.conversations.set([
+			{
+				...{ id: DM, type: 1, name: null, owner_id: ME, created_at: "", updated_at: "", deleted_at: null },
+				members: [{ ...member, user: { ...profile(ALICE, "alice"), ...status } }],
+			},
+		]);
+	}
+	const shown = () => ({
+		inSpace: get(stores.gatewaySpaces)[0]!.users.find((u) => u.id === ALICE),
+		inDM: get(stores.conversations).find((c) => c.id === DM)?.members[0]?.user,
+	});
+
+	test("comes with USER_UPDATE to their Spaces' users and their conversations' members, and to the user's own", () => {
+		showing({});
+		deliver("USER_UPDATE", update({ status_text: "Away", status_emoji: "🌴" }));
+		expect(shown().inSpace).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+		expect(shown().inDM).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+
+		deliver("USER_UPDATE", { ...update({ status_text: "Back soon", status_emoji: null }), id: ME, username: "me" });
+		expect(get(stores.currentUser)).toMatchObject({ status_text: "Back soon", status_emoji: null });
+	});
+
+	test("stays through an update from an API from before custom statuses, and goes with one that clears it", () => {
+		showing({ status_text: "Away", status_emoji: "🌴" });
+		deliver("USER_UPDATE", update({ alias: "Alice" }));
+		expect(shown().inSpace).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+		expect(shown().inDM).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+
+		deliver("USER_UPDATE", update({ status_text: null, status_emoji: null }));
+		expect(shown().inSpace).toMatchObject({ status_text: null, status_emoji: null });
+		expect(shown().inDM).toMatchObject({ status_text: null, status_emoji: null });
 	});
 });
 

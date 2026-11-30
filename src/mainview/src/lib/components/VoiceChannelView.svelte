@@ -1,4 +1,10 @@
 <script lang="ts">
+	import ServerVoiceMark from "$lib/components/ServerVoiceMark.svelte";
+	import MemberMenu from "$lib/components/MemberMenu.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import { spaceMember } from "$lib/components/MemberList.svelte";
+	import { withoutLongPress } from "$lib/default-menu";
+	import { personOf, type MenuPerson } from "$lib/member-menu";
 	import { untrack } from "svelte";
 	import {
 		activeVoiceRoomId,
@@ -24,7 +30,7 @@
 		watchingNow,
 		voiceConnectionState,
 	} from "$lib/stores.svelte";
-	import { stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";
+	import { serverVoice, stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";
 	import type { VoicePerson } from "$lib/voice-place";
 	import { startWatching, stopWatching, viewersOf } from "$lib/watching";
 	import { getAvatarURL } from "$lib/common/common";
@@ -140,6 +146,8 @@
 					avatar_url: member?.avatar_url ?? null,
 					muted: isMe ? $isMuted : (vs.muted ?? false),
 					deafened: isMe ? $isDeafened : (vs.deafened ?? false),
+					serverMuted: false,
+					serverDeafened: false,
 					screen_sharing: isMe ? mine.screen_sharing : (vs.screen_sharing ?? false),
 					camera: isMe ? mine.camera : (vs.camera ?? false),
 					watching: vs.watching ?? [],
@@ -152,6 +160,8 @@
 					avatar_url: getAvatarURL(me.id, me.avatar),
 					muted: $isMuted,
 					deafened: $isDeafened,
+					serverMuted: false,
+					serverDeafened: false,
 					...mine,
 					watching: [],
 				});
@@ -170,6 +180,8 @@
 				avatar_url: user ? getAvatarURL(user.id, user.avatar) : null,
 				muted: vs.muted ?? false,
 				deafened: vs.deafened ?? false,
+				serverMuted: vs.server_muted ?? false,
+				serverDeafened: vs.server_deafened ?? false,
 				screen_sharing: isMine ? mine.screen_sharing : (vs.screen_sharing ?? false),
 				camera: isMine ? mine.camera : (vs.camera ?? false),
 				watching: vs.watching ?? [],
@@ -182,12 +194,30 @@
 				avatar_url: getAvatarURL(me.id, me.avatar),
 				muted: $isMuted,
 				deafened: $isDeafened,
+				serverMuted: $serverVoice.muted,
+				serverDeafened: $serverVoice.deafened,
 				...mine,
 				watching: [],
 			});
 		}
 		return list;
 	});
+
+	// A tile's member menu, on a right-click (#672), as the sidebar's voice people have it: in a Space's voice room, for the
+	// tile's person, with the voice items the user may use on them.
+	const voiceSpace = $derived(callMode ? null : ($gatewaySpaces.find((s) => s.id === spaceId) ?? null));
+	let tileMenuFor = $state.raw<MenuPerson | null>(null);
+	function pickTile(e: MouseEvent): boolean {
+		const tile = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-member-id]") : null;
+		const user = tile ? voiceUsers.find((u) => u.id === tile.dataset.memberId) : undefined;
+		if (!user || !voiceSpace) return false;
+		const member = spaceMember(voiceSpace, user.id);
+		tileMenuFor = personOf(
+			member ?? { id: user.id, member_id: "", username: user.username, is_bot: false },
+			voiceSpace,
+		);
+		return true;
+	}
 
 	// Who watches a screen share here, as its eye lists them (desktop#299); the user too, while they watch it in the
 	// voice they're in, before the gateway's echo of it (and not while their incoming video is off).
@@ -386,7 +416,15 @@
 				})
 			: t("call_status_connecting"),
 	);
-	const micTip = $derived(!canSpeak ? t("call_cannot_speak") : $isMuted ? t("call_unmute") : t("call_mute"));
+	const micTip = $derived(
+		$serverVoice.muted
+			? t("call_server_muted")
+			: !canSpeak
+				? t("call_cannot_speak")
+				: $isMuted
+					? t("call_unmute")
+					: t("call_mute"),
+	);
 	const tone = $derived(callMode ? "stage" : "plain");
 	const shape = $derived(callMode ? "stage" : "bar");
 </script>
@@ -401,6 +439,7 @@
 	{@const small = size === "strip"}
 	{@const face = size === "strip" ? 44 : size === "call" ? 64 : size === "stage" ? 96 : 84}
 	<div
+		data-member-id={user.id}
 		class="group relative flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden transition-shadow duration-200 motion-reduce:transition-none {size ===
 		'strip'
 			? 'h-full max-w-[150px] flex-1 rounded-2xl'
@@ -573,8 +612,12 @@
 				<ScreenShare class="shrink-0" size={small ? 12 : 13} />
 				<span class="truncate">{t("call_stream_of", { name: user.username })}</span>
 			{:else}
-				{#if user.deafened}
+				{#if user.serverDeafened}
+					<ServerVoiceMark kind="deafened" size={small ? 10 : 11} />
+				{:else if user.deafened}
 					<HeadphoneOff class="text-duvet-call-red-ink shrink-0" size={small ? 12 : 13} />
+				{:else if user.serverMuted}
+					<ServerVoiceMark kind="muted" size={small ? 10 : 11} />
 				{:else if user.muted}
 					<MicOff class="text-duvet-call-red-ink shrink-0" size={small ? 12 : 13} />
 				{/if}
@@ -639,28 +682,29 @@
      options, the screen share, and Leave. -->
 {#snippet controls()}
 	<MediaButton
-		label={$isMuted ? t("call_unmute") : t("call_mute")}
+		label={$serverVoice.muted ? t("call_server_muted") : $isMuted ? t("call_unmute") : t("call_mute")}
 		tip={micTip}
-		pressed={$isMuted}
+		pressed={$isMuted || $serverVoice.muted}
 		pressedTone="danger"
 		stateInName
-		disabled={!canSpeak}
+		disabled={!canSpeak || $serverVoice.muted}
 		{tone}
 		{shape}
 		onclick={toggleMute}
 	>
-		{#if $isMuted}<MicOff size={18} />{:else}<Mic size={18} />{/if}
+		{#if $isMuted || $serverVoice.muted}<MicOff size={18} />{:else}<Mic size={18} />{/if}
 	</MediaButton>
 	<MediaButton
-		label={$isDeafened ? t("call_undeafen") : t("call_deafen")}
-		pressed={$isDeafened}
+		label={$serverVoice.deafened ? t("call_server_deafened") : $isDeafened ? t("call_undeafen") : t("call_deafen")}
+		pressed={$isDeafened || $serverVoice.deafened}
 		pressedTone="danger"
 		stateInName
+		disabled={$serverVoice.deafened}
 		{tone}
 		{shape}
 		onclick={toggleDeafen}
 	>
-		{#if $isDeafened}<HeadphoneOff size={18} />{:else}<Headphones size={18} />{/if}
+		{#if $isDeafened || $serverVoice.deafened}<HeadphoneOff size={18} />{:else}<Headphones size={18} />{/if}
 	</MediaButton>
 	<div class="flex gap-px">
 		<MediaButton
@@ -722,6 +766,31 @@
 	</MediaButton>
 {/snippet}
 
+<!-- The tiles, with a person's menu on a right-click in a Space's voice room (pickTile) -->
+{#snippet tilesWithMenu()}
+	{#if voiceSpace}
+		{@const space = voiceSpace}
+		<ContextMenu label={t("shell_member_menu")}>
+			{#snippet target(props)}
+				<div
+					{...withoutLongPress(props)}
+					class="contents"
+					oncontextmenu={(e) => {
+						if (pickTile(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+					}}
+				>
+					{@render tilesArea()}
+				</div>
+			{/snippet}
+			{#if tileMenuFor}
+				<MemberMenu person={tileMenuFor} {space} />
+			{/if}
+		</ContextMenu>
+	{:else}
+		{@render tilesArea()}
+	{/if}
+{/snippet}
+
 {#snippet tilesArea()}
 	{#if stagedTile}
 		<div class="min-h-0 flex-1">
@@ -772,7 +841,7 @@
 						: ''}"
 				style={stagedTile && stageHeight !== null ? `height: ${stageHeight}px` : undefined}
 			>
-				{@render tilesArea()}
+				{@render tilesWithMenu()}
 			</div>
 		{/if}
 		<div class="flex h-[52px] shrink-0 items-center gap-2 pr-3 pl-4">
@@ -859,7 +928,7 @@
 					{/if}
 				</div>
 			{:else}
-				{@render tilesArea()}
+				{@render tilesWithMenu()}
 			{/if}
 		</div>
 

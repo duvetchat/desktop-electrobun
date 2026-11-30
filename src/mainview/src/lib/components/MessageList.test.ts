@@ -108,6 +108,8 @@ describe("a group's call notices", () => {
 		is_owner: false,
 		roles: [],
 		bio: "",
+		status_text: null,
+		status_emoji: null,
 	});
 	const members = [
 		member(ANA, "0190a3b0-0000-7000-8000-00000000000a", "Ana"),
@@ -317,6 +319,7 @@ describe("a shared history's notice", () => {
 	const member = (id: string, username: string): MemberOnSidebar => ({
 		...{ id, member_id: id, username, raw_username: username, avatar_url: null, banner_url: null, status: "online" },
 		...{ mobile_only: false, badges: 0, is_bot: false, is_owner: false, roles: [], bio: "" },
+		...{ status_text: null, status_emoji: null },
 	});
 	const members = [member(message.author_id, "Ana"), member(BEA, "Bea"), member(ME, "me")];
 	const shared = (to: string, range: string): Message => ({

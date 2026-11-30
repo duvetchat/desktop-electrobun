@@ -66,6 +66,7 @@
 		BIO_MAX_LENGTH,
 	} from "$lib/api/user";
 	import { getHostURL, getAvatarURL, DUVET_DOMAIN } from "$lib/common/common";
+	import { customStatusOf } from "$lib/custom-status";
 	import {
 		accountForUser,
 		activateAccount,
@@ -1494,6 +1495,7 @@
 		is_owner: false,
 		roles: [] as import("$lib/types").Role[],
 		bio: bio.trim(),
+		...customStatusOf($currentUser),
 	});
 
 	const hasChanges = $derived(

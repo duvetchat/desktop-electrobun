@@ -12,6 +12,9 @@ interface UserMeResult {
 	avatar: string | null;
 	banner: string | null;
 	custom: string;
+	/** The custom status (lib/custom-status.ts), each null when there's none. */
+	status_text?: string | null;
+	status_emoji?: string | null;
 	created_at: string;
 	updated_at: string;
 	/** The status the user chose; a bot has none. */
@@ -25,6 +28,11 @@ export interface UpdateUserPayload {
 	banner?: string | null;
 	/** The bio, at most BIO_MAX_LENGTH characters: "" or null clears it, and leaving it out keeps it. */
 	custom?: string | null;
+	/** The custom status: its text, one line of STATUS_TEXT_MAX_LENGTH characters at most (lib/custom-status.ts), and
+	 * its emoji, a Unicode emoji or the ID of a custom emoji of a Space the user is in. "" or null clears each, and
+	 * leaving it out keeps it. */
+	status_text?: string | null;
+	status_emoji?: string | null;
 }
 
 /** How many characters (code points, as the API counts them) a bio holds. */

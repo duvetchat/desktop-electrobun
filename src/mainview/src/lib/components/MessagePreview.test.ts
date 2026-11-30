@@ -74,6 +74,8 @@ const members = [
 			},
 		],
 		bio: "",
+		status_text: null,
+		status_emoji: null,
 	},
 ] satisfies MemberOnSidebar[];
 

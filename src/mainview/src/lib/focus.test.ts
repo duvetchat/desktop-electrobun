@@ -44,6 +44,8 @@ describe("the focus outline", () => {
 			// The panels of popovers, menus, dialogs and sheets: they take the focus as they open, to hand it to what
 			// they hold, and a ring around a whole panel marks nothing.
 			"lib/components/ComponentSelect.svelte": 1,
+			// The custom status dialog's emoji picker, as the message box's.
+			"lib/components/CustomStatusDialog.svelte": 1,
 			"lib/components/MemberProfilePopover.svelte": 1,
 			"lib/components/MembersButton.svelte": 1,
 			"lib/components/MessageSearch.svelte": 1,

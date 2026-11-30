@@ -24,6 +24,8 @@ export const Permission = {
 	Video: 1 << 18, // 262144: turning on a camera and sharing the screen in voice
 	KickMembers: 1 << 19, // 524288: removing from the space a member ranked below one's highest role (canModerate)
 	BanMembers: 1 << 20, // 1048576: banning users (a member ranked below is removed), listing the bans and lifting them
+	MuteMembers: 1 << 21, // 2097152: muting and deafening in voice a member ranked below one's highest role (canModerate)
+	MoveMembers: 1 << 22, // 4194304: moving to another voice room, or disconnecting, a member ranked below (canModerate)
 } as const;
 
 export type PermissionFlag = (typeof Permission)[keyof typeof Permission];
@@ -77,6 +79,8 @@ export const ALL_PERMISSIONS: readonly PermissionInfo[] = [
 	permissionInfo(Permission.Video, "perm_video", "perm_video_description"),
 	permissionInfo(Permission.KickMembers, "perm_kick_members", "perm_kick_members_description"),
 	permissionInfo(Permission.BanMembers, "perm_ban_members", "perm_ban_members_description"),
+	permissionInfo(Permission.MuteMembers, "perm_mute_members", "perm_mute_members_description"),
+	permissionInfo(Permission.MoveMembers, "perm_move_members", "perm_move_members_description"),
 ];
 
 // target_type values for RoomOverwrite
@@ -303,6 +307,21 @@ export function roomNamesOf(spaces: GatewaySpace[]): Record<string, string> {
 	const names: Record<string, string> = {};
 	for (const space of spaces) for (const room of mentionableRooms(space)) names[room.id] = room.name;
 	return names;
+}
+
+/** Whether the member `userId` may join a voice room, after the overwrites (JoinVoice, which takes ViewChannels): as
+ * the API checks a move, which takes a room both the moderator and the member can join. */
+export function canJoinVoiceAs(space: GatewaySpace, room: GatewayRoom, userId: string): boolean {
+	const member = {
+		id: "",
+		space_id: space.id,
+		alias: null,
+		created_at: "",
+		updated_at: "",
+		...space.member,
+		user_id: userId,
+	};
+	return (computeRoomPermissions({ ...space, member }, room) & Permission.JoinVoice) !== 0;
 }
 
 /** Returns true if the current member has ALL of the given permission flags in a room. */

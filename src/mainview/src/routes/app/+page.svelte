@@ -80,6 +80,7 @@
 	import SpaceInviteModal from "$lib/components/SpaceInviteModal.svelte";
 	import ReactionsDialog from "$lib/components/ReactionsDialog.svelte";
 	import BanDialog from "$lib/components/BanDialog.svelte";
+	import CustomStatusDialog from "$lib/components/CustomStatusDialog.svelte";
 	import ShareHistoryDialog from "$lib/components/e2e/ShareHistoryDialog.svelte";
 	import MentionNotices from "$lib/components/MentionNotices.svelte";
 	import { startSystemNotifications } from "$lib/system-notifications";
@@ -1132,6 +1133,7 @@
 <SpaceInviteModal bind:open={spaceInviteOpen} bind:inviteCode={spaceInviteCode} />
 <ReactionsDialog />
 <BanDialog />
+<CustomStatusDialog />
 <ShareHistoryDialog />
 <UserFlagsSheet />
 <SafetyNumberDialog />
