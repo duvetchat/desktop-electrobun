@@ -351,6 +351,15 @@ describe("the app's own updates (#456)", () => {
 		writeFileSync(path, "duvet");
 		expect(await fileSha256(path)).toBe(new Bun.CryptoHasher("sha256").update("duvet").digest("hex"));
 	});
+
+	// The rolling release keeps its first publication's date, so its title says which version its files are.
+	test("the stable release takes the title of update.json's version, once update.json is up", async () => {
+		const script = await Bun.file(join(import.meta.dir, "../../scripts/publish-release.ts")).text();
+		const updateJsonUp = script.indexOf("--clobber", script.indexOf("--clobber") + 1);
+		const titled = script.indexOf('"edit", TAG, "--repo", REPO, "--title", `Duvet desktop ${version}`');
+		expect(updateJsonUp).toBeGreaterThan(-1);
+		expect(titled).toBeGreaterThan(updateJsonUp);
+	});
 });
 
 // Electrobun names the installer's shortcuts after the app, so the stable and canary installers wrote the same ones

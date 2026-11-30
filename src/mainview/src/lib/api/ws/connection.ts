@@ -1105,7 +1105,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 					return {
 						...s,
 						name: updated.name ?? s.name,
-						description: updated.description ?? s.description,
+						description: updated.description !== undefined ? updated.description : s.description,
 						icon: updated.icon !== undefined ? updated.icon : s.icon,
 						banner: updated.banner !== undefined ? updated.banner : s.banner,
 						locale: updated.locale !== undefined ? updated.locale : s.locale,
