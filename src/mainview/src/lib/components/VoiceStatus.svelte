@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import { MonitorUp, PhoneCall, PhoneOff, SignalHigh, SignalLow, SignalMedium, Video } from "@lucide/svelte";
 	import FaceStack from "$lib/components/FaceStack.svelte";
+	import ServerVoiceMark from "$lib/components/ServerVoiceMark.svelte";
 	import MediaButton from "$lib/components/MediaButton.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
 	import {
@@ -77,6 +78,9 @@
 					: 'text-duvet-ink2'}"
 			>
 				<span class="truncate" role="status">{mediaTitle(media)}</span>
+				<!-- A moderator's mute or deafen of the user's own voice (MuteMembers) -->
+				{#if media.serverMuted}<ServerVoiceMark kind="muted" size={10} />{/if}
+				{#if media.serverDeafened}<ServerVoiceMark kind="deafened" size={10} />{/if}
 				{#if media.live}
 					<span class="shrink-0" title={liveLabel(media.live)} data-live={media.live}>
 						{#if media.live === "screen"}<MonitorUp size={13} aria-hidden="true" />{:else}<Video

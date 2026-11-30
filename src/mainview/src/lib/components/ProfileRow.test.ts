@@ -81,9 +81,12 @@ describe("the split of the user's panel", () => {
 		expect(expanded).toContain('class="flex shrink-0 items-center gap-0.5"');
 		expect(expanded).toContain("label={micLabel}");
 		expect(expanded).toContain("onclick={actions.toggleMute}");
-		expect(expanded).toContain('label={media.deafened ? t("shell_undeafen") : t("shell_deafen")}');
+		expect(expanded).toContain("label={deafenLabel}");
+		expect(script(bar)).toContain('media.deafened ? t("shell_undeafen") : t("shell_deafen")');
 		expect(expanded).toContain("onclick={actions.toggleDeafen}");
-		expect(expanded).toContain("disabled={!media.canSpeak}");
+		// A moderator's mute or deafen locks its button too (#672).
+		expect(expanded).toContain("disabled={!media.canSpeak || media.serverMuted}");
+		expect(expanded).toContain("disabled={media.serverDeafened}");
 		expect(expanded).toContain("onclick={openSettings}");
 		const mic = expanded.indexOf("actions.toggleMute");
 		const deafen = expanded.indexOf("actions.toggleDeafen");
@@ -99,7 +102,10 @@ describe("the split of the user's panel", () => {
 		expect(code).toContain("const actions = liveMediaActions;");
 		expect(expanded).toContain('aria-label={t("shell_audio_output")}');
 		expect(expanded).toContain('{t("shell_output_volume")}');
-		expect(code).toContain('const micLabel = $derived(media.muted ? t("shell_unmute") : t("shell_mute"));');
+		// A moderator's mute is the label's first word (#672).
+		expect(code).toMatch(
+			/const micLabel = \$derived\(\s*media\.serverMuted \? t\("call_server_muted"\) : media\.muted \? t\("shell_unmute"\) : t\("shell_mute"\),\s*\);/,
+		);
 	});
 
 	test("the output volume the deafen's chevron sets reaches everyone's sound", () => {

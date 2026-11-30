@@ -2,13 +2,19 @@
 	import { onDestroy, onMount, untrack } from "svelte";
 	import { get } from "svelte/store";
 	import { SvelteSet } from "svelte/reactivity";
-	import { gatewayConnection, onWebRTCEvent, sendEventMessage, wantFreshSession } from "$lib/api/ws/connection";
+	import {
+		gatewayConnection,
+		onWebRTCEvent,
+		sendEventMessage,
+		takeCameraAfterMove,
+		wantFreshSession,
+	} from "$lib/api/ws/connection";
 	import { REJOIN_WINDOW_MS, sendAgain } from "$lib/resend";
 	import { audioStore } from "$lib/stores/audio.svelte";
 	import { t } from "$lib/i18n";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { hasPermission, Permission } from "$lib/permissions";
-	import { askForMicWith, sendVoiceSync, takeVideoCall } from "$lib/voice";
+	import { askForMicWith, sendVoiceSync, serverVoice, takeVideoCall } from "$lib/voice";
 	import {
 		CAMERA_MAX_BITRATE,
 		CAMERA_MAX_FRAMERATE,
@@ -298,9 +304,9 @@
 		activeVoiceRoomId.set(channelId);
 		joining = true;
 		joinVoice();
-		// A call placed as a video call turns the camera on as it joins, as the camera button would (#370): one that can't
-		// open says why, and the call goes on without it.
-		if (takeVideoCall(channelId)) queueCamera(startCamera);
+		// A call placed as a video call turns the camera on as it joins, as the camera button would (#370), and so does a
+		// voice a moderator moved here with the camera on (VOICE_MOVE): one that can't open says why, and voice goes on.
+		if (takeVideoCall(channelId) || takeCameraAfterMove(channelId)) queueCamera(startCamera);
 	});
 
 	onDestroy(() => {
@@ -423,7 +429,8 @@
 				return;
 			}
 			analyser.getByteFrequencyData(dataArray);
-			if (myUserId) showLevel(myUserId, $isMuted ? 0 : averageLevel(dataArray));
+			// A moderator's mute keeps them still too: the gateway sends the user's voice to no one (#672).
+			if (myUserId) showLevel(myUserId, $isMuted || $serverVoice.muted ? 0 : averageLevel(dataArray));
 			requestAnimationFrame(checkLocalLevel);
 		};
 		checkLocalLevel();

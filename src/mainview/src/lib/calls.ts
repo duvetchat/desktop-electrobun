@@ -87,11 +87,13 @@ export function voiceRoomLostNotice(): string {
 
 /**
  * What the user is told when the gateway ends the voice this client is in (VOICE_SESSION_REPLACED). "permissions" means
- * they can't be in that room any more: they lost ViewChannels or JoinVoice there, left its space, or it went. Without a
- * reason, a newer join of theirs, from another session, took it.
+ * they can't be in that room any more: they lost ViewChannels or JoinVoice there, left its space, or it went;
+ * "disconnected", a moderator disconnected them (MoveMembers). Without a reason, a newer join of theirs, from another
+ * session, took it.
  */
 export function voiceEndedNotice(ended: VoiceSessionReplacedEvent): string {
-	return ended.reason === "permissions" ? voiceRoomLostNotice() : t("call_voice_moved");
+	if (ended.reason === "permissions") return voiceRoomLostNotice();
+	return ended.reason === "disconnected" ? t("call_voice_disconnected") : t("call_voice_moved");
 }
 
 /**

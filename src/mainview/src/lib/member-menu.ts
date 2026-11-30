@@ -5,8 +5,8 @@
 import type { Conversation } from "$lib/api/conversations";
 import type { Friend, FriendRequest } from "$lib/api/friends";
 import { moderationOf } from "$lib/moderation";
-import { canManageRoleAt, hasSpacePermission, Permission } from "$lib/permissions";
-import type { GatewayRole, GatewaySpace, MemberOnSidebar } from "$lib/types";
+import { canJoinVoiceAs, canManageRoleAt, canModerate, hasSpacePermission, Permission } from "$lib/permissions";
+import type { GatewayRole, GatewayRoom, GatewaySpace, MemberOnSidebar } from "$lib/types";
 
 /** Whom a member's menu is about, as its list knows them. */
 export interface MenuPerson {
@@ -64,6 +64,8 @@ export interface MemberMenuItems {
 	displayName: boolean;
 	/** Transfer ownership of the Space to them (canTransferSpace). */
 	transfer: boolean;
+	/** In a voice room of the Space, what the user may do to them there (voiceModerationOf). */
+	voice: VoiceModerationItems | null;
 	/** Kick and Ban, as today (moderationOf). */
 	moderation: ReturnType<typeof moderationOf>;
 	removeFromGroup: boolean;
@@ -151,6 +153,7 @@ export function memberMenuItems({ me, person, space, ties, busy, can, encrypted 
 			: [],
 		displayName: self,
 		transfer: canTransferSpace(me?.id, space, person),
+		voice: other && me ? voiceModerationOf(me.id, person, space) : null,
 		moderation: other
 			? moderationOf(space, { id: person.id, member_id: person.memberId, username: person.name })
 			: null,
@@ -159,6 +162,68 @@ export function memberMenuItems({ me, person, space, ties, busy, can, encrypted 
 		staff: !!me?.staff && person.flags !== null,
 		verify: encrypted && canVerify(me?.id, person, ties),
 	};
+}
+
+/** What a moderator may do to someone in a voice room of the Space, as the API lets them (canModerate). */
+export interface VoiceModerationItems {
+	/** The voice room they're in. */
+	roomId: string;
+	/** A moderator muted or deafened them: the items read Unmute and Undeafen. */
+	muted: boolean;
+	deafened: boolean;
+	/** Mute and Deafen (MuteMembers, one permission for both). */
+	mute: boolean;
+	/** The Space's other voice rooms both the user and they can join, in its column's order (MoveMembers). */
+	moveTo: GatewayRoom[];
+	/** Disconnect (MoveMembers). */
+	disconnect: boolean;
+}
+
+/**
+ * The voice items of someone's menu (#672): only while they're in a voice room of the Space and the list knows their
+ * member ID, which the API's route goes by. Mute and Deafen take MuteMembers, Move to… and Disconnect MoveMembers, each
+ * on someone the user may act on (canModerate: never the owner nor themselves, and below them unless they own the Space).
+ * Move to… lists the other voice rooms both of them can join (canJoinVoiceAs), as the API takes no other.
+ */
+export function voiceModerationOf(
+	me: string,
+	person: Pick<MenuPerson, "id" | "memberId">,
+	space: GatewaySpace | null,
+): VoiceModerationItems | null {
+	const state = space?.voice_states?.find((v) => v.user_id === person.id);
+	if (!space || !state || !person.memberId) return null;
+	const mute = canModerate(space, person.id, Permission.MuteMembers);
+	const move = canModerate(space, person.id, Permission.MoveMembers);
+	if (!mute && !move) return null;
+	const moveTo = move
+		? inColumnOrder(space.rooms)
+				.filter((room) => room.type === 2 && room.id !== state.room_id && !room.deleted_at)
+				.filter((room) => canJoinVoiceAs(space, room, me) && canJoinVoiceAs(space, room, person.id))
+		: [];
+	return {
+		roomId: state.room_id,
+		muted: state.server_muted ?? false,
+		deafened: state.server_deafened ?? false,
+		mute,
+		moveTo,
+		disconnect: move,
+	};
+}
+
+/**
+ * A Space's rooms in the order its column lists them (lib/nav.ts's roomColumn, on the rooms the gateway sends): those in no
+ * category, then each category's, each by position, as a level's positions start again at 0. A room whose category isn't
+ * among them shows nowhere, so it's left out.
+ */
+function inColumnOrder(rooms: GatewayRoom[]): GatewayRoom[] {
+	const byPosition = (a: GatewayRoom, b: GatewayRoom) => a.position - b.position;
+	return [
+		...rooms.filter((room) => room.type !== 3 && !room.parent_id).sort(byPosition),
+		...rooms
+			.filter((room) => room.type === 3)
+			.sort(byPosition)
+			.flatMap((category) => rooms.filter((room) => room.parent_id === category.id).sort(byPosition)),
+	];
 }
 
 /**

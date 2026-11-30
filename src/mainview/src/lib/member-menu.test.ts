@@ -1,11 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { Permission } from "$lib/permissions";
-import type { GatewayRole, GatewaySpace, GatewayUser } from "$lib/types";
+import type {
+	GatewayRole,
+	GatewayRoom,
+	GatewayRoomOverwrite,
+	GatewaySpace,
+	GatewayUser,
+	GatewayVoiceState,
+	RoomType,
+} from "$lib/types";
 
 // moderationOf's module has the confirmation and the toasts, .svelte.ts modules whose $state only Svelte's compiler
 // knows: here it's the value itself.
 Object.assign(globalThis, { $state: <T>(value: T) => value });
-const { canChatWith, memberMenuItems, personOf, tiesOf } = await import("$lib/member-menu");
+const { canChatWith, memberMenuItems, personOf, tiesOf, voiceModerationOf } = await import("$lib/member-menu");
 type Input = Parameters<typeof memberMenuItems>[0];
 
 const SPACE = "01920000-0000-7000-8000-0000000005a0";
@@ -78,6 +86,7 @@ describe("a member's menu", () => {
 			roles: [],
 			displayName: false,
 			transfer: false,
+			voice: null,
 			moderation: null,
 			removeFromGroup: false,
 			shareHistory: false,
@@ -248,6 +257,146 @@ describe("Kick and Ban, as the API allows them", () => {
 	test("never on someone ranked as high, nor without the permission", () => {
 		expect(memberMenuItems(input({ space: space(["helpers"], ME, ["helpers"]) })).moderation).toBeNull();
 		expect(memberMenuItems(input({ space: space(["managers"]) })).moderation).toBeNull();
+	});
+});
+
+// Voice moderation (#672): what a moderator may do to someone in a voice room of the Space, as the API's route takes it.
+describe("their voice, for a moderator", () => {
+	// @everyone views and joins every room; each of the others has one of the two permissions, or both.
+	const VOICE = Permission.ViewChannels | Permission.JoinVoice;
+	const VOICE_ROLES = [
+		role(SPACE, VOICE, 0),
+		role("muters", Permission.MuteMembers, 1),
+		role("movers", Permission.MoveMembers, 2),
+		role("both", Permission.MuteMembers | Permission.MoveMembers, 3),
+	];
+	const room = (id: string, position: number, type: RoomType = 2): GatewayRoom => ({
+		id,
+		space_id: SPACE,
+		parent_id: null,
+		type,
+		name: id,
+		description: null,
+		position,
+		nsfw: false,
+		created_at: "",
+		updated_at: "",
+	});
+	// Out of order, with a text room among them: Move to… lists the voice rooms by position.
+	const ROOMS = [room("lounge", 3), room("general", 0), room("chat", 1, 1), room("stage", 2)];
+	const inVoice = (state: Partial<GatewayVoiceState> = {}): GatewayVoiceState => ({
+		room_id: "general",
+		user_id: CAROL,
+		muted: false,
+		deafened: false,
+		screen_sharing: false,
+		camera: false,
+		version: 1,
+		...state,
+	});
+	// The Space as `me` has it, with Carol in its voice room "general" unless told otherwise.
+	const voiceSpace = (
+		mine: string[],
+		change: Partial<GatewaySpace> = {},
+		me = ME,
+		hers: string[] = [],
+	): GatewaySpace => ({
+		...space(mine, me, hers),
+		roles: VOICE_ROLES,
+		rooms: ROOMS,
+		voice_states: [inVoice()],
+		...change,
+	});
+	const voiceOf = (of: GatewaySpace | null, me = ME, person: Pick<typeof carol, "id" | "memberId"> = carol) =>
+		voiceModerationOf(me, person, of);
+	const names = (rooms: GatewayRoom[] | undefined) => rooms?.map((r) => r.name);
+
+	test("Mute and Deafen take Mute Members; Move to… and Disconnect, Move Members", () => {
+		expect(voiceOf(voiceSpace(["muters"]))).toEqual({
+			roomId: "general",
+			muted: false,
+			deafened: false,
+			mute: true,
+			moveTo: [],
+			disconnect: false,
+		});
+		const moves = voiceOf(voiceSpace(["movers"]));
+		expect(moves).toMatchObject({ mute: false, disconnect: true });
+		expect(names(moves?.moveTo)).toEqual(["stage", "lounge"]);
+		expect(voiceOf(voiceSpace(["both"]))).toMatchObject({ mute: true, disconnect: true });
+	});
+
+	test("read Unmute and Undeafen while a moderator holds them, by the voice state's own flags", () => {
+		const held = voiceSpace(["both"], { voice_states: [inVoice({ server_muted: true, server_deafened: true })] });
+		expect(voiceOf(held)).toMatchObject({ muted: true, deafened: true });
+		// What they chose themselves isn't a moderator's: the items still read Mute and Deafen.
+		const chose = voiceSpace(["both"], { voice_states: [inVoice({ muted: true, deafened: true })] });
+		expect(voiceOf(chose)).toMatchObject({ muted: false, deafened: false });
+	});
+
+	test("nothing while they aren't in the Space's voice, outside a Space, or without their member ID", () => {
+		expect(voiceOf(voiceSpace(["both"], { voice_states: [] }))).toBeNull();
+		expect(voiceOf(voiceSpace(["both"], { voice_states: undefined }))).toBeNull();
+		expect(voiceOf(null)).toBeNull();
+		expect(voiceOf(voiceSpace(["both"]), ME, { ...carol, memberId: "" })).toBeNull();
+		expect(voiceOf(voiceSpace([]))).toBeNull();
+	});
+
+	test("never on someone ranked as high, nor on the owner; the owner on anyone else", () => {
+		expect(voiceOf(voiceSpace(["both"], {}, ME, ["both"]))).toBeNull();
+		expect(
+			voiceOf(voiceSpace(["both"], { voice_states: [inVoice({ user_id: OWNER })] }), ME, { id: OWNER, memberId: "m" }),
+		).toBeNull();
+		const owned = voiceSpace([], {}, OWNER, ["both"]);
+		expect(voiceOf(owned, OWNER)).toMatchObject({ mute: true, disconnect: true });
+		expect(names(voiceOf(owned, OWNER)?.moveTo)).toEqual(["stage", "lounge"]);
+	});
+
+	test("Move to… lists only the other voice rooms both of them can join", () => {
+		const deny = (room_id: string, target_id: string, deny_flags: number): GatewayRoomOverwrite => ({
+			id: `overwrite-${room_id}-${target_id}`,
+			room_id,
+			target_id,
+			target_type: 0,
+			allow_flags: 0,
+			deny_flags,
+			created_at: "",
+			updated_at: "",
+		});
+		const guarded = voiceSpace(["movers"], {
+			rooms: [...ROOMS, room("studio", 4)],
+			room_overwrites: [
+				// Carol holds "guests", which may not join the lounge; the user holds "movers", which may not join the stage.
+				deny("lounge", "guests", Permission.JoinVoice),
+				deny("stage", "movers", Permission.JoinVoice),
+			],
+			roles: [...VOICE_ROLES, role("guests", 0, 0)],
+			member_roles: { [ME]: [SPACE, "movers"], [CAROL]: [SPACE, "guests"] },
+		});
+		expect(names(voiceOf(guarded)?.moveTo)).toEqual(["studio"]);
+	});
+
+	test("Move to… lists the rooms as the sidebar does: those in no category, then each category's", () => {
+		// A category's rooms are numbered from 0 again, so their positions alone would put them first.
+		const inCategory = (id: string, position: number): GatewayRoom => ({ ...room(id, position), parent_id: "cat" });
+		const ordered = voiceSpace(["movers"], {
+			rooms: [
+				inCategory("studio", 1),
+				room("general", 0),
+				inCategory("stage", 0),
+				room("cat", 1, 3),
+				room("lounge", 2),
+			],
+		});
+		expect(names(voiceOf(ordered)?.moveTo)).toEqual(["lounge", "stage", "studio"]);
+	});
+
+	test("are the menu's, for someone else: never on the user's own row", () => {
+		expect(memberMenuItems(input({ space: voiceSpace(["both"]) })).voice).toMatchObject({ mute: true });
+		const self = { ...carol, id: ME };
+		const ownVoice = voiceSpace(["both"], { voice_states: [inVoice({ user_id: ME })] });
+		expect(memberMenuItems(input({ space: ownVoice, person: self })).voice).toBeNull();
+		expect(memberMenuItems(input({ space: voiceSpace(["both"]), me: null })).voice).toBeNull();
 	});
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	ALL_PERMISSIONS,
+	canJoinVoiceAs,
 	canManageRoleAt,
 	canModerate,
 	canSetPermission,
@@ -134,7 +135,12 @@ describe("Kick Members and Ban Members", () => {
 	test("the role editor lists every flag once, in their order, each with a name and a description", () => {
 		const flags = Object.values(Permission);
 		expect(ALL_PERMISSIONS.map((p) => p.flag)).toEqual(flags);
-		expect(ALL_PERMISSIONS.slice(-2).map((p) => p.name)).toEqual(["Kick Members", "Ban Members"]);
+		expect(ALL_PERMISSIONS.slice(-4).map((p) => p.name)).toEqual([
+			"Kick Members",
+			"Ban Members",
+			"Mute Members",
+			"Move Members",
+		]);
 		for (const p of ALL_PERMISSIONS) expect(p.description.trim()).not.toBe("");
 	});
 
@@ -142,6 +148,21 @@ describe("Kick Members and Ban Members", () => {
 		const both = Permission.KickMembers | Permission.BanMembers;
 		expect(hasSpacePermission(space([], [], OWNER), both)).toBe(true);
 		expect(hasSpacePermission(space([role("admins", Permission.Administrator)], ["admins"]), both)).toBe(true);
+	});
+});
+
+// Voice moderation's (api#442): one flag for a mute and a deafen, one for a move and a disconnect.
+describe("Mute Members and Move Members", () => {
+	test("come after Ban Members, as the API's flags", () => {
+		expect(Permission.MuteMembers).toBe(1 << 21);
+		expect(Permission.MoveMembers).toBe(1 << 22);
+	});
+
+	test("the owner and Administrators hold them, as they hold every permission", () => {
+		const both = Permission.MuteMembers | Permission.MoveMembers;
+		expect(hasSpacePermission(space([], [], OWNER), both)).toBe(true);
+		expect(hasSpacePermission(space([role("admins", Permission.Administrator)], ["admins"]), both)).toBe(true);
+		expect(hasSpacePermission(space([role("kickers", Permission.KickMembers)], ["kickers"]), both)).toBe(false);
 	});
 });
 
@@ -413,5 +434,42 @@ describe("computeRoomPermissions", () => {
 		expect(permsIn([], null)).toBe(EVERYONE);
 		const blind = { ...spaceWith([], null), roles: [role(SPACE, Permission.SendMessages)] };
 		expect(computeRoomPermissions(blind, staff)).toBe(0);
+	});
+});
+
+// A move takes a voice room both the moderator and the member can join (the API's check), each as their own roles and
+// the room's overwrites give it.
+describe("canJoinVoiceAs", () => {
+	const VOICE = Permission.ViewChannels | Permission.JoinVoice;
+	const lounge = room("lounge", 2);
+	const deny = (target_id: string, target_type: number, deny_flags: number): GatewayRoomOverwrite => ({
+		id: `overwrite-${target_id}`,
+		room_id: lounge.id,
+		target_id,
+		target_type,
+		allow_flags: 0,
+		deny_flags,
+		created_at: "",
+		updated_at: "",
+	});
+	const THEM = "01920000-0000-7000-8000-00000000ca01";
+	const withRoom = (overwrites: GatewayRoomOverwrite[]): GatewaySpace => ({
+		...space([role(SPACE, VOICE), role("guests", 0, 1)], [SPACE]),
+		member_roles: { [ME]: [SPACE], [THEM]: [SPACE, "guests"] },
+		rooms: [lounge],
+		room_overwrites: overwrites,
+	});
+
+	test("goes by the member's own roles and overwrites, not the user's", () => {
+		const guarded = withRoom([deny("guests", 0, Permission.JoinVoice)]);
+		expect(canJoinVoiceAs(guarded, lounge, ME)).toBe(true);
+		expect(canJoinVoiceAs(guarded, lounge, THEM)).toBe(false);
+		expect(canJoinVoiceAs(withRoom([deny(ME, 1, Permission.JoinVoice)]), lounge, ME)).toBe(false);
+	});
+
+	test("takes View Channels too, which the owner always has", () => {
+		const hidden = withRoom([deny(SPACE, 0, Permission.ViewChannels)]);
+		expect(canJoinVoiceAs(hidden, lounge, THEM)).toBe(false);
+		expect(canJoinVoiceAs(hidden, lounge, OWNER)).toBe(true);
 	});
 });

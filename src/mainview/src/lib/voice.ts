@@ -1,4 +1,4 @@
-import { get } from "svelte/store";
+import { derived, get, type Readable } from "svelte/store";
 import type { Conversation } from "$lib/api/conversations";
 import { acceptCall, placeCall, sendEventMessage } from "$lib/api/ws/connection";
 import { callingFromAnotherDevice, withoutCallVoiceOf } from "$lib/calls";
@@ -10,6 +10,7 @@ import {
 	callVoiceStates,
 	conversationsWithCalls,
 	currentUser,
+	gatewaySpaces,
 	incomingVideo,
 	isCameraOn,
 	isDeafened,
@@ -19,6 +20,17 @@ import {
 	screenShareRequested,
 	watchingNow,
 } from "$lib/stores.svelte";
+
+/** What a moderator holds of the user's own voice in the voice room they're in (MuteMembers): their mute and their
+ * deafen, which they can't take off themselves. A call has none. */
+export const serverVoice: Readable<{ muted: boolean; deafened: boolean }> = derived(
+	[gatewaySpaces, activeVoiceRoomId, currentUser],
+	([$spaces, $roomId, $me]) => {
+		const states = $roomId && $me ? $spaces.flatMap((space) => space.voice_states ?? []) : [];
+		const mine = states.find((state) => state.room_id === $roomId && state.user_id === $me?.id);
+		return { muted: mine?.server_muted ?? false, deafened: mine?.server_deafened ?? false };
+	},
+);
 
 /** Sends this client's whole voice state in a room (the active one by default) as VOICE_SYNC. The gateway
  * replaces its state with each one, so a sender that left a field out would turn it off: every VOICE_SYNC
@@ -56,6 +68,8 @@ export function askForMicWith(ask: (() => Promise<boolean>) | null) {
  * room it stays muted: the caller doesn't offer it then. Without a microphone (the browser refused it) the unmute asks
  * for it again first, and the user stays muted until it's open, as on the mobile app (#207). */
 export function toggleMute() {
+	// Muted by a moderator: their mute isn't the user's to take off, and the buttons say so.
+	if (get(serverVoice).muted) return;
 	const unmuting = get(isMuted);
 	if (unmuting && askForMic) {
 		asking ??= unmuteWithMic(askForMic).finally(() => (asking = null));
@@ -82,6 +96,7 @@ async function unmuteWithMic(ask: () => Promise<boolean>) {
 
 /** Deafens, which mutes the mic too, or undeafens, leaving the mic as it is. */
 export function toggleDeafen() {
+	if (get(serverVoice).deafened) return;
 	isDeafened.update((d) => !d);
 	if (get(isDeafened)) isMuted.set(true);
 	sendVoiceSync();

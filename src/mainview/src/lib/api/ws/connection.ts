@@ -31,6 +31,7 @@ import {
 	conversationsWithCalls,
 	ownCallsRinging,
 	dropVoiceRequests,
+	isCameraOn,
 	spaceEmojis,
 	spaceStickers,
 	everyEmoji,
@@ -91,10 +92,23 @@ import {
 } from "$lib/types";
 import { CallAnswers, callNoticeSeen, newestBesidesNotice, readAfterCallNotice } from "$lib/call-notices";
 
+// The voice room a moderator moved the user's voice to (VOICE_MOVE) while their camera was on: VoiceChat turns the camera
+// on there as it joins.
+let cameraAfterMove: string | null = null;
+
+/** Whether VoiceChat, joining the voice room `roomId`, turns the camera on there, as it was on when a moderator moved the
+ * user's voice to that room (VOICE_MOVE). Once. */
+export function takeCameraAfterMove(roomId: string): boolean {
+	if (cameraAfterMove !== roomId) return false;
+	cameraAfterMove = null;
+	return true;
+}
+
 // Token is passed via query string because the WebSocket API does not support
 // custom headers during the handshake. Ideally the gateway would accept a
 // short-lived ticket instead so the long-lived session token is not logged in
 // server access logs or browser history.
+
 export function getStreamURL(): string {
 	return `${getWSHostURL()}/gateway?token=${localStorage.getItem("duvet_session_token")}`;
 }
@@ -1445,6 +1459,8 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 								camera: raw.camera,
 								version: raw.version,
 								watching: raw.watching ?? [],
+								server_muted: raw.server_muted ?? false,
+								server_deafened: raw.server_deafened ?? false,
 							});
 						} else {
 							nextStates[existingIdx] = {
@@ -1455,6 +1471,8 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 								camera: raw.camera,
 								version: raw.version,
 								watching: raw.watching ?? [],
+								server_muted: raw.server_muted ?? false,
+								server_deafened: raw.server_deafened ?? false,
 							};
 						}
 					} else {
@@ -1481,7 +1499,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 			if (get(activeVoiceRoomId) === room_id) {
 				// Access lost to a space the user is leaving here says nothing, as its SPACE_DELETE doesn't.
 				const leftHere = payload.data.reason === "permissions" && spacesLeftHere.has(spaceOfRoom(room_id) ?? "");
-				if (!leftHere) toast(voiceEndedNotice(payload.data), payload.data.reason ? "error" : "info");
+				if (!leftHere) toast(voiceEndedNotice(payload.data), payload.data.reason === "permissions" ? "error" : "info");
 				activeVoiceRoomId.set(null);
 				// A call's voice that moved to another device takes the call there: this client is out of it, and can
 				// join it again from its conversation, which shows who is in it, the user too. Its camera or screen
@@ -1490,6 +1508,17 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 					activeCall.set(null);
 					dropVoiceRequests();
 				}
+			}
+			break;
+		}
+		case "VOICE_MOVE": {
+			// A moderator moved the user's voice to another room of the Space, and the gateway took them out of this one:
+			// VoiceChat leaves and joins the new one, with mute and deafen as they are, and the camera on again there if it
+			// was on (takeCameraAfterMove).
+			const { from_room_id, room_id } = payload.data;
+			if (get(activeVoiceRoomId) === from_room_id) {
+				cameraAfterMove = get(isCameraOn) ? room_id : null;
+				activeVoiceRoomId.set(room_id);
 			}
 			break;
 		}

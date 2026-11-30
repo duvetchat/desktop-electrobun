@@ -45,6 +45,9 @@ export interface MediaState {
 	sharing: boolean;
 	/** Without Speak in the voice room the mic stays muted. */
 	canSpeak: boolean;
+	/** A moderator muted or deafened the user (MuteMembers): the mic, or the sound, stays off, and its button says why. */
+	serverMuted: boolean;
+	serverDeafened: boolean;
 	video: VideoBlock;
 	/** The microphone picked; empty is the system's default. */
 	micId: string;
@@ -71,6 +74,8 @@ export const IDLE_MEDIA: MediaState = {
 	camera: false,
 	sharing: false,
 	canSpeak: true,
+	serverMuted: false,
+	serverDeafened: false,
 	video: "not-connected",
 	micId: "",
 	faces: [],
@@ -262,6 +267,8 @@ export interface MediaInputs {
 	camera: boolean;
 	sharing: boolean;
 	canSpeak: boolean;
+	serverMuted: boolean;
+	serverDeafened: boolean;
 	canVideo: boolean;
 	micId: string;
 	/** Who is speaking now, by ID. */
@@ -280,6 +287,8 @@ export function mediaStateOf(inputs: MediaInputs): MediaState {
 		camera: inputs.camera,
 		sharing: inputs.sharing,
 		canSpeak: inputs.canSpeak,
+		serverMuted: inputs.serverMuted,
+		serverDeafened: inputs.serverDeafened,
 		micId: inputs.micId,
 	};
 	if (!place) {
@@ -430,6 +439,8 @@ export function parseMediaState(value: unknown): MediaState | null {
 		camera: v.camera === true,
 		sharing: v.sharing === true,
 		canSpeak: v.canSpeak === true,
+		serverMuted: v.serverMuted === true,
+		serverDeafened: v.serverDeafened === true,
 		video: v.video,
 		micId: v.micId,
 		faces,
