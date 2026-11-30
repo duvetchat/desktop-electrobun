@@ -50,6 +50,7 @@ import { e2eBoundary, fileAccounts } from "./e2e/rpc";
 import { nativeConfirm, nativeNotice } from "./e2e/confirm";
 import { noticeWindow, type NoticeWindow, type NoticeWindowOptions } from "./e2e/notice-window";
 import { chromiumCredits, type CreditsWindow, type CreditsWindowOptions } from "./chromium-credits";
+import { streamFullScreen } from "./stream-full-screen";
 
 // When Bun started, and its own steps of the app's start, which the page's join in startup.log (startupTimings, #280):
 // its code running (what loads before it, Electrobun's API, comes first) and the window made.
@@ -126,6 +127,9 @@ type AppRPCSchema = {
 			closeWindow: void;
 			minimizeWindow: void;
 			maximizeWindow: void;
+			// A stream fills the page, or no longer does: the window goes full screen for it, and back as it was
+			// (stream-full-screen.ts).
+			streamFullScreen: { on: boolean };
 			// A press on the title bar: Windows' move loop takes it if it turns into a drag (window-snap.ts).
 			startWindowDrag: void;
 			openExternal: { url: string };
@@ -369,6 +373,13 @@ const rpc = BrowserView.defineRPC<AppRPCSchema>({
 				const frame = maximizer.press(win.getFrame(), Screen.getAllDisplays());
 				if (frame) win.setFrame(frame.x, frame.y, frame.width, frame.height);
 			},
+			streamFullScreen: ({ on }) => {
+				try {
+					streamScreen.set(on);
+				} catch (err) {
+					console.error("[window] the window didn't follow a stream's full screen:", err);
+				}
+			},
 			startWindowDrag: () => {
 				if (arrangedByWindows) void dragWithWindows(win.ptr);
 			},
@@ -572,6 +583,18 @@ if (appkit) {
 	}
 }
 
+// The window, full screen while a stream fills its page.
+const streamScreen = streamFullScreen(win, currentOS);
+// A page that loads (a reload, signing out) has no stream filling it, and the page before never said its own went: the
+// window goes back as it was.
+win.webview.on("dom-ready", () => {
+	try {
+		streamScreen.set(false);
+	} catch (err) {
+		console.error("[window] the window didn't leave a stream's full screen:", err);
+	}
+});
+
 // Where the window is and how, kept as it moves, is resized and closes (main-window.ts), for the next time it opens.
 const mainWindowKeeper = new MainWindowKeeper(
 	{
@@ -586,6 +609,8 @@ const mainWindowKeeper = new MainWindowKeeper(
 			// Not on Windows, where nothing in the app makes the window full screen, and Electrobun takes a window with
 			// no caption, as this one is without window-snap's styles, for a full-screen one.
 			fullScreen: currentOS !== "win32" && win.isFullScreen(),
+			// Full screen for a stream alone (stream-full-screen.ts), which the next start wouldn't have.
+			fullScreenForStream: streamScreen.ours,
 		}),
 		filled: (frame) => maximizer.fills(frame),
 		displays: () => Screen.getAllDisplays(),

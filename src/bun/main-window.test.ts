@@ -281,7 +281,7 @@ describe("a frame as an event says it", () => {
 function keeperFor(opening: Opening, platform = "darwin", displays: DisplayArea[] = [fullHd, second]) {
 	const written: MainWindowPrefs[] = [];
 	const window: { state: MainWindowState; frame: Rect | null; gone: boolean; asked: number } = {
-		state: { minimized: false, maximized: false, fullScreen: false },
+		state: { minimized: false, maximized: false, fullScreen: false, fullScreenForStream: false },
 		frame: null,
 		gone: false,
 		asked: 0,
@@ -426,6 +426,46 @@ describe("what is kept of the window", () => {
 		keeper.moved(normal);
 		rest();
 		expect(written.at(-1)).toEqual(kept(normal));
+	});
+
+	// It kept the display's whole frame as the window's own, and the next start opened at the display's size.
+	test("full screen for a stream, what it was before it: its frame, maximized or not, and not full screen", () => {
+		for (const platform of ["darwin", "linux"]) {
+			const { keeper, window, written, rest } = keeperFor(first, platform);
+			const normal = { x: 300, y: 120, width: 1200, height: 760 };
+			window.frame = normal;
+			keeper.moved(normal);
+			rest();
+			// As it goes in, before the system says it's full screen; then full screen, rested; then the app's ⌘Q.
+			window.state = { ...window.state, fullScreenForStream: true };
+			window.frame = fullHd.bounds;
+			keeper.moved(fullHd.bounds);
+			rest();
+			window.state = { ...window.state, fullScreen: true };
+			keeper.moved(fullHd.bounds);
+			rest();
+			keeper.keepNow();
+			expect(written.slice(1)).toEqual([kept(normal), kept(normal), kept(normal)]);
+			// Its close, after.
+			keeper.closed();
+			expect(written.at(-1)).toEqual(kept(normal));
+		}
+		// Maximized before the stream: maximized after it.
+		const { keeper, window, written, rest } = keeperFor(first);
+		const normal = { x: 300, y: 120, width: 1200, height: 760 };
+		keeper.moved(normal);
+		rest();
+		keeper.moved(fullHd.workArea);
+		rest();
+		window.state = { ...window.state, fullScreen: true, fullScreenForStream: true };
+		keeper.moved(fullHd.bounds);
+		rest();
+		expect(written.at(-1)).toEqual(kept(normal, { maximized: true }));
+		// The stream gone, the window is back as it was, and kept as that again.
+		window.state = { ...window.state, fullScreen: false, fullScreenForStream: false };
+		keeper.moved(fullHd.workArea);
+		rest();
+		expect(written.at(-1)).toEqual(kept(normal, { maximized: true }));
 	});
 
 	test("a window opened maximized stays so until it is restored", () => {
