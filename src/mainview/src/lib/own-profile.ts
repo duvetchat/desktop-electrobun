@@ -14,7 +14,7 @@ export interface SavedProfile extends CustomStatus {
 	alias?: string | null;
 	avatar?: string | null;
 	banner?: string | null;
-	custom?: string | null;
+	bio?: string | null;
 }
 
 /** What crossed the windows as a saved profile, or null for anything else. */
@@ -24,11 +24,11 @@ export function parseSavedProfile(value: unknown): SavedProfile | null {
 	const { id, username } = value;
 	if (typeof id !== "string" || typeof username !== "string") return null;
 	const fields: Record<string, unknown> = { ...value };
-	const text = (key: "alias" | "avatar" | "banner" | "custom") => {
+	const text = (key: "alias" | "avatar" | "banner" | "bio") => {
 		const field = fields[key];
 		return typeof field === "string" ? field : null;
 	};
-	return { id, username, alias: text("alias"), avatar: text("avatar"), banner: text("banner"), custom: text("custom") };
+	return { id, username, alias: text("alias"), avatar: text("avatar"), banner: text("banner"), bio: text("bio") };
 }
 
 interface SpaceUser extends CustomStatus {
@@ -37,7 +37,7 @@ interface SpaceUser extends CustomStatus {
 	alias: string | null;
 	avatar: string | null;
 	banner: string | null;
-	custom?: string;
+	bio?: string | null;
 }
 
 /** The user themselves, with what they saved. */
@@ -48,7 +48,7 @@ export function withProfile<User extends Omit<SpaceUser, "id">>(user: User, save
 		alias: saved.alias ?? null,
 		avatar: saved.avatar ?? null,
 		banner: saved.banner ?? null,
-		custom: saved.custom ?? "",
+		bio: saved.bio ?? null,
 		...customStatusPatch(saved),
 	};
 }

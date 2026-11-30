@@ -421,7 +421,7 @@ describe("a list's member, as the menu takes them", () => {
 			alias: "Carol",
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 			flags: 1,
 			badges: 2,
 			is_bot: false,

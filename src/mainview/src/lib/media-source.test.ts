@@ -126,7 +126,7 @@ describe("the media controls in the main window", () => {
 			alias: "Tamsin",
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 			flags: 0,
 			badges: 0,
 			is_bot: false,

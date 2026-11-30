@@ -48,22 +48,22 @@ export function friendMember(
 		is_bot: f.user?.is_bot ?? false,
 		is_owner: false,
 		roles: [],
-		bio: f.user?.custom ?? "",
+		bio: f.user?.bio ?? "",
 		...customStatusOf(f.user),
 	};
 }
 
 /**
  * The friends or the requests with the profile a USER_UPDATE gives, on those whose other user it is: in `user`, and in
- * the user_* fields that repeat it. An API from before bios sends no custom, and the bio stays; one from before custom
- * statuses no status, which stays too.
+ * the user_* fields that repeat it. An API from before bios sends no bio, and the one shown stays; one from before
+ * custom statuses no status, which stays too.
  */
 export function withUserUpdate<T extends Friend | FriendRequest>(
 	list: T[],
 	update: UserUpdateEvent,
 	me: string | undefined,
 ): T[] {
-	const bio = update.custom === undefined ? {} : { custom: update.custom };
+	const bio = update.bio === undefined ? {} : { bio: update.bio };
 	return list.map((f) => {
 		if (friendUser(f, me).id !== update.id) return f;
 		return {

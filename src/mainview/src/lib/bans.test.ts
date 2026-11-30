@@ -19,7 +19,7 @@ const ban = (n: number, reason: string | null = null, spaceId = SPACE): SpaceBan
 		alias: null,
 		avatar: null,
 		banner: null,
-		custom: "",
+		bio: null,
 		flags: 0,
 		badges: 0,
 		is_bot: false,

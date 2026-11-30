@@ -11,7 +11,8 @@ interface UserMeResult {
 	phone: string | null;
 	avatar: string | null;
 	banner: string | null;
-	custom: string;
+	/** The bio, null when there's none. */
+	bio: string | null;
 	/** The custom status (lib/custom-status.ts), each null when there's none. */
 	status_text?: string | null;
 	status_emoji?: string | null;
@@ -27,7 +28,7 @@ export interface UpdateUserPayload {
 	avatar?: string | null;
 	banner?: string | null;
 	/** The bio, at most BIO_MAX_LENGTH characters: "" or null clears it, and leaving it out keeps it. */
-	custom?: string | null;
+	bio?: string | null;
 	/** The custom status: its text, one line of STATUS_TEXT_MAX_LENGTH characters at most (lib/custom-status.ts), and
 	 * its emoji, a Unicode emoji or the ID of a custom emoji of a Space the user is in. "" or null clears each, and
 	 * leaving it out keeps it. */

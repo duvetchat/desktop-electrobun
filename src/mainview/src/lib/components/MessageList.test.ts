@@ -151,7 +151,7 @@ describe("a group's call notices", () => {
 			alias: null,
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 			flags: 0,
 			badges: 0,
 			is_bot: false,
@@ -262,7 +262,7 @@ describe("a row's action toolbar", () => {
 			alias: null,
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 			flags: 0,
 			badges: 0,
 			is_bot: false,
@@ -333,7 +333,7 @@ describe("a shared history's notice", () => {
 		render(MessageList, { props: { ...props({ messages: [notice] }), members } }).body.replaceAll("&#39;", "'");
 	beforeEach(() =>
 		currentUser.set({
-			...{ id: ME, username: "me", email_verified: true, alias: null, avatar: null, banner: null, custom: "" },
+			...{ id: ME, username: "me", email_verified: true, alias: null, avatar: null, banner: null, bio: null },
 			...{ flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
 		}),
 	);
@@ -403,7 +403,7 @@ describe("the two layouts", () => {
 			alias: null,
 			avatar: null,
 			banner: null,
-			custom: "",
+			bio: null,
 			flags: 0,
 			badges: 0,
 			is_bot: false,
