@@ -494,6 +494,31 @@ describe("notification levels", () => {
 		deliver("SPACE_UPDATE", { id: SPACE, name: "S", default_notifications: 0 });
 		expect(get(stores.gatewaySpaces)[0]!.default_notifications).toBe(0);
 	});
+
+	// #714: a description cleared is null in the Space the API sends, as an icon removed is.
+	test("SPACE_UPDATE clears a Space's description, and keeps it when the event leaves it out", () => {
+		const space: GatewaySpace = {
+			id: SPACE,
+			name: "S",
+			description: "About S",
+			banner: null,
+			owner_id: ALICE,
+			locale: null,
+			member_roles: {},
+			room_overwrites: [],
+			rooms: [],
+			members: [],
+			roles: [],
+			users: [],
+			created_at: "",
+			updated_at: "",
+		};
+		stores.gatewaySpaces.set([space]);
+		deliver("SPACE_UPDATE", { id: SPACE, name: "S" });
+		expect(get(stores.gatewaySpaces)[0]!.description).toBe("About S");
+		deliver("SPACE_UPDATE", { id: SPACE, name: "S", description: null });
+		expect(get(stores.gatewaySpaces)[0]!.description).toBeNull();
+	});
 });
 
 // #680: a Space or a team handed on: every member's client follows its new owner.
