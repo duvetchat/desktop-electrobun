@@ -35,6 +35,9 @@ describe("a custom status", () => {
 	test("draws a custom emoji of the user's Spaces from its image, named", async () => {
 		const [emoji] = await inside({ emoji: PARTY });
 		expect(emoji?.attributes).toMatchObject({ src: "https://api.test/attachments/party-file", alt: ":party:" });
+		// #694's review: retried as a message's custom emoji is (emoji-retry.ts), and named once its retries give up.
+		expect(emoji?.attributes.class?.split(" ")).toContain("custom-emoji");
+		expect(emoji?.attributes.title).toBe(":party:");
 	});
 
 	test("draws any other custom emoji from the API, marked to go once it's gone beside a text (emoji-retry.ts)", async () => {

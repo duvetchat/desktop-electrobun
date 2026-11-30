@@ -29,10 +29,12 @@
 		{#if shown?.kind === "unicode"}
 			<img src={toTwemojiUrl(shown.emoji)} alt={shown.emoji} class="emoji-img mr-1" draggable="false" />
 		{:else if shown?.kind === "known"}
+			<!-- Retried as a message's is (emoji-retry.ts), and named once it gives up. -->
 			<img
 				src="{host}/attachments/{shown.attachmentId}"
 				alt=":{shown.name}:"
-				class="emoji-img mr-1 object-contain"
+				title=":{shown.name}:"
+				class="emoji-img mr-1 object-contain {CUSTOM_EMOJI_CLASS}"
 				draggable="false"
 			/>
 		{:else if shown?.kind === "elsewhere"}
