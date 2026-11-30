@@ -1,4 +1,5 @@
 import { getAvatarURL } from "$lib/common/common";
+import { customStatusOf } from "$lib/custom-status";
 import { t } from "$lib/i18n";
 import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
@@ -568,6 +569,9 @@ export interface GatewayMember {
 	alias: string | null;
 	created_at: string;
 	updated_at: string;
+	/** A moderator muted or deafened them in the Space's voice (MuteMembers); an API from before leaves them out. */
+	voice_muted?: boolean;
+	voice_deafened?: boolean;
 }
 
 export interface GatewayRole {
@@ -614,6 +618,10 @@ export interface GatewayUser {
 	avatar: string | null;
 	banner: string | null;
 	custom: string;
+	/** The custom status (lib/custom-status.ts): a line of text, and a Unicode emoji or a custom emoji's ID, each null
+	 * when there's none. An API or a gateway from before custom statuses leaves both out. */
+	status_text?: string | null;
+	status_emoji?: string | null;
 	flags: number;
 	badges: number;
 	is_bot: boolean;
@@ -636,6 +644,10 @@ export interface GatewayVoiceState {
 	version: number;
 	/** Whose screen share they're watching in the room (gateway#152); left out when nobody's. */
 	watching?: string[];
+	/** A moderator muted or deafened them (MuteMembers): `muted` and `deafened` say so too, as they're what everyone
+	 * sees. A gateway from before leaves them out. */
+	server_muted?: boolean;
+	server_deafened?: boolean;
 }
 
 export interface GatewaySpace {
@@ -834,11 +846,23 @@ export interface VoiceStateUpdateEvent {
 	version: number;
 	/** Whose screen share they're watching in the room or call (gateway#152); left out when nobody's. */
 	watching?: string[];
+	/** A moderator muted or deafened them (MuteMembers), in a Space's voice room; a gateway from before leaves them out. */
+	server_muted?: boolean;
+	server_deafened?: boolean;
 }
 
 export interface VoiceSessionReplacedEvent {
 	room_id: string;
-	reason?: "permissions";
+	/** "permissions": they can't be in the room any more; "disconnected": a moderator disconnected them (MoveMembers);
+	 * none: a newer join of theirs, from another session, took it. */
+	reason?: "permissions" | "disconnected";
+}
+
+/** A moderator moved the user's voice to another room of the Space (MoveMembers): the gateway took them out of
+ * `from_room_id`, and their voice joins `room_id`. */
+export interface VoiceMoveEvent {
+	from_room_id: string;
+	room_id: string;
 }
 
 /** The gateway turned one of this session's videos off, or never let it on. */
@@ -911,6 +935,10 @@ export interface UserUpdateEvent {
 	banner: string | null;
 	/** The bio, "" when there's none. */
 	custom: string;
+	/** The custom status, each null when there's none. An API from before custom statuses leaves both out, and the one
+	 * shown stays. */
+	status_text?: string | null;
+	status_emoji?: string | null;
 	flags: number;
 	badges: number;
 }
@@ -1257,6 +1285,7 @@ export type GatewayEventPayload =
 	| { type: "USER_ACTIVITY_UPDATE"; data: UserActivityUpdateEvent }
 	| { type: "VOICE_STATE_UPDATE"; data: VoiceStateUpdateEvent }
 	| { type: "VOICE_SESSION_REPLACED"; data: VoiceSessionReplacedEvent }
+	| { type: "VOICE_MOVE"; data: VoiceMoveEvent }
 	| { type: "VOICE_VIDEO_REFUSED"; data: VoiceVideoRefusedEvent }
 	| { type: "VOICE_JOINED"; data: VoiceJoinedEvent }
 	| { type: "WEBRTC_ICE_CANDIDATE"; data: WebRTCIceCandidateEvent }
@@ -1786,6 +1815,8 @@ export function gatewaySpaceToGuild(space: GatewaySpace): Guild {
 						avatar_url: user ? getAvatarURL(user.id, user.avatar) : null,
 						muted: vs.muted,
 						deafened: vs.deafened,
+						server_muted: vs.server_muted,
+						server_deafened: vs.server_deafened,
 						screen_sharing: vs.screen_sharing,
 						camera: vs.camera,
 					};
@@ -1803,6 +1834,9 @@ export interface VoiceUser {
 	avatar_url: string | null;
 	muted?: boolean;
 	deafened?: boolean;
+	/** A moderator muted or deafened them (MuteMembers). */
+	server_muted?: boolean;
+	server_deafened?: boolean;
 	screen_sharing?: boolean;
 	camera?: boolean;
 }
@@ -1854,6 +1888,9 @@ export interface MemberOnSidebar {
 	roles: Role[];
 	/** The user's bio (their custom), "" when they have none. */
 	bio: string;
+	/** Their custom status (customStatusOf, lib/custom-status.ts), each null when they have none. */
+	status_text: string | null;
+	status_emoji: string | null;
 }
 
 /** How a status_id shows: online, do not disturb, or else offline. */
@@ -1893,6 +1930,7 @@ export function gatewaySpaceToMembers(
 				is_bot: u.is_bot ?? false,
 				is_owner: u.id === space.owner_id,
 				bio: u.custom ?? "",
+				...customStatusOf(u),
 				roles: (space.member_roles[u.id] ?? [])
 					.map((roleId) => roleOf.get(roleId))
 					.filter(Boolean)

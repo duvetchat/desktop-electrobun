@@ -72,6 +72,7 @@
 	import { toast } from "$lib/stores/toast.svelte";
 	import { t } from "$lib/i18n";
 	import CallCard from "$lib/components/CallCard.svelte";
+	import StreamFullScreen from "$lib/components/StreamFullScreen.svelte";
 	import StreamWindow from "$lib/components/StreamWindow.svelte";
 	import { keepVoicePeopleKnown, type VoicePlace } from "$lib/voice-place";
 	import { keepWatchedStreams } from "$lib/watching";
@@ -79,6 +80,7 @@
 	import SpaceInviteModal from "$lib/components/SpaceInviteModal.svelte";
 	import ReactionsDialog from "$lib/components/ReactionsDialog.svelte";
 	import BanDialog from "$lib/components/BanDialog.svelte";
+	import CustomStatusDialog from "$lib/components/CustomStatusDialog.svelte";
 	import ShareHistoryDialog from "$lib/components/e2e/ShareHistoryDialog.svelte";
 	import MentionNotices from "$lib/components/MentionNotices.svelte";
 	import { startSystemNotifications } from "$lib/system-notifications";
@@ -1101,6 +1103,11 @@
 	<StreamWindow onOpen={openVoicePlace} />
 {/if}
 
+<!-- A stream the user asked to see full screen, over everything but the notices (lib/stream-full-screen.ts). -->
+{#if $currentUser && $friendsReady}
+	<StreamFullScreen />
+{/if}
+
 {#if $currentUser && $friendsReady}
 	<KeyboardLayer
 		{isMac}
@@ -1126,6 +1133,7 @@
 <SpaceInviteModal bind:open={spaceInviteOpen} bind:inviteCode={spaceInviteCode} />
 <ReactionsDialog />
 <BanDialog />
+<CustomStatusDialog />
 <ShareHistoryDialog />
 <UserFlagsSheet />
 <SafetyNumberDialog />

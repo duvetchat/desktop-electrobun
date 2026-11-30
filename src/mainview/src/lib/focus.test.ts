@@ -44,6 +44,8 @@ describe("the focus outline", () => {
 			// The panels of popovers, menus, dialogs and sheets: they take the focus as they open, to hand it to what
 			// they hold, and a ring around a whole panel marks nothing.
 			"lib/components/ComponentSelect.svelte": 1,
+			// The custom status dialog's emoji picker, as the message box's.
+			"lib/components/CustomStatusDialog.svelte": 1,
 			"lib/components/MemberProfilePopover.svelte": 1,
 			"lib/components/MembersButton.svelte": 1,
 			"lib/components/MessageSearch.svelte": 1,
@@ -56,6 +58,9 @@ describe("the focus outline", () => {
 			// The viewer's panel, which takes the focus as it opens, to hand it to its toolbar: a ring around the whole
 			// viewer marks nothing.
 			"lib/components/ImagePreview.svelte": 1,
+			// A stream that fills the screen: its panel takes the focus as it opens, and keeps its bar away until a key
+			// or the pointer asks for it.
+			"lib/components/StreamFullScreen.svelte": 1,
 			"lib/components/ui/recipes.ts": 1,
 			// A panel, and a field whose wrapper draws the ring.
 			"lib/components/FriendsView.svelte": 1,
@@ -127,5 +132,32 @@ describe("what a screen reader is told", () => {
 					.map(() => file),
 			);
 		expect(doubled).toEqual([]);
+	});
+});
+
+describe("what a dialog focuses as it opens or closes", () => {
+	/** What the braces opened at `open` hold. */
+	function braced(source: string, open: number): string {
+		let depth = 0;
+		for (let i = open; i < source.length; i++) {
+			if (source[i] === "{") depth++;
+			else if (source[i] === "}" && --depth === 0) return source.slice(open + 1, i);
+		}
+		return source.slice(open + 1);
+	}
+
+	// bits-ui calls onOpenAutoFocus and onCloseAutoFocus with an event it never dispatches, whose currentTarget and
+	// target are null: a handler that focused either focused nothing (the stream's full screen did, StreamFullScreen).
+	test("is never found from the event the handler is given", () => {
+		const handlers = sources.flatMap(({ file, source }) =>
+			[...source.matchAll(/on(?:Open|Close)AutoFocus=\{/g)].map((m) => ({
+				file,
+				body: braced(source, m.index + m[0].length - 1),
+			})),
+		);
+		expect(handlers.length).toBeGreaterThan(5);
+		expect(handlers.filter(({ body }) => /\.(?:currentTarget|target)\b/.test(body)).map(({ file }) => file)).toEqual(
+			[],
+		);
 	});
 });

@@ -127,6 +127,7 @@
 	import VoiceChannelView from "$lib/components/VoiceChannelView.svelte";
 	import type { MemberOnSidebar } from "$lib/types";
 	import { getAvatarURL } from "$lib/common/common";
+	import { customStatusOf } from "$lib/custom-status";
 	import { activityLine, shownActivities } from "$lib/activity";
 	import ChatIntro from "$lib/components/ChatIntro.svelte";
 	import ConversationState from "$lib/components/e2e/ConversationState.svelte";
@@ -326,6 +327,7 @@
 			is_owner: conversation.type === 2 && m.user_id === conversation.owner_id,
 			roles: [],
 			bio: m.user?.custom ?? "",
+			...customStatusOf(m.user),
 		})),
 	);
 	// A group's members column (#409), while its pane has room for it, which the bar's members button opens and closes.
@@ -1537,9 +1539,10 @@
 		</button>
 	{/if}
 
-	<!-- Active call view: a flex column, so the tiles scroll within its half and the controls stay in sight -->
+	<!-- Active call view: a flex column, so the tiles shrink within its part of the pane and the controls stay in sight.
+	     Its stage is as tall as the user made it (VoiceChannelView), as far as the chat under it keeps a quarter. -->
 	{#if isInCall}
-		<div class="border-duvet-line flex max-h-[50%] shrink-0 flex-col overflow-hidden border-b">
+		<div class="border-duvet-line flex max-h-[75%] shrink-0 flex-col overflow-hidden border-b">
 			<VoiceChannelView
 				channelId={conversation.id}
 				channelName={conversationTitle()}

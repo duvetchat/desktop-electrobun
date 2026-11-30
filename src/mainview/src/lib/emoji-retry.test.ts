@@ -341,6 +341,7 @@ class FakeImage {
 	readonly dataset: Record<string, string> = {};
 	readonly classList: { contains: (name: string) => boolean };
 	readonly replaced = Promise.withResolvers<FailedEmoji>();
+	readonly removed = Promise.withResolvers<void>();
 	constructor(
 		public src: string,
 		public title: string,
@@ -350,6 +351,9 @@ class FakeImage {
 	}
 	replaceWith(node: FailedEmoji) {
 		this.replaced.resolve(node);
+	}
+	remove() {
+		this.removed.resolve();
 	}
 }
 
@@ -396,6 +400,19 @@ describe("retryEmojis", () => {
 		shown.textContent = ":stale:";
 		retitleFailedEmojis([shown]);
 		expect(shown.textContent).toBe(":emoji:");
+	});
+
+	test("takes one with no name to show away instead, as a custom status's emoji (CustomStatus.svelte)", async () => {
+		const doc = fakeDocument();
+		retryEmojis(doc);
+		const img = new FakeImage(URL_A, "", [CUSTOM_EMOJI_CLASS]);
+		img.dataset.emojiHide = "";
+		doc.fail(img);
+		// Its HEAD found it gone: it goes, and nothing shows in its place.
+		expect(await Promise.race([img.removed.promise.then(() => "gone"), Bun.sleep(100).then(() => "kept")])).toBe(
+			"gone",
+		);
+		expect(await Promise.race([img.replaced.promise, Bun.sleep(0).then(() => "nothing")])).toBe("nothing");
 	});
 
 	test("leaves any other image alone", async () => {

@@ -1,5 +1,5 @@
 import api from "$lib/api/api";
-import type { SpaceBan } from "$lib/types";
+import type { GatewayMember, SpaceBan } from "$lib/types";
 
 /** How many bans a page of a space's list asks for: the API's default (it gives 1 to 100 at a time). */
 export const BANS_PAGE_SIZE = 50;
@@ -29,5 +29,24 @@ export async function unbanUser(spaceId: string, userId: string): Promise<void> 
  * the user ID `after` (null: from the first). */
 export async function getSpaceBans(spaceId: string, after: string | null, count = BANS_PAGE_SIZE): Promise<SpaceBan[]> {
 	const response = await api.get<SpaceBan[]>(`/api/spaces/${spaceId}/bans`, { params: { after, count } });
+	return response.data;
+}
+
+/** What a moderator changes of a member's voice: their mute and deafen (MuteMembers), or the voice room they're in
+ * (MoveMembers), another of the Space's that both of them can join, or null to disconnect them. */
+export interface VoiceModeration {
+	muted?: boolean;
+	deafened?: boolean;
+	room_id?: string | null;
+}
+
+/** Mutes, deafens, moves or disconnects a member in the Space's voice, by their member ID: the API refuses it as a kick,
+ * never the owner nor oneself, and anyone but the owner only on a member ranked below them. It answers with the member. */
+export async function moderateVoice(
+	spaceId: string,
+	memberId: string,
+	change: VoiceModeration,
+): Promise<GatewayMember> {
+	const response = await api.patch<GatewayMember>(`/api/spaces/${spaceId}/members/${memberId}/voice`, change);
 	return response.data;
 }

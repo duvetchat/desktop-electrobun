@@ -41,8 +41,16 @@
 		micsLoaded = true;
 	}
 
-	const micLabel = $derived(media.muted ? t("shell_unmute") : t("shell_mute"));
-	const micTip = $derived(media.canSpeak ? micLabel : t("shell_cant_speak"));
+	// A moderator's mute or deafen is in the button's name, as the button shows it held and can't take it off.
+	const micLabel = $derived(
+		media.serverMuted ? t("call_server_muted") : media.muted ? t("shell_unmute") : t("shell_mute"),
+	);
+	const deafenLabel = $derived(
+		media.serverDeafened ? t("call_server_deafened") : media.deafened ? t("shell_undeafen") : t("shell_deafen"),
+	);
+	const micTip = $derived(
+		media.serverMuted ? t("call_server_muted") : media.canSpeak ? micLabel : t("shell_cant_speak"),
+	);
 
 	let showUserSettings = $state(false);
 
@@ -99,17 +107,17 @@
 					<MediaButton
 						label={micLabel}
 						tip={micTip}
-						pressed={media.muted}
+						pressed={media.muted || media.serverMuted}
 						pressedTone="danger"
 						stateInName
-						disabled={!media.canSpeak}
+						disabled={!media.canSpeak || media.serverMuted}
 						triggerProps={props}
 						tone="quiet"
 						shape="panel"
 						class="h-7! flex-1 rounded-none!"
 						onclick={actions.toggleMute}
 					>
-						{#if media.muted}<MicOff size={15} />{:else}<Mic size={15} />{/if}
+						{#if media.muted || media.serverMuted}<MicOff size={15} />{:else}<Mic size={15} />{/if}
 					</MediaButton>
 				{/snippet}
 				{@render micList()}
@@ -136,17 +144,17 @@
 		<!-- Deafen: a press silences everyone; the chevron sets how loud they play. -->
 		<div class="rounded-tile flex h-7 w-10 min-w-0 gap-px overflow-hidden">
 			<MediaButton
-				label={media.deafened ? t("shell_undeafen") : t("shell_deafen")}
-				tip={media.deafened ? t("shell_undeafen") : t("shell_deafen")}
-				pressed={media.deafened}
+				label={deafenLabel}
+				pressed={media.deafened || media.serverDeafened}
 				pressedTone="danger"
 				stateInName
+				disabled={media.serverDeafened}
 				tone="quiet"
 				shape="panel"
 				class="h-7! flex-1 rounded-none!"
 				onclick={actions.toggleDeafen}
 			>
-				{#if media.deafened}<HeadphoneOff size={15} />{:else}<Headphones size={15} />{/if}
+				{#if media.deafened || media.serverDeafened}<HeadphoneOff size={15} />{:else}<Headphones size={15} />{/if}
 			</MediaButton>
 			<Popover side="top" align="end" label={t("shell_audio_output")} class="rounded-panel">
 				{#snippet trigger(popoverProps)}

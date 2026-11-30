@@ -195,6 +195,9 @@ export interface MainWindowState {
 	minimized: boolean;
 	maximized: boolean;
 	fullScreen: boolean;
+	/** Made full screen by the app for a stream that fills its page (stream-full-screen.ts), not by the user: it comes
+	 * back as it was before, which is what stays kept, and doesn't open full screen the next time. */
+	fullScreenForStream: boolean;
 }
 
 export interface MainWindowKeeperDeps {
@@ -301,6 +304,9 @@ export class MainWindowKeeper {
 		// Windows moves a minimized window off every display: nothing of it is a frame to open at.
 		if (state.minimized) return;
 		if (asked) this.#frame = asked;
+		// Full screen for a stream, nothing of it is kept: not the display's frame, nor that it was full screen. Also as
+		// it goes in, before the system says it's full screen.
+		if (state.fullScreenForStream) return;
 		// Full screen, what it comes back to is what it was before: its frame, maximized or not.
 		if (state.fullScreen) {
 			this.#prefs = { ...this.#prefs, fullScreen: true };

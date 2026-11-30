@@ -69,6 +69,9 @@ export type AppRPCSchema = {
 			closeWindow: void;
 			minimizeWindow: void;
 			maximizeWindow: void;
+			// From the main window: a stream fills it, or no longer does. Bun makes the window full screen for it, and gives
+			// it back as it was (src/bun/stream-full-screen.ts, lib/stream-full-screen.ts).
+			streamFullScreen: { on: boolean };
 			// A press on the title bar, where Windows drags the window: Bun starts the move loop if it turns into a drag.
 			startWindowDrag: void;
 			openExternal: { url: string };
@@ -125,6 +128,7 @@ export type AppRPCClient = {
 		closeWindow: () => void;
 		minimizeWindow: () => void;
 		maximizeWindow: () => void;
+		streamFullScreen: (params: { on: boolean }) => void;
 		startWindowDrag: () => void;
 		openExternal: (params: { url: string }) => void;
 		openDevTools: () => void;

@@ -9,6 +9,7 @@
 	import { userStatusCache } from "$lib/api/ws/connection";
 	import { memberMobileOnly, memberStatus } from "$lib/status";
 	import { getAvatarURL } from "$lib/common/common";
+	import { customStatusOf, hasCustomStatus } from "$lib/custom-status";
 
 	function convertMember(
 		member: GatewayMember,
@@ -32,6 +33,7 @@
 			is_bot: u.is_bot ?? false,
 			is_owner: u.id === sp.owner_id,
 			bio: u.custom ?? "",
+			...customStatusOf(u),
 			roles: (sp.member_roles[u.id] ?? [])
 				.map((rid) => roles.get(rid))
 				.filter(Boolean)
@@ -87,6 +89,7 @@
 	import { currentUser, ownTyping, typingNow, userActivities } from "$lib/stores.svelte";
 	import { isSpotify, shownActivities } from "$lib/activity";
 	import PersonButton from "$lib/components/PersonButton.svelte";
+	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import MemberMenu from "$lib/components/MemberMenu.svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import { OVERLINE } from "$lib/components/ui/recipes";
@@ -316,7 +319,14 @@
 						nameStyle={getMemberColorStyle(member)}
 					>
 						{#snippet subtitle()}
-							{#if shownActivities($userActivities[member.id]).length}
+							<!-- What they wrote of themselves, else what they're doing: one line, as the row's height holds it. -->
+							{#if hasCustomStatus(member)}
+								<CustomStatus
+									text={member.status_text}
+									emoji={member.status_emoji}
+									class="text-duvet-ink2 truncate text-[11.5px] leading-4"
+								/>
+							{:else if shownActivities($userActivities[member.id]).length}
 								{@const activity = shownActivities($userActivities[member.id])[0]!}
 								<p class="text-duvet-ink2 truncate text-[11.5px] leading-4">
 									{isSpotify(activity)

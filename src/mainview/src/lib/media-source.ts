@@ -23,7 +23,7 @@ import {
 	speakingUsers,
 	voiceConnectionState,
 } from "$lib/stores.svelte";
-import { disconnectVoice, stopScreenShare, toggleDeafen, toggleMute } from "$lib/voice";
+import { disconnectVoice, serverVoice, stopScreenShare, toggleDeafen, toggleMute } from "$lib/voice";
 import { currentVoicePlace, type VoicePlace } from "$lib/voice-place";
 
 // The media controls in the main window (#357): their state, read from the stores, and what they do there. The
@@ -108,14 +108,26 @@ const canVideoInVoice = derived(voiceRoom, ($room) =>
 );
 
 const flags = derived(
-	[isMuted, isDeafened, noiseSuppression, isCameraOn, isScreenSharing, canSpeakInVoice, canVideoInVoice, selectedMicId],
-	([$muted, $deafened, $noise, $camera, $sharing, $canSpeak, $canVideo, $micId]) => ({
+	[
+		isMuted,
+		isDeafened,
+		noiseSuppression,
+		isCameraOn,
+		isScreenSharing,
+		canSpeakInVoice,
+		canVideoInVoice,
+		selectedMicId,
+		serverVoice,
+	],
+	([$muted, $deafened, $noise, $camera, $sharing, $canSpeak, $canVideo, $micId, $server]) => ({
 		muted: $muted,
 		deafened: $deafened,
 		noiseSuppression: $noise,
 		camera: $camera,
 		sharing: $sharing,
 		canSpeak: $canSpeak,
+		serverMuted: $server.muted,
+		serverDeafened: $server.deafened,
 		canVideo: $canVideo,
 		micId: $micId,
 	}),

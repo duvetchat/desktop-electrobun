@@ -45,6 +45,7 @@
 	import { notificationLevels, spaceLevel } from "$lib/notification-levels";
 	import NotificationSubmenu from "$lib/components/NotificationSubmenu.svelte";
 	import MemberMenu from "$lib/components/MemberMenu.svelte";
+	import ServerVoiceMark from "$lib/components/ServerVoiceMark.svelte";
 	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
 	import { spaceMember } from "$lib/components/MemberList.svelte";
 	import { withoutLongPress } from "$lib/default-menu";
@@ -677,10 +678,15 @@
 				{#if user.camera}
 					<VideoIcon class="size-3" role="img" aria-label={t("shell_voice_camera_on")} />
 				{/if}
-				{#if user.muted}
+				<!-- A moderator's mute or deafen has a mark of its own (ServerVoiceMark). -->
+				{#if user.server_muted}
+					<ServerVoiceMark kind="muted" size={9} />
+				{:else if user.muted}
 					<MicrophoneSlashIcon class="text-duvet-danger size-3" role="img" aria-label={t("shell_voice_muted")} />
 				{/if}
-				{#if user.deafened}
+				{#if user.server_deafened}
+					<ServerVoiceMark kind="deafened" size={9} />
+				{:else if user.deafened}
 					<HeadphonesIcon class="text-duvet-danger size-3" role="img" aria-label={t("shell_voice_deafened")} />
 				{/if}
 			</div>

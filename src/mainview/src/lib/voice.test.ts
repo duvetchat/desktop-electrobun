@@ -7,6 +7,7 @@ import { openGateway, type TestGateway } from "$lib/api/ws/test-gateway";
 const {
 	askForMicWith,
 	sendVoiceSync,
+	serverVoice,
 	startConversationCall,
 	stopScreenShare,
 	takeVideoCall,
@@ -18,6 +19,7 @@ const {
 	activeVoiceRoomId,
 	conversationsWithCalls,
 	currentUser,
+	gatewaySpaces,
 	incomingVideo,
 	isDeafened,
 	isMuted,
@@ -193,6 +195,78 @@ describe("unmuting without a microphone", () => {
 	});
 });
 
+// #672: a moderator's mute or deafen (MuteMembers) isn't the user's to take off. The buttons are locked, and the toggles
+// the pop-out and the keys reach refuse too, telling the gateway nothing.
+describe("held by a moderator", () => {
+	const ME = "01920000-0000-7000-8000-00000000b0b0";
+	const heldAs = (server: { server_muted?: boolean; server_deafened?: boolean }, room = ROOM) => {
+		currentUser.set({
+			id: ME,
+			username: "me",
+			email_verified: true,
+			alias: null,
+			avatar: null,
+			banner: null,
+			custom: "",
+			flags: 0,
+			badges: 0,
+			is_bot: false,
+			created_at: "",
+			updated_at: "",
+		});
+		gatewaySpaces.set([
+			{
+				...{ id: "space", name: "S", description: null, banner: null, owner_id: "owner", locale: null },
+				...{ member_roles: {}, room_overwrites: [], rooms: [], members: [], roles: [], users: [] },
+				...{ created_at: "", updated_at: "" },
+				voice_states: [
+					{
+						room_id: room,
+						user_id: ME,
+						muted: true,
+						deafened: false,
+						screen_sharing: false,
+						camera: false,
+						version: 1,
+						...server,
+					},
+				],
+			},
+		]);
+	};
+	afterEach(() => {
+		gatewaySpaces.set([]);
+		currentUser.set(null);
+	});
+
+	test("a mute: Unmute does nothing; deafening still works", () => {
+		heldAs({ server_muted: true });
+		expect(get(serverVoice)).toEqual({ muted: true, deafened: false });
+		isMuted.set(true);
+		toggleMute();
+		expect(state()).toEqual({ muted: true, deafened: false });
+		expect(gateway.sent("VOICE_SYNC")).toEqual([]);
+		toggleDeafen();
+		expect(state()).toEqual({ muted: true, deafened: true });
+	});
+
+	test("a deafen: Undeafen does nothing", () => {
+		heldAs({ server_deafened: true });
+		isDeafened.set(true);
+		isMuted.set(true);
+		toggleDeafen();
+		expect(state()).toEqual({ muted: true, deafened: true });
+		expect(gateway.sent("VOICE_SYNC")).toEqual([]);
+	});
+
+	test("only in the voice room the user is in: another room's state of theirs holds nothing", () => {
+		heldAs({ server_muted: true, server_deafened: true }, "01920000-0000-7000-8000-0000000000c2");
+		expect(get(serverVoice)).toEqual({ muted: false, deafened: false });
+		toggleMute();
+		expect(state()).toEqual({ muted: true, deafened: false });
+	});
+});
+
 // The conversation's call button and the call history's (#196) both call through it.
 describe("calling a conversation", () => {
 	const ME = "01920000-0000-7000-8000-00000000b0b0";
@@ -279,13 +353,17 @@ describe("calling a conversation", () => {
 
 test("the voice room's controls go through the same functions as the user panel's", () => {
 	const view = readFileSync(join(import.meta.dir, "components/VoiceChannelView.svelte"), "utf8");
-	expect(view).toContain('import { stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";');
+	expect(view).toContain(
+		'import { serverVoice, stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";',
+	);
 	expect(view).not.toContain("isMuted.update");
 	expect(view).not.toContain("isDeafened.update");
 	// The user panel's controls: MediaControls, split from UserStatusBar (#357), whose actions are media-source.ts's,
 	// the pop-out's too. They change neither store themselves.
 	const panel = readFileSync(join(import.meta.dir, "media-source.ts"), "utf8");
-	expect(panel).toContain('import { disconnectVoice, stopScreenShare, toggleDeafen, toggleMute } from "$lib/voice";');
+	expect(panel).toContain(
+		'import { disconnectVoice, serverVoice, stopScreenShare, toggleDeafen, toggleMute } from "$lib/voice";',
+	);
 	expect(panel).not.toContain("isMuted.update");
 	expect(panel).not.toContain("isDeafened.update");
 	for (const name of ["MediaPanel", "VoiceStatus", "MediaButton"]) {

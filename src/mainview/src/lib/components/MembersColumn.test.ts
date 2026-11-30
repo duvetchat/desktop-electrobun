@@ -29,6 +29,8 @@ const person = (n: number, status: MemberOnSidebar["status"]): MemberOnSidebar =
 	is_owner: false,
 	roles: [],
 	bio: "",
+	status_text: null,
+	status_emoji: null,
 });
 const crew = [person(1, "online"), person(2, "online"), person(3, "offline")];
 

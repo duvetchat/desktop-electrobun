@@ -1,4 +1,10 @@
 <script lang="ts">
+	import ServerVoiceMark from "$lib/components/ServerVoiceMark.svelte";
+	import MemberMenu from "$lib/components/MemberMenu.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import { spaceMember } from "$lib/components/MemberList.svelte";
+	import { withoutLongPress } from "$lib/default-menu";
+	import { personOf, type MenuPerson } from "$lib/member-menu";
 	import { untrack } from "svelte";
 	import {
 		activeVoiceRoomId,
@@ -24,7 +30,7 @@
 		watchingNow,
 		voiceConnectionState,
 	} from "$lib/stores.svelte";
-	import { stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";
+	import { serverVoice, stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";
 	import type { VoicePerson } from "$lib/voice-place";
 	import { startWatching, stopWatching, viewersOf } from "$lib/watching";
 	import { getAvatarURL } from "$lib/common/common";
@@ -36,6 +42,7 @@
 		Headphones,
 		LoaderCircle,
 		Lock,
+		Maximize,
 		Mic,
 		MicOff,
 		Phone,
@@ -63,6 +70,10 @@
 	import { phaseOf, mediaTitle } from "$lib/media-state";
 	import { capFaces } from "$lib/now";
 	import { hasPermission, Permission } from "$lib/permissions";
+	import { playingVideos } from "$lib/playing-videos";
+	import { enterFullScreen } from "$lib/stream-full-screen";
+	import { CALL_STAGE_MAX, CALL_STAGE_MIN, clampCallStageHeight, SIZE_STEP } from "$lib/stream-sizes";
+	import { streamSizes } from "$lib/stream-sizes.svelte";
 	import {
 		afterTiles,
 		AUTO,
@@ -135,6 +146,8 @@
 					avatar_url: member?.avatar_url ?? null,
 					muted: isMe ? $isMuted : (vs.muted ?? false),
 					deafened: isMe ? $isDeafened : (vs.deafened ?? false),
+					serverMuted: false,
+					serverDeafened: false,
 					screen_sharing: isMe ? mine.screen_sharing : (vs.screen_sharing ?? false),
 					camera: isMe ? mine.camera : (vs.camera ?? false),
 					watching: vs.watching ?? [],
@@ -147,6 +160,8 @@
 					avatar_url: getAvatarURL(me.id, me.avatar),
 					muted: $isMuted,
 					deafened: $isDeafened,
+					serverMuted: false,
+					serverDeafened: false,
 					...mine,
 					watching: [],
 				});
@@ -165,6 +180,8 @@
 				avatar_url: user ? getAvatarURL(user.id, user.avatar) : null,
 				muted: vs.muted ?? false,
 				deafened: vs.deafened ?? false,
+				serverMuted: vs.server_muted ?? false,
+				serverDeafened: vs.server_deafened ?? false,
 				screen_sharing: isMine ? mine.screen_sharing : (vs.screen_sharing ?? false),
 				camera: isMine ? mine.camera : (vs.camera ?? false),
 				watching: vs.watching ?? [],
@@ -177,12 +194,30 @@
 				avatar_url: getAvatarURL(me.id, me.avatar),
 				muted: $isMuted,
 				deafened: $isDeafened,
+				serverMuted: $serverVoice.muted,
+				serverDeafened: $serverVoice.deafened,
 				...mine,
 				watching: [],
 			});
 		}
 		return list;
 	});
+
+	// A tile's member menu, on a right-click (#672), as the sidebar's voice people have it: in a Space's voice room, for the
+	// tile's person, with the voice items the user may use on them.
+	const voiceSpace = $derived(callMode ? null : ($gatewaySpaces.find((s) => s.id === spaceId) ?? null));
+	let tileMenuFor = $state.raw<MenuPerson | null>(null);
+	function pickTile(e: MouseEvent): boolean {
+		const tile = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-member-id]") : null;
+		const user = tile ? voiceUsers.find((u) => u.id === tile.dataset.memberId) : undefined;
+		if (!user || !voiceSpace) return false;
+		const member = spaceMember(voiceSpace, user.id);
+		tileMenuFor = personOf(
+			member ?? { id: user.id, member_id: "", username: user.username, is_bot: false },
+			voiceSpace,
+		);
+		return true;
+	}
 
 	// Who watches a screen share here, as its eye lists them (desktop#299); the user too, while they watch it in the
 	// voice they're in, before the gateway's echo of it (and not while their incoming video is off).
@@ -256,6 +291,49 @@
 	// A call's stage folds to its bar alone, and back.
 	let folded = $state(false);
 
+	// A call's stage with a tile on it is as tall as the user made it, by the call's bottom edge, and remembered
+	// (lib/stream-sizes.ts); until they do, a share of the window's height. The chat under it keeps a part of the pane
+	// (ConversationView), so the stage can be shorter than what's asked for: a drag starts from the height it has.
+	let stageEl = $state<HTMLElement | null>(null);
+	let dragHeight = $state<number | null>(null);
+	const stageHeight = $derived(dragHeight ?? streamSizes.callStage);
+	let resizeFrom: { y: number; height: number } | null = null;
+
+	function startStageResize(e: PointerEvent) {
+		if (e.button !== 0 || !stageEl) return;
+		e.preventDefault();
+		resizeFrom = { y: e.clientY, height: stageEl.offsetHeight };
+		dragHeight = clampCallStageHeight(resizeFrom.height);
+		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+	}
+
+	function moveStageResize(e: PointerEvent) {
+		if (resizeFrom) dragHeight = clampCallStageHeight(resizeFrom.height + e.clientY - resizeFrom.y);
+	}
+
+	// Saved as the height the stage has, which the pane may have held under the drag's.
+	function endStageResize() {
+		if (dragHeight !== null && stageEl) streamSizes.callStage = clampCallStageHeight(stageEl.offsetHeight);
+		resizeFrom = null;
+		dragHeight = null;
+	}
+
+	// The edge going mid-drag (the staged tile gone, the stage folded) takes its pointer's capture with it, and no up or
+	// cancel comes to end the drag: the stage would keep the drag's height, and follow the next pointer over the edge.
+	function dropStageResize() {
+		resizeFrom = null;
+		dragHeight = null;
+	}
+
+	// The same edge from the keyboard: the arrows move it 16 px at a time.
+	function keyStageResize(e: KeyboardEvent) {
+		if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || !stageEl) return;
+		e.preventDefault();
+		streamSizes.callStage = clampCallStageHeight(
+			stageEl.offsetHeight + (e.key === "ArrowDown" ? SIZE_STEP : -SIZE_STEP),
+		);
+	}
+
 	function srcObject(node: HTMLVideoElement, stream: MediaStream) {
 		node.srcObject = stream;
 		return {
@@ -265,26 +343,11 @@
 		};
 	}
 
-	function setPlaying(key: string, value: boolean) {
-		if ((playing[key] ?? false) !== value) playing = { ...playing, [key]: value };
-	}
-
-	/** Notes when a tile's video has frames to show, and forgets it when the video goes. */
-	function trackPlaying(node: HTMLVideoElement, key: string) {
-		const onPlaying = () => setPlaying(key, true);
-		const onStalled = () => setPlaying(key, false);
-		node.addEventListener("playing", onPlaying);
-		node.addEventListener("waiting", onStalled);
-		node.addEventListener("emptied", onStalled);
-		return {
-			destroy() {
-				node.removeEventListener("playing", onPlaying);
-				node.removeEventListener("waiting", onStalled);
-				node.removeEventListener("emptied", onStalled);
-				setPlaying(key, false);
-			},
-		};
-	}
+	// Notes when a tile's video has frames to show, and forgets it when the video goes. By the tile's key as it is now:
+	// the stage keeps its <video> when another tile takes it (lib/playing-videos.ts).
+	const trackPlaying = playingVideos((key, value) => {
+		playing = { ...playing, [key]: value };
+	});
 
 	function join() {
 		if (!canJoin) return;
@@ -353,7 +416,15 @@
 				})
 			: t("call_status_connecting"),
 	);
-	const micTip = $derived(!canSpeak ? t("call_cannot_speak") : $isMuted ? t("call_unmute") : t("call_mute"));
+	const micTip = $derived(
+		$serverVoice.muted
+			? t("call_server_muted")
+			: !canSpeak
+				? t("call_cannot_speak")
+				: $isMuted
+					? t("call_unmute")
+					: t("call_mute"),
+	);
 	const tone = $derived(callMode ? "stage" : "plain");
 	const shape = $derived(callMode ? "stage" : "bar");
 </script>
@@ -368,6 +439,7 @@
 	{@const small = size === "strip"}
 	{@const face = size === "strip" ? 44 : size === "call" ? 64 : size === "stage" ? 96 : 84}
 	<div
+		data-member-id={user.id}
 		class="group relative flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden transition-shadow duration-200 motion-reduce:transition-none {size ===
 		'strip'
 			? 'h-full max-w-[150px] flex-1 rounded-2xl'
@@ -464,18 +536,40 @@
 						<LoaderCircle class="text-duvet-media-ink animate-spin motion-reduce:animate-none" size={small ? 18 : 32} />
 					</div>
 				{/if}
-				{#if !isLocal && !small}
-					<button
-						type="button"
-						class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-duvet-on-call-red absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-[10px] px-2.5 py-[5px] text-xs font-semibold opacity-0 backdrop-blur-[14px] transition-[opacity,background-color] group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
-						onclick={(e) => {
-							e.stopPropagation();
-							stopWatching(user.id);
-						}}
+				{#if !small}
+					<!-- Over someone else's stream, in the tile's corner: full screen, and Stop. The user's own share has
+					     neither: full screen, it would show itself inside itself (lib/stream-full-screen.ts). -->
+					<div
+						class="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 has-focus-visible:opacity-100 motion-reduce:transition-none"
 					>
-						<ScreenShareOff size={13} />
-						{t("call_stop_watching_short")}
-					</button>
+						{#if screenStream && !isLocal}
+							<button
+								type="button"
+								aria-label={t("call_full_screen")}
+								title={t("call_full_screen")}
+								class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 grid size-[26px] shrink-0 place-items-center rounded-[10px] backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+								onclick={(e) => {
+									e.stopPropagation();
+									enterFullScreen(user.id);
+								}}
+							>
+								<Maximize size={13} />
+							</button>
+						{/if}
+						{#if !isLocal}
+							<button
+								type="button"
+								class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-duvet-on-call-red flex items-center gap-1.5 rounded-[10px] px-2.5 py-[5px] text-xs font-semibold backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+								onclick={(e) => {
+									e.stopPropagation();
+									stopWatching(user.id);
+								}}
+							>
+								<ScreenShareOff size={13} />
+								{t("call_stop_watching_short")}
+							</button>
+						{/if}
+					</div>
 				{/if}
 			{:else}
 				<!-- Someone else shares and the user isn't watching: Watch only from the voice they're in -->
@@ -518,8 +612,12 @@
 				<ScreenShare class="shrink-0" size={small ? 12 : 13} />
 				<span class="truncate">{t("call_stream_of", { name: user.username })}</span>
 			{:else}
-				{#if user.deafened}
+				{#if user.serverDeafened}
+					<ServerVoiceMark kind="deafened" size={small ? 10 : 11} />
+				{:else if user.deafened}
 					<HeadphoneOff class="text-duvet-call-red-ink shrink-0" size={small ? 12 : 13} />
+				{:else if user.serverMuted}
+					<ServerVoiceMark kind="muted" size={small ? 10 : 11} />
 				{:else if user.muted}
 					<MicOff class="text-duvet-call-red-ink shrink-0" size={small ? 12 : 13} />
 				{/if}
@@ -584,28 +682,29 @@
      options, the screen share, and Leave. -->
 {#snippet controls()}
 	<MediaButton
-		label={$isMuted ? t("call_unmute") : t("call_mute")}
+		label={$serverVoice.muted ? t("call_server_muted") : $isMuted ? t("call_unmute") : t("call_mute")}
 		tip={micTip}
-		pressed={$isMuted}
+		pressed={$isMuted || $serverVoice.muted}
 		pressedTone="danger"
 		stateInName
-		disabled={!canSpeak}
+		disabled={!canSpeak || $serverVoice.muted}
 		{tone}
 		{shape}
 		onclick={toggleMute}
 	>
-		{#if $isMuted}<MicOff size={18} />{:else}<Mic size={18} />{/if}
+		{#if $isMuted || $serverVoice.muted}<MicOff size={18} />{:else}<Mic size={18} />{/if}
 	</MediaButton>
 	<MediaButton
-		label={$isDeafened ? t("call_undeafen") : t("call_deafen")}
-		pressed={$isDeafened}
+		label={$serverVoice.deafened ? t("call_server_deafened") : $isDeafened ? t("call_undeafen") : t("call_deafen")}
+		pressed={$isDeafened || $serverVoice.deafened}
 		pressedTone="danger"
 		stateInName
+		disabled={$serverVoice.deafened}
 		{tone}
 		{shape}
 		onclick={toggleDeafen}
 	>
-		{#if $isDeafened}<HeadphoneOff size={18} />{:else}<Headphones size={18} />{/if}
+		{#if $isDeafened || $serverVoice.deafened}<HeadphoneOff size={18} />{:else}<Headphones size={18} />{/if}
 	</MediaButton>
 	<div class="flex gap-px">
 		<MediaButton
@@ -667,6 +766,31 @@
 	</MediaButton>
 {/snippet}
 
+<!-- The tiles, with a person's menu on a right-click in a Space's voice room (pickTile) -->
+{#snippet tilesWithMenu()}
+	{#if voiceSpace}
+		{@const space = voiceSpace}
+		<ContextMenu label={t("shell_member_menu")}>
+			{#snippet target(props)}
+				<div
+					{...withoutLongPress(props)}
+					class="contents"
+					oncontextmenu={(e) => {
+						if (pickTile(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+					}}
+				>
+					{@render tilesArea()}
+				</div>
+			{/snippet}
+			{#if tileMenuFor}
+				<MemberMenu person={tileMenuFor} {space} />
+			{/if}
+		</ContextMenu>
+	{:else}
+		{@render tilesArea()}
+	{/if}
+{/snippet}
+
 {#snippet tilesArea()}
 	{#if stagedTile}
 		<div class="min-h-0 flex-1">
@@ -702,11 +826,22 @@
 	     bar alone. -->
 	<section
 		aria-label={t("call_stage_label", { name: channelName })}
-		class="bg-duvet-stage text-duvet-media-ink shadow-duvet-lifted m-3 flex min-h-0 flex-col overflow-hidden rounded-[20px]"
+		class="bg-duvet-stage text-duvet-media-ink shadow-duvet-lifted relative m-3 flex min-h-0 flex-col overflow-hidden rounded-[20px] {dragHeight !==
+		null
+			? 'cursor-row-resize select-none'
+			: ''}"
 	>
 		{#if !folded}
-			<div class="flex min-h-0 flex-col gap-2.5 px-3.5 pt-3.5 {stagedTile ? 'h-[min(46vh,420px)]' : 'h-[184px]'}">
-				{@render tilesArea()}
+			<div
+				bind:this={stageEl}
+				class="flex min-h-0 flex-col gap-2.5 px-3.5 pt-3.5 {!stagedTile
+					? 'h-[184px]'
+					: stageHeight === null
+						? 'h-[min(60vh,640px)]'
+						: ''}"
+				style={stagedTile && stageHeight !== null ? `height: ${stageHeight}px` : undefined}
+			>
+				{@render tilesWithMenu()}
 			</div>
 		{/if}
 		<div class="flex h-[52px] shrink-0 items-center gap-2 pr-3 pl-4">
@@ -738,6 +873,33 @@
 				</Tooltip>
 			</div>
 		</div>
+		{#if stagedTile && !folded}
+			<!-- The call's bottom edge resizes its stage; a double click gives it the app's own height back. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				class="group/edge focus-visible:bg-duvet-accent/60 absolute inset-x-0 bottom-0 z-10 flex h-2 cursor-row-resize touch-none items-end justify-center pb-0.5 outline-none"
+				role="separator"
+				aria-orientation="horizontal"
+				aria-label={t("call_resize_call")}
+				aria-valuemin={CALL_STAGE_MIN}
+				aria-valuemax={CALL_STAGE_MAX}
+				aria-valuenow={stageHeight ?? stageEl?.offsetHeight ?? CALL_STAGE_MIN}
+				tabindex="0"
+				onpointerdown={startStageResize}
+				onpointermove={moveStageResize}
+				onpointerup={endStageResize}
+				onpointercancel={endStageResize}
+				onkeydown={keyStageResize}
+				ondblclick={() => (streamSizes.callStage = null)}
+				{@attach () => dropStageResize}
+			>
+				<span
+					class="h-1 w-10 rounded-full transition-colors duration-150 motion-reduce:transition-none {dragHeight !== null
+						? 'bg-duvet-accent'
+						: 'bg-fixed-white/20 group-hover/edge:bg-fixed-white/45 group-focus-visible/edge:bg-duvet-accent'}"
+				></span>
+			</div>
+		{/if}
 	</section>
 {:else}
 	<div class="bg-duvet-bg relative flex min-h-0 flex-1 flex-col">
@@ -766,7 +928,7 @@
 					{/if}
 				</div>
 			{:else}
-				{@render tilesArea()}
+				{@render tilesWithMenu()}
 			{/if}
 		</div>
 
