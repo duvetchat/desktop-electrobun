@@ -147,3 +147,91 @@ describe("a Space's categories", () => {
 		expect(body.indexOf(">general<")).toBeGreaterThan(group);
 	});
 });
+
+// The hierarchy reads as Space, then its categories, then their rooms. At rest a Space's row is its icon, its name
+// and its news: its arrow and its menu's button show with the pointer or the focus on the row itself (not on the tree
+// under it), and while its menu is open.
+test("a Space's arrow and menu button show only with the pointer or the focus on its row", () => {
+	const onRow = /const ON_ROW =\s*"([^"]+)";/.exec(nav)?.[1]?.split(" ");
+	expect(onRow).toEqual([
+		"opacity-0",
+		"group-hover/head:opacity-100",
+		"group-focus-within/head:opacity-100",
+		"group-has-[[data-state=open]]/head:opacity-100",
+	]);
+	const start = nav.indexOf('<Menu align="start" label={t("shell_space_menu")}>');
+	const trigger = nav.slice(start, nav.indexOf('aria-label={t("shell_space_options"', start));
+	expect(trigger).toContain("{ON_ROW}");
+	expect(nav).toContain("chevronClass={ON_ROW}");
+	// The row is the group, so a pointer over a room of the Space doesn't show them.
+	const disclosure = readFileSync(join(import.meta.dir, "ui/Disclosure.svelte"), "utf8");
+	expect(disclosure).toContain('<div class="group/head relative flex items-center">');
+	expect(disclosure.match(/\{chevronClass\}"/g)).toHaveLength(2);
+});
+
+// Who may manage a room or a category has its settings under the pointer, at the row's end, where the row's marks
+// are at rest. The keyboard has the row's menu, which holds the same, so the buttons take no stop in the tree.
+test("a room's settings and a category's edit show under the pointer, for who may manage them", () => {
+	const tree = readFileSync(join(import.meta.dir, "ChannelsSidebar.svelte"), "utf8");
+	const room = /\{#if canManage\}\s*<!--[^]*?-->\s*<span\s+class="([^"]*)"\s*>\s*<button([^]*?)<GearSixIcon/.exec(tree);
+	expect(room?.[1]?.split(/\s+/)).toEqual(
+		expect.arrayContaining([
+			"pointer-events-none",
+			"opacity-0",
+			"group-hover/row:pointer-events-auto",
+			"group-hover/row:opacity-100",
+		]),
+	);
+	// The pointer's alone: no stop in the tree, no focus on a press, and not read out.
+	expect(room?.[2]).toContain("tabindex={-1}");
+	expect(room?.[2]).toContain('aria-hidden="true"');
+	expect(room?.[2]).toContain("onmousedown={(e) => e.preventDefault()}");
+	expect(room?.[2]).toContain("onclick={() => openChannelSettings(channel)}");
+	const category = tree.slice(tree.indexOf("{#snippet actions()}"), tree.indexOf("{#snippet children()}"));
+	expect(category).toContain("{#if canManageCategory}");
+	for (const each of ["opacity-0", "group-hover/head:opacity-100"]) expect(category).toContain(each);
+	// What holds it takes no press either, until the pointer is on the row.
+	expect(tree).toContain('actionsClass="pointer-events-none group-hover/head:pointer-events-auto"');
+	expect(category).toContain('aria-hidden="true"');
+	expect(category).toContain("onclick={() => openChannelSettings(row.channel)}");
+});
+
+// The profile row is the last of the sidebar's foot, and stands beside the message box across the column's edge as
+// its equal: the same line over each, the same room over and under (8 px and 14 px), and the same 48 px.
+test("the profile row is the foot's last row, as tall as the message box's field and level with it", () => {
+	const foot = nav.slice(nav.indexOf("<!-- The sidebar's bottom (S-07)"), nav.indexOf("</nav>"));
+	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
+	expect(order.every((at) => at !== -1)).toBe(true);
+	expect(order).toEqual([...order].sort((x, y) => x - y));
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*<\/div>\s*\{\/if\}$/);
+	// The All · Chats · Spaces switch is gone: the sidebar lists Chats and Spaces, both.
+	expect(nav).not.toContain("Segmented");
+	expect(nav).not.toContain("sidebar.filter");
+	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
+	const footBar = classes(/\{#if showUser\}\s*<div class="([^"]*)"/.exec(foot));
+	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
+	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
+	for (const bar of [footBar, chatBar]) {
+		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
+		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
+	}
+	const row = readFileSync(join(import.meta.dir, "ProfileRow.svelte"), "utf8");
+	expect(row).toMatch(/<StatusMenu\s+class="[^"]*\bh-12\b/);
+	const box = readFileSync(join(import.meta.dir, "ChatInput.svelte"), "utf8");
+	expect(box).toMatch(/class="bg-duvet-card pointer-events-auto flex min-h-12 /);
+	// One line of the box: 16 px at 1.45 with 12.4 px over and under is 48 px, and so is a 34 px button with 7.
+	expect(box).toMatch(/contenteditable="true"[^]*?\bpy-\[12\.4px\] text-\[16px\] leading-\[1\.45\]/);
+	expect(box.match(/my-\[7px\] grid size-\[34px\]/g)).toHaveLength(8);
+});
+
+// The logo at the head of the title line says how many friends are online, and opens Friends. It sits in the title
+// line, where a press drags the window unless what's pressed is one of the line's actions.
+test("the title line's logo opens Friends, says how many are online, and doesn't drag the window", () => {
+	const at = nav.indexOf("data-friends-online");
+	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf(">", nav.indexOf("onclick=", at)));
+	expect(button).toContain("titlebar-actions");
+	expect(button).toContain("onclick={onFriendsSelect}");
+	expect(button).toContain('aria-label={t("shell_friends_online", { count: onlineFriendCount })}');
+	// macOS has no logo there: with no friend online, there's nothing to show or press.
+	expect(nav.slice(0, at)).toContain('{#if shell.chrome !== "mac" || onlineFriendCount > 0}');
+});

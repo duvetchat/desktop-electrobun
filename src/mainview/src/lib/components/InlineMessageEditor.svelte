@@ -7,7 +7,8 @@
 	import { t } from "$lib/i18n";
 	import { roomNames } from "$lib/stores.svelte";
 	import { getHostURL } from "$lib/common/common";
-	import { caretAt, rawOf, rawOffsetOf } from "$lib/message-box";
+	import { caretAt, formatInput, formatKey, rawOf, rawOffsetOf, toggleFormat, type Format } from "$lib/message-box";
+	import { currentShell } from "$lib/platform";
 	import { richTextHtml } from "$lib/message-rich";
 	import { emojiDataNow, loadEmojiData } from "$lib/emoji";
 	import { emojiSuggestions, type PickerGroup } from "$lib/space-emojis";
@@ -19,7 +20,9 @@
 	// it. Its mentions, rooms, custom emoji and Unicode emoji draw as the message draws them, and the raw text they stand
 	// for is what Save keeps. Typing @, # or : suggests the same people, rooms and emoji the composer does. Esc discards;
 	// Enter saves, as it sends a message, and so does Ctrl or ⌘ with Enter, as the message box's own edit did;
-	// Shift+Enter starts a line (#632). A save whose answer is words was refused: the box stays, with what was typed, and
+	// Shift+Enter starts a line (#632). A formatting key (Ctrl or ⌘ with B, I or U, and Shift with X) writes its Markdown
+	// marks around the selection, as text: the web view's own bold was a <b> the saved text never had (#731). A save
+	// whose answer is words was refused: the box stays, with what was typed, and
 	// says them (T-M1). While a save waits for that answer, the box takes nothing more: no second Save, no Discard, its
 	// text as it was saved (#578, lib/edit-box.svelte.ts). From its first save the chat keeps it, so a box mounted again
 	// for the message (#584) is the one kept.
@@ -60,6 +63,7 @@
 	} = $props();
 
 	const attachmentHost = getHostURL();
+	const mac = currentShell().os === "mac";
 	const uid = $props.id();
 	const customEmojis = $derived(emojiGroups.flatMap((group) => group.items));
 	const box = untrack(() => editBoxOf(chat, message, content));
@@ -109,26 +113,59 @@
 		return rawOffsetOf(editor, range.startContainer, range.startOffset);
 	}
 
-	function setCaret(offset: number) {
+	// The selection from one offset into the raw text to another: a caret when they're the same.
+	function setSelection(start: number, end = start) {
 		if (!editor) return;
 		const range = document.createRange();
-		const place = caretAt<Node>(editor, offset);
-		if (!place) {
+		const from = caretAt<Node>(editor, start);
+		if (!from) {
 			range.selectNodeContents(editor);
 			range.collapse(false);
-		} else if (place.at === "before") {
-			range.setStartBefore(place.node);
-			range.collapse(true);
-		} else if (place.at === "after") {
-			range.setStartAfter(place.node);
-			range.collapse(true);
 		} else {
-			range.setStart(place.node, place.at);
-			range.collapse(true);
+			if (from.at === "before") range.setStartBefore(from.node);
+			else if (from.at === "after") range.setStartAfter(from.node);
+			else range.setStart(from.node, from.at);
+			const to = end === start ? null : caretAt<Node>(editor, end);
+			if (!to) range.collapse(true);
+			else if (to.at === "before") range.setEndBefore(to.node);
+			else if (to.at === "after") range.setEndAfter(to.node);
+			else range.setEnd(to.node, to.at);
 		}
 		const selection = window.getSelection();
 		selection?.removeAllRanges();
 		selection?.addRange(range);
+	}
+
+	const setCaret = (offset: number) => setSelection(offset);
+
+	// A formatting's Markdown marks around the selection, or off it (#731): the box is drawn again from the raw text,
+	// as a suggestion's pick draws it, with the same text selected.
+	function applyFormat(format: Format) {
+		if (!editor || box.saving) return;
+		const selection = window.getSelection();
+		if (!selection || selection.rangeCount === 0) return;
+		const range = selection.getRangeAt(0);
+		if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return;
+		const next = toggleFormat(
+			rawOf(editor),
+			rawOffsetOf(editor, range.startContainer, range.startOffset),
+			rawOffsetOf(editor, range.endContainer, range.endOffset),
+			format,
+		);
+		box.type(next.raw);
+		editor.innerHTML = html(next.raw);
+		setSelection(next.start, next.end);
+		closeSuggestions();
+	}
+
+	// The web view's own formatting (its menus, a system's shortcut) never reaches the box: it would draw what the
+	// saved text doesn't hold. What it asks for is written as Markdown instead. The text's direction is the web view's
+	// to set.
+	function onBeforeInput(event: InputEvent) {
+		if (!event.inputType.startsWith("format") || event.inputType.includes("TextDirection")) return;
+		event.preventDefault();
+		const format = formatInput(event.inputType);
+		if (format) applyFormat(format);
 	}
 
 	function checkAutocomplete() {
@@ -244,6 +281,12 @@
 			void save();
 			return;
 		}
+		const format = formatKey(event, mac);
+		if (format) {
+			event.preventDefault();
+			applyFormat(format);
+			return;
+		}
 		if (event.key === "Enter" && event.shiftKey) {
 			closeSuggestions();
 			return;
@@ -310,6 +353,7 @@
 		aria-controls={suggestions.length > 0 ? `${uid}-suggestions` : undefined}
 		aria-activedescendant={suggestions.length > 0 ? `${uid}-suggestion-${selected}` : undefined}
 		data-placeholder={t("chat_edit_placeholder")}
+		onbeforeinput={onBeforeInput}
 		oninput={handleInput}
 		oncompositionend={handleInput}
 		onkeydown={onKeydown}

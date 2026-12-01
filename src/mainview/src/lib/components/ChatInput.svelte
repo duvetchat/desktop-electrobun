@@ -36,7 +36,19 @@
 		type CommandEntry,
 	} from "$lib/commands";
 	import { changeDraft, chatDrafts, draftOf } from "$lib/drafts";
-	import { breakLine, caretAt, enterKey, mentionAfter, quoteAfter, rawOf, rawOffsetOf } from "$lib/message-box";
+	import {
+		breakLine,
+		caretAt,
+		enterKey,
+		formatInput,
+		formatKey,
+		mentionAfter,
+		quoteAfter,
+		rawOf,
+		rawOffsetOf,
+		toggleFormat,
+		type Format,
+	} from "$lib/message-box";
 	import { formatDuration } from "$lib/utils/time";
 	import MemberBanner from "$lib/components/MemberBanner.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
@@ -53,8 +65,10 @@
 	import { getAvatarURL, getHostURL } from "$lib/common/common";
 	import { messageTooLarge } from "$lib/api/messages";
 	import { toast } from "$lib/stores/toast.svelte";
+	import { currentShell } from "$lib/platform";
 
 	const ceHost = getHostURL();
+	const mac = currentShell().os === "mac";
 
 	let {
 		placeholder = "",
@@ -485,6 +499,24 @@
 		sel.addRange(range);
 	}
 
+	// The selection from one offset into the raw text to another; a caret when they're the same.
+	function setRange(start: number, end: number): void {
+		if (start === end) return setOffset(start);
+		const sel = window.getSelection();
+		const from = caretAt<Node>(inputEl, start);
+		const to = caretAt<Node>(inputEl, end);
+		if (!sel || !from || !to) return setOffset(end);
+		const range = document.createRange();
+		if (from.at === "before") range.setStartBefore(from.node);
+		else if (from.at === "after") range.setStartAfter(from.node);
+		else range.setStart(from.node, from.at);
+		if (to.at === "before") range.setEndBefore(to.node);
+		else if (to.at === "after") range.setEndAfter(to.node);
+		else range.setEnd(to.node, to.at);
+		sel.removeAllRanges();
+		sel.addRange(range);
+	}
+
 	// ── Undo stack ──────────────────────────────────────────────────────────────
 	type UndoEntry = { raw: string; cursor: number };
 	let undoStack: UndoEntry[] = [{ raw: "", cursor: 0 }];
@@ -735,6 +767,13 @@
 			redo();
 			return;
 		}
+		// Formatting: Markdown's marks around the selection (#731).
+		const format = formatKey(e, mac);
+		if (format) {
+			e.preventDefault();
+			applyFormat(format);
+			return;
+		}
 
 		// Shift+Enter starts a new line, whatever is open over the box: the suggestions close as their query ends.
 		if (enterKey(e) === "break") {
@@ -873,6 +912,36 @@
 		// Arrow Up in the empty box edits the user's last message. Its edit box has the caret at the message's end by then,
 		// and the key's own move would carry it up a line there, or to the start of a single one (Chromium).
 		if (e.key === "ArrowUp" && isEmpty && !e.ctrlKey && onArrowUpWhenEmpty?.()) e.preventDefault();
+	}
+
+	// A formatting's Markdown marks around the selection, or off it (#731, lib/message-box.ts): text the person sees
+	// and the message keeps. A step of its own to undo, with what was selected still selected.
+	function applyFormat(format: Format) {
+		const sel = window.getSelection();
+		if (!sel || sel.rangeCount === 0) return;
+		const range = sel.getRangeAt(0);
+		if (!inputEl.contains(range.startContainer) || !inputEl.contains(range.endContainer)) return;
+		const next = toggleFormat(
+			getRaw(inputEl),
+			measureRawOffset(range.startContainer, range.startOffset),
+			measureRawOffset(range.endContainer, range.endOffset),
+			format,
+		);
+		rerender(next.raw, next.end);
+		setRange(next.start, next.end);
+		pushUndo(next.raw, next.end, false);
+		isEmpty = hasNoText(next.raw);
+		checkAutocomplete(next.raw, next.end);
+		changed(next.raw);
+	}
+
+	// The web view's own formatting (its menus, a system's shortcut) never reaches the box, whose next rerender would
+	// drop it: what it asks for is written as Markdown instead. The text's direction is the web view's to set.
+	function handleBeforeInput(e: InputEvent) {
+		if (!e.inputType.startsWith("format") || e.inputType.includes("TextDirection")) return;
+		e.preventDefault();
+		const format = formatInput(e.inputType);
+		if (format) applyFormat(format);
 	}
 
 	// A line break at the caret, or over the selection (#415). Made here, in the text, rather than left to the web view:
@@ -1348,9 +1417,11 @@
 	<!-- Hidden file input -->
 	<input bind:this={fileInputEl} type="file" multiple class="hidden" onchange={handleFileSelect} />
 
-	<!-- The field. Its ring shows the focus, as the text inside it has no outline of its own. -->
+	<!-- The field. Its ring shows the focus, as the text inside it has no outline of its own. With one line it is 48 px
+	     tall, as the profile row it stands beside across the sidebar's edge (ProfileRow.svelte): a line of its text
+	     (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with 7. -->
 	<div
-		class="bg-duvet-card pointer-events-auto flex min-h-[42px] rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] transition-shadow duration-150 focus-within:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] motion-reduce:transition-none {recording
+		class="bg-duvet-card pointer-events-auto flex min-h-12 rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] transition-shadow duration-150 focus-within:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] motion-reduce:transition-none {recording
 			? 'items-center gap-2'
 			: 'items-end'}"
 	>
@@ -1358,7 +1429,7 @@
 			<!-- A voice note being recorded: discard it, how long it is, pause it, or send it -->
 			<button
 				type="button"
-				class="text-duvet-danger hover:bg-duvet-hover my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+				class="text-duvet-danger hover:bg-duvet-hover my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 				title={t("chat_recording_cancel")}
 				aria-label={t("chat_recording_cancel")}
 				onclick={cancelRecording}
@@ -1388,7 +1459,7 @@
 			>
 			<button
 				type="button"
-				class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+				class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 				title={paused ? t("chat_recording_resume") : t("chat_recording_pause")}
 				aria-label={paused ? t("chat_recording_resume") : t("chat_recording_pause")}
 				onclick={togglePause}
@@ -1401,7 +1472,7 @@
 			</button>
 			<button
 				type="button"
-				class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-1 grid size-[34px] shrink-0 place-items-center rounded-full transition-transform active:scale-[0.94] motion-reduce:transition-none"
+				class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-[7px] grid size-[34px] shrink-0 place-items-center rounded-full transition-transform active:scale-[0.94] motion-reduce:transition-none"
 				title={t("chat_recording_send")}
 				aria-label={t("chat_recording_send")}
 				onclick={stopRecording}
@@ -1416,7 +1487,7 @@
 						<button
 							{...props}
 							type="button"
-							class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+							class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 							title={t("chat_add_menu")}
 							aria-label={t("chat_add_menu")}
 						>
@@ -1438,11 +1509,12 @@
 				aria-autocomplete="list"
 				aria-controls={suggesting?.list}
 				aria-activedescendant={suggesting ? `${suggesting.list}-${suggesting.at}` : undefined}
-				class="focus-override font-content text-duvet-ink caret-duvet-ink block max-h-[132px] min-h-5 min-w-0 flex-1 overflow-y-auto px-1.5 py-2.5 text-[16px] leading-[1.45] wrap-break-word whitespace-pre-wrap outline-none select-text {isEmpty
+				class="focus-override font-content text-duvet-ink caret-duvet-ink block max-h-[137px] min-h-5 min-w-0 flex-1 overflow-y-auto px-1.5 py-[12.4px] text-[16px] leading-[1.45] wrap-break-word whitespace-pre-wrap outline-none select-text {isEmpty
 					? 'before:text-duvet-ink2 before:pointer-events-none before:absolute before:content-[attr(data-placeholder)]'
 					: ''}"
 				data-placeholder={placeholder}
 				onkeydown={handleKeyDown}
+				onbeforeinput={handleBeforeInput}
 				oninput={handleInput}
 				oncompositionend={handleInput}
 				onblur={rememberCaret}
@@ -1454,7 +1526,7 @@
 			<!-- The pickers, behind one button: an emoji goes into the text; a GIF and a sticker send at once -->
 			<Popover.Root bind:open={showPicker} onOpenChange={(open) => !open && (pickerTab = "emoji")}>
 				<Popover.Trigger
-					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink data-[state=open]:bg-duvet-accent-tint data-[state=open]:text-duvet-accent-text my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink data-[state=open]:bg-duvet-accent-tint data-[state=open]:text-duvet-accent-text my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 					title={editing ? t("chat_picker_emoji") : t("chat_picker_all")}
 					aria-label={editing ? t("chat_picker_emoji") : t("chat_picker_all")}
 				>
@@ -1492,7 +1564,7 @@
 			{#if editing}
 				<button
 					type="button"
-					class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-transform active:scale-[0.94] motion-reduce:transition-none"
+					class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-transform active:scale-[0.94] motion-reduce:transition-none"
 					title={t("chat_edit_save")}
 					aria-label={t("chat_edit_save")}
 					onclick={sendMessage}
@@ -1502,7 +1574,7 @@
 			{:else if isEmpty && pendingFiles.length === 0 && onVoiceNote}
 				<button
 					type="button"
-					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 					title={t("chat_recording_start")}
 					aria-label={t("chat_recording_start")}
 					onclick={startRecording}
@@ -1513,7 +1585,7 @@
 				{@const ready = !isEmpty || pendingFiles.length > 0}
 				<button
 					type="button"
-					class="my-1 grid size-[34px] shrink-0 place-items-center rounded-full transition-[background-color,color,transform] motion-reduce:transition-none {ready
+					class="my-[7px] grid size-[34px] shrink-0 place-items-center rounded-full transition-[background-color,color,transform] motion-reduce:transition-none {ready
 						? 'bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press active:scale-[0.94]'
 						: 'text-duvet-ink2'}"
 					title={t("chat_send")}

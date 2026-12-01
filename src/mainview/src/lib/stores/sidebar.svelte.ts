@@ -9,14 +9,14 @@ function readSaved(): SidebarPrefs {
 	}
 }
 
-/** The sidebar as the user left it, saved on this device as it changes (#357, S-07, S-09): its width, and whether it
- * lists Chats and Spaces, or one of them alone. Whether it is docked or hidden stays with the layout prefs
- * (lib/layout-prefs.svelte.ts: showChannelsSidebar, spacesColumn), where it was before the redesign. */
+/** The sidebar as the user left it, saved on this device as it changes (#357, S-07, S-09): its width. Whether it is
+ * docked or hidden stays with the layout prefs (lib/layout-prefs.svelte.ts: showChannelsSidebar, spacesColumn), where
+ * it was before the redesign. */
 export const sidebar: SidebarPrefs = $state(readSaved());
 
 $effect.root(() => {
 	$effect(() => {
-		const value = JSON.stringify({ width: sidebar.width, filter: sidebar.filter });
+		const value = JSON.stringify({ width: sidebar.width });
 		try {
 			localStorage.setItem(SIDEBAR_PREFS_KEY, value);
 		} catch {

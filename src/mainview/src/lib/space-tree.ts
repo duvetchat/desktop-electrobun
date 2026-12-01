@@ -118,17 +118,14 @@ export function revealChannel(state: SpaceTreeState, spaceId: string, categoryId
 }
 
 /**
- * "Collapse all": every Space folds but the one with the active channel, every category folds but that channel's, and
- * the quiet Spaces' row folds. The active channel stays visible; nothing else does.
+ * "Collapse all": every Space folds, the one with the active channel too, and the quiet Spaces' row folds: the column
+ * is its Spaces' rows, one under another. It kept the active channel's Space open, which with one Space, or with the
+ * others folded already, left the column as it was: the button seemed to do nothing. Every category folds as well,
+ * but the active channel's, so the Space it is in shows it again as soon as it's unfolded.
  */
-export function collapseAll(
-	state: SpaceTreeState,
-	activeSpaceId: string | null,
-	activeCategoryId: string | null,
-	categories: Iterable<string>,
-): SpaceTreeState {
+export function collapseAll(activeCategoryId: string | null, categories: Iterable<string>): SpaceTreeState {
 	return {
-		openSpaces: activeSpaceId ? [activeSpaceId] : [],
+		openSpaces: [],
 		foldedCategories: [...new Set(categories)].filter((id) => id !== activeCategoryId),
 		quietOpen: false,
 	};
@@ -168,14 +165,4 @@ export function summariseNews(rows: Iterable<TreeNews>): TreeNews {
 		unread ||= news.unread || news.mentions > 0;
 	}
 	return { mentions, unread };
-}
-
-/**
- * The totals of the whole column, leaving out silenced Spaces: a Space whose level is "nothing" doesn't light the
- * sidebar's unread dot or add to any global mention count.
- */
-export function sumSpaces(spaces: Iterable<{ news: TreeNews; silenced?: boolean }>): TreeNews {
-	const shown: TreeNews[] = [];
-	for (const space of spaces) if (!space.silenced) shown.push(space.news);
-	return summariseNews(shown);
 }

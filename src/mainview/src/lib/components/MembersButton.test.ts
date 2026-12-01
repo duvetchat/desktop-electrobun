@@ -106,3 +106,14 @@ test("the popover keeps no pin: a dialog that a click or Esc elsewhere closes", 
 	expect(button).not.toMatch(/membersKeptOpen|followPin|Keep open|trapFocus|interactOutsideBehavior|complementary/);
 	expect(button).toContain('role="dialog"');
 });
+
+// The bar's button is the members' icon and the word, not a few of their faces, which read as people to press.
+test("shows the members' icon and the word, and no faces", async () => {
+	const button = source("MembersButton.svelte");
+	expect(button).toMatch(
+		/\{#snippet mark\(\)\}\s*<Users size=\{16\} \/>\s*<span>\{t\("people_members_title"\)\}<\/span>/,
+	);
+	expect(button).not.toContain("FaceStack");
+	const drawn = await tags(MembersButton, { channelId: "group-1", members: crew });
+	expect(drawn.some((tag) => tag.name === "img")).toBe(false);
+});

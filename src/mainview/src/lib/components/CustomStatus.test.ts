@@ -12,7 +12,7 @@ mock.module("$lib/stores.svelte", () => ({
 }));
 const { default: CustomStatus } = await import("./CustomStatus.svelte");
 
-type Props = { text?: string | null; emoji?: string | null; class?: string };
+type Props = { text?: string | null; emoji?: string | null; part?: "all" | "emoji" | "text"; class?: string };
 // What it draws, under the element that holds it.
 const inside = async (props: Props) => (await tags(CustomStatus, props)).slice(1);
 const html = (props: Props) => render(CustomStatus, { props }).body;
@@ -64,6 +64,31 @@ describe("a custom status", () => {
 	test("takes the class it's given, which cuts it to a line or lets it wrap", async () => {
 		const [root] = await tags(CustomStatus, { text: "Away", class: "truncate text-[11.5px]" });
 		expect(root).toEqual({ name: "span", attributes: { class: "truncate text-[11.5px]" } });
+	});
+
+	// A row of people draws the two apart: the emoji at the right of the person's name, the text on the line under.
+	test("draws its emoji alone, with no room kept for a text after it", async () => {
+		const drawn = await inside({ text: "Away", emoji: "🌴", part: "emoji" });
+		expect(drawn.map((tag) => tag.attributes.alt)).toEqual(["🌴"]);
+		expect(drawn[0]?.attributes.class).toBe("emoji-img");
+		expect(html({ text: "Away", emoji: "🌴", part: "emoji" })).not.toContain("Away");
+		expect(await tags(CustomStatus, { text: "Away", part: "emoji" })).toEqual([]);
+	});
+
+	test("draws its text alone, without its emoji", async () => {
+		expect(await inside({ text: "Away", emoji: "🌴", part: "text" })).toEqual([]);
+		expect(html({ text: "Away", emoji: "🌴", part: "text" })).toContain(">Away");
+		expect(await tags(CustomStatus, { emoji: "🌴", part: "text" })).toEqual([]);
+	});
+
+	test("an emoji drawn alone goes once it's gone: beside a name it has no text to stand in for", async () => {
+		const [emoji] = await inside({ emoji: ELSEWHERE, part: "emoji" });
+		expect(emoji?.attributes).toMatchObject({ "data-emoji-hide": "" });
+		expect(emoji?.attributes).not.toHaveProperty("data-emoji-unnamed");
+		// One of the user's Spaces' too, whose name would take the person's name's room in the row.
+		const [known] = await inside({ emoji: PARTY, part: "emoji" });
+		expect(known?.attributes).toMatchObject({ "data-emoji-hide": "" });
+		expect((await inside({ emoji: PARTY }))[0]?.attributes).not.toHaveProperty("data-emoji-hide");
 	});
 
 	test("draws nothing without a text or an emoji", async () => {

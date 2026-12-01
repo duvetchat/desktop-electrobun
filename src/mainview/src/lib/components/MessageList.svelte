@@ -1181,7 +1181,7 @@
 			{...props}
 			bind:this={scrollEl}
 			style:--composer-h={composerH}
-			class="@container flex flex-1 flex-col-reverse overflow-x-clip overflow-y-auto overscroll-contain pt-[calc(var(--pane-header-h,0px)+16px)] pb-[calc(var(--composer-h,64px)+24px)] {flat
+			class="@container flex flex-1 flex-col-reverse overflow-x-clip overflow-y-auto overscroll-contain pt-[calc(var(--pane-header-h,0px)+16px)] pb-[calc(var(--composer-h,70px)+24px)] {flat
 				? 'px-[calc(var(--duvet-pad-x)-8px)]'
 				: 'px-(--duvet-pad-x)'}"
 			onscroll={handleScroll}
@@ -1541,7 +1541,7 @@
 	<button
 		type="button"
 		style:--composer-h={composerH}
-		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,64px)+12px)] z-5 grid size-10 place-items-center rounded-full"
+		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,70px)+12px)] z-5 grid size-10 place-items-center rounded-full"
 		title={t("chat_jump_newest")}
 		aria-label={unreadCount > 0 ? t("chat_jump_newest_count", { count: unreadCount }) : t("chat_jump_newest")}
 		onclick={jumpToNewest}

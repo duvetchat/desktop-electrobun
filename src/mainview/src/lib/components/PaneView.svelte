@@ -1274,8 +1274,9 @@
 				{:else if conversationActions && conversationActions.conversationId === activeConversation?.id}
 					{@render conversationActions.actions()}
 				{/if}
-				<!-- A room's members, from their faces: a text room's open and close its column, at the pane's right (#409),
-				     in a pane with room for it; a voice room's, and any in a narrow pane, open in a popover. -->
+				<!-- A room's members: a text room's button opens and closes its column, at the pane's right (#409), in a pane
+				     with room for it; a voice room's, and any in a narrow pane, opens them in a popover. Right before the
+				     More menu, as a conversation's is (ConversationView.svelte's actions). -->
 				{#if activeTabSpace && activeTab && !isConversationTab(activeTab)}
 					<MembersButton
 						space={activeTabSpace}

@@ -15,6 +15,7 @@
 		forceOpen = false,
 		onOpenChange = undefined,
 		chevron = "end",
+		chevronClass = "",
 		level = undefined,
 		rowId = undefined,
 		panelRole = "group",
@@ -23,6 +24,7 @@
 		header,
 		children,
 		actions = undefined,
+		actionsClass = "",
 		id = uid,
 		tabindex = level === undefined ? 0 : -1,
 		...rest
@@ -35,6 +37,8 @@
 		onOpenChange?: (open: boolean) => void;
 		/** Where the arrow sits, and so which side reads as the parent's: the Space's end, a category's start. */
 		chevron?: "start" | "end";
+		/** More classes for the arrow: a Space's shows only with the pointer or the focus on its row (`group/head`). */
+		chevronClass?: string;
 		/** The tree level; a button with one is a treeitem. Omitted, it's an ordinary disclosure. */
 		level?: number;
 		/** The row's stable name, for the tree's roving focus and for finding a channel again. */
@@ -46,6 +50,8 @@
 		children?: Snippet;
 		/** Controls that sit on the header's end without becoming part of its button (a Space's menu, say). */
 		actions?: Snippet;
+		/** More classes for what holds the actions: one that shows only under the pointer takes no press until then. */
+		actionsClass?: string;
 	} = $props();
 
 	let uncontrolledOpen = $state(untrack(() => defaultOpen));
@@ -82,8 +88,9 @@
 </script>
 
 <div class="relative">
-	<!-- The actions ride on the header row alone: the panel is a sibling, so an open tree doesn't stretch them over it. -->
-	<div class="relative flex items-center">
+	<!-- The actions ride on the header row alone: the panel is a sibling, so an open tree doesn't stretch them over it.
+	     The row is a group (`group/head`), so what shows only under the pointer shows for this row's, not its tree's. -->
+	<div class="group/head relative flex items-center">
 		<button
 			{...rest}
 			bind:this={button}
@@ -102,7 +109,7 @@
 				<ChevronDownIcon
 					class="size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none {open
 						? ''
-						: '-rotate-90'}"
+						: '-rotate-90'} {chevronClass}"
 					aria-hidden="true"
 				/>
 			{/if}
@@ -111,13 +118,13 @@
 				<ChevronDownIcon
 					class="size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none {open
 						? ''
-						: '-rotate-90'}"
+						: '-rotate-90'} {chevronClass}"
 					aria-hidden="true"
 				/>
 			{/if}
 		</button>
 		{#if actions}
-			<div class="absolute inset-y-0 right-0 z-10 flex items-center">{@render actions()}</div>
+			<div class="absolute inset-y-0 right-0 z-10 flex items-center {actionsClass}">{@render actions()}</div>
 		{/if}
 	</div>
 	{#if open}

@@ -107,8 +107,10 @@ export interface MediaActions {
 	stopSharing(): void;
 	/** Leaves the voice room, hangs up the call, or cancels the one being placed. */
 	disconnect(): void;
-	/** The microphones to pick from, with their names (asking for the microphone first when they have none yet). */
-	listMics(): Promise<MicChoice[]>;
+	/** The microphones to pick from, with their names (asking for the microphone first when they have none yet, unless
+	 * `ask` is false: then they come as they are, named by place). The pop-out window's always asks: its panel opens
+	 * for the microphones alone. */
+	listMics(ask?: boolean): Promise<MicChoice[]>;
 	selectMic(id: string): void;
 	/** Opens the voice room's view, or the call's chat, in the main window. */
 	openPlace(): void;

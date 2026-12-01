@@ -4,10 +4,7 @@
 		ChevronsDownUp as CollapseAllIcon,
 		Ellipsis as EllipsisIcon,
 		History as HistoryIcon,
-		Layers as LayersIcon,
-		LayoutGrid as LayoutGridIcon,
 		LogOut as LogOutIcon,
-		MessageCircle as MessageCircleIcon,
 		PanelLeft as PanelLeftIcon,
 		Pin as PinIcon,
 		PinOff as PinOffIcon,
@@ -22,12 +19,13 @@
 	import { ackRoom } from "$lib/api/messages";
 	import { leaveSpace } from "$lib/api/spaces";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
-	import { t, type MessageKey } from "$lib/i18n";
+	import { t } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
 	import { hasSpacePermission, Permission } from "$lib/permissions";
 	import {
 		conversations,
 		currentUser,
+		friends,
 		gatewaySpaces,
 		lastReadRooms,
 		mentionCounts,
@@ -37,11 +35,13 @@
 	} from "$lib/stores.svelte";
 	import { shownMentionCounts, shownUnreadConversations, shownUnreadRooms } from "$lib/notification-marks";
 	import { typingSentence } from "$lib/typing";
+	import { getUserOnlineStatus } from "$lib/api/ws/connection";
+	import { friendUser } from "$lib/friends";
 	import { motionMs } from "$lib/motion";
 	import { newestKnownIn } from "$lib/jumps";
 	import { groupSpaces, spaceListRows, spaceNews, spaceReadAll, type OpenChats, type SpaceNews } from "$lib/nav";
 	import { navPrefs, togglePinned } from "$lib/nav-prefs.svelte";
-	import { isSpaceOpen, noNews, sumSpaces } from "$lib/space-tree";
+	import { isSpaceOpen } from "$lib/space-tree";
 	import {
 		collapseAllSpaces,
 		ensureDefaultSpace,
@@ -53,19 +53,10 @@
 		spaceTree,
 		treeFocus,
 	} from "$lib/stores/space-tree.svelte";
-	import { notificationLevels, spaceLevel } from "$lib/notification-levels";
 	import { isConversationTab, tabDragData, tabNews, tabTitle } from "$lib/pane";
 	import { currentShell } from "$lib/platform";
-	import {
-		chipCount,
-		friendRequestsLabel,
-		mentionsLabel,
-		quietSpacesLabel,
-		type OpenHow,
-		type SidebarFilter,
-	} from "$lib/shell-layout";
-	import { sidebar } from "$lib/stores/sidebar.svelte";
-	import type { Guild } from "$lib/types";
+	import { chipCount, friendRequestsLabel, mentionsLabel, quietSpacesLabel, type OpenHow } from "$lib/shell-layout";
+	import { userStatusToString, type Guild } from "$lib/types";
 	import type { MessageLink } from "$lib/urls";
 	import logoOnLight from "$lib/assets/logo/app-icon-rounded.svg";
 	import logoOnDark from "$lib/assets/logo/app-icon-colored.svg";
@@ -91,7 +82,6 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import Popover from "$lib/components/ui/Popover.svelte";
-	import Segmented from "$lib/components/ui/Segmented.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
 	import {
@@ -103,10 +93,9 @@
 	} from "$lib/components/ui/recipes";
 
 	// The sidebar (#357, S-03 to S-07, S-09): one column. Its header is half of the window's title line; under it the
-	// field that opens the quick switcher; then Chats and Spaces as two sections of one list, or one of them alone
-	// (the switch at its foot); then what is going on now; and at the bottom the playback bar, the media controls, the
-	// profile row and the All · Chats · Spaces switch. A Space is a tree under its row: its categories and rooms, each
-	// voice room with who's in it. Busy Spaces are open and quiet ones folded.
+	// field that opens the quick switcher; then Chats and Spaces as two sections of one list; then what is going on
+	// now; and at the bottom the playback bar, the media controls and the profile row. A Space is a tree under its row:
+	// its categories and rooms, each voice room with who's in it. Busy Spaces are open and quiet ones folded.
 	let {
 		guilds,
 		selectedSpaceId = null,
@@ -221,18 +210,6 @@
 	const allCategoryIds = $derived(
 		guilds.flatMap((guild) => guild.channels.filter((c) => c.type === "category").map((c) => c.id)),
 	);
-	// A Space the user silenced contributes nothing to the column's totals.
-	const mutedSpaceIds = $derived(
-		new Set(
-			guilds
-				.filter((guild) => {
-					const space = $gatewaySpaces.find((s) => s.id === guild.id);
-					return spaceLevel($notificationLevels, guild.id, space?.default_notifications) === 2;
-				})
-				.map((guild) => guild.id),
-		),
-	);
-
 	// The tree loads once the signed-in user is known, keeps the active Space open until the first explicit change, and
 	// drops saved IDs the gateway no longer sends.
 	$effect(() => {
@@ -253,14 +230,11 @@
 	});
 
 	const friendRequests = $derived($pendingFriendRequests.length);
-	const unreadChats = $derived($shownUnreadConversations.size > 0 || friendRequests > 0);
-	const unreadRooms = $derived(
-		sumSpaces(
-			guilds.map((guild) => ({
-				news: newsBySpace[guild.id] ?? noNews,
-				silenced: mutedSpaceIds.has(guild.id),
-			})),
-		).unread,
+	// How many of the user's friends are online, as the Now section counts them (idle and do not disturb are there
+	// too): the title line's mark says it, and opens Friends.
+	const onlineFriendCount = $derived(
+		$friends.filter((f) => userStatusToString(getUserOnlineStatus(friendUser(f, $currentUser?.id).id)) !== "offline")
+			.length,
 	);
 
 	// ── The tree's focus and keys ──────────────────────────────────────────────
@@ -270,8 +244,9 @@
 
 	function visibleTreeRows(): HTMLElement[] {
 		if (!treeEl) return [];
+		// A row under a fold that is closing is still drawn while it slides away, and inert: no row to stop at.
 		return [...treeEl.querySelectorAll<HTMLElement>('[role="treeitem"]')].filter(
-			(row) => row.offsetParent !== null && !row.hasAttribute("disabled"),
+			(row) => row.offsetParent !== null && !row.hasAttribute("disabled") && !row.closest("[inert]"),
 		);
 	}
 
@@ -353,11 +328,10 @@
 		}
 	}
 
-	// Every Space and category folds but the active channel's, which stays visible.
+	// Every Space folds, the active channel's too: the column is the Spaces' rows.
 	function collapseEverything() {
-		collapseAllSpaces(expandedSpaceId, activeCategoryId, allCategoryIds);
+		collapseAllSpaces(activeCategoryId, allCategoryIds);
 		announcement = t("shell_collapsed_all");
-		if (activeChannelId) scrollToChannelAfterFolds(activeChannelId);
 	}
 
 	// A new active channel (a click, a shortcut, a notification or a link) reveals its Space and category, and scrolls
@@ -487,17 +461,11 @@
 		openChats.onReorder(tabs);
 	}
 
-	const FILTERS: { value: SidebarFilter; label: MessageKey; title: MessageKey; icon: typeof LayersIcon }[] = [
-		{ value: "all", label: "shell_filter_all", title: "shell_filter_all_title", icon: LayersIcon },
-		{ value: "chats", label: "shell_chats", title: "shell_filter_chats_title", icon: MessageCircleIcon },
-		{ value: "spaces", label: "shell_spaces", title: "shell_filter_spaces_title", icon: LayoutGridIcon },
-	];
-	// The switch's choices in the language of the moment.
-	const filterOptions = $derived(
-		FILTERS.map((filter) => ({ ...filter, label: t(filter.label), title: t(filter.title) })),
-	);
-
 	const rowFocus = FOCUS_RING_INSET;
+	// A Space's controls (its arrow, its menu's button): hidden at rest, shown with the pointer or the keyboard's focus
+	// on its row (Disclosure's `group/head`: the row, not the tree under it), and while its menu is open.
+	const ON_ROW =
+		"opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 group-has-[[data-state=open]]/head:opacity-100";
 	const chip = countBadgeClass("md", false);
 </script>
 
@@ -537,17 +505,18 @@
 	<li role="none">
 		<ContextMenu>
 			{#snippet target(props)}
-				<div {...props} class="group/space relative">
+				<div {...props} class="relative">
 					<Disclosure
 						id={`space-${guild.id}`}
 						level={1}
 						{rowId}
 						{open}
 						forceOpen={forceExpand}
+						chevronClass={ON_ROW}
 						onOpenChange={(next) => expandSpace(guild.id, next)}
 						tabindex={treeFocus.id === rowId ? 0 : -1}
 						onfocus={() => (treeFocus.id = rowId)}
-						class="hover:bg-duvet-sb-hover flex h-9 w-full items-center gap-[7px] rounded-[10px] pr-10 pl-1.5 text-left transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
+						class="hover:bg-duvet-sb-hover flex h-10 w-full items-center gap-[7px] rounded-[10px] pr-10 pl-1.5 text-left transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
 						data-jump
 						aria-current={isSelected ? "true" : undefined}
 						title={open ? t("shell_space_fold", { name: guild.name }) : t("shell_space_unfold", { name: guild.name })}
@@ -557,12 +526,14 @@
 						{#snippet header()}
 							<!-- The row reads as the space's name, not its monogram as well. -->
 							<span class="contents" aria-hidden="true"
-								><SpaceIcon src={guild.icon_url || null} name={guild.name} size={22} /></span
+								><SpaceIcon src={guild.icon_url || null} name={guild.name} size={26} /></span
 							>
+							<!-- A step past the icon, so the categories' names and the rooms' icons stand under it
+							     (ChannelsSidebar.svelte). -->
 							<span
-								class="text-duvet-ink min-w-0 flex-1 truncate text-[13.5px] leading-[1.2] {news?.unread
-									? 'font-semibold'
-									: 'font-medium'}">{guild.name}</span
+								class="text-duvet-ink ml-[3px] min-w-0 flex-1 truncate text-[14.5px] leading-[1.2] {news?.unread
+									? 'font-bold'
+									: 'font-semibold'}">{guild.name}</span
 							>
 							{#if pinned}
 								<PinIcon class="text-duvet-ink2 size-[11px] shrink-0" role="img" aria-label={t("shell_pinned")} />
@@ -584,14 +555,14 @@
 							{/if}
 						{/snippet}
 						{#snippet actions()}
+							<!-- A step from the arrow, and like it shown only with the pointer or the focus on the Space's row,
+							     or while its menu is open: at rest the row is the Space's icon, its name and its news. -->
 							<Menu align="start" label={t("shell_space_menu")}>
 								{#snippet trigger(menuProps)}
 									<button
 										{...menuProps}
 										type="button"
-										class="{iconButtonClass(
-											'sm',
-										)} opacity-0 group-focus-within/space:opacity-100 group-hover/space:opacity-100 data-[state=open]:opacity-100"
+										class="{iconButtonClass('sm')} mr-1 {ON_ROW}"
 										aria-label={t("shell_space_options", { name: guild.name })}
 										title={t("shell_space_menu")}
 									>
@@ -639,22 +610,52 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. Shown over the chat, beside
-	     the folded edge, the line above is the tab strip's: only the actions stay. -->
+	     elsewhere, with how many friends are online, which opens Friends; room that drags the window; then Call history,
+	     New chat and Hide sidebar. Shown over the chat, beside the folded edge, the line above is the tab strip's: only
+	     the actions stay. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if showUser}
 			{#if shell.chrome === "mac"}
 				<WindowControls side="start" />
-			{:else}
-				<span class="ml-[18px] shrink-0" aria-hidden="true">
-					<img
-						src={logoOnLight}
-						alt=""
-						class="hidden size-[22px] rounded-md in-[.duvet-light]:block"
-						draggable="false"
-					/>
-					<img src={logoOnDark} alt="" class="size-[22px] rounded-md in-[.duvet-light]:hidden" draggable="false" />
-				</span>
+			{/if}
+			<!-- macOS has no logo here, so nothing to press while no friend is online. -->
+			{#if shell.chrome !== "mac" || onlineFriendCount > 0}
+				<Tooltip text={t("shell_friends_online", { count: onlineFriendCount })}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							aria-label={t("shell_friends_online", { count: onlineFriendCount })}
+							class="titlebar-actions text-duvet-ink2 hover:bg-duvet-sb-hover hover:text-duvet-ink flex h-8 shrink-0 items-center gap-2 rounded-[10px] px-1.5 transition-colors duration-[120ms] motion-reduce:transition-none {shell.chrome ===
+							'mac'
+								? ''
+								: 'ml-3'} {rowFocus}"
+							data-friends-online
+							onclick={onFriendsSelect}
+						>
+							{#if shell.chrome !== "mac"}
+								<img
+									src={logoOnLight}
+									alt=""
+									class="hidden size-[22px] rounded-md in-[.duvet-light]:block"
+									draggable="false"
+								/>
+								<img
+									src={logoOnDark}
+									alt=""
+									class="size-[22px] rounded-md in-[.duvet-light]:hidden"
+									draggable="false"
+								/>
+							{/if}
+							<!-- The button's name says the number, in a sentence of its own. -->
+							{#if onlineFriendCount > 0}
+								<span class="flex items-center gap-1 text-[11.5px] font-semibold tabular-nums" aria-hidden="true">
+									<span class="bg-duvet-alive size-[7px] rounded-full"></span>{formatNumber(onlineFriendCount)}
+								</span>
+							{/if}
+						</button>
+					{/snippet}
+				</Tooltip>
 			{/if}
 		{/if}
 		<DragRegion class="h-full flex-1" />
@@ -803,137 +804,135 @@
 				{/if}
 
 				<!-- Chats (S-05): Friends first, then the chats: the pinned ones, then the others, the latest first. -->
-				{#if sidebar.filter !== "spaces"}
-					<section class="flex flex-col" aria-label={t("shell_chats")}>
-						{#if sidebar.filter === "all"}{@render sectionHead(t("shell_chats"))}{/if}
-						<button
-							type="button"
-							class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
-							{isFriendsActive ? 'bg-duvet-accent-tint' : 'hover:bg-duvet-sb-hover'}
-							{friendRequests ? 'font-semibold' : 'font-medium'}"
-							aria-current={isFriendsActive ? "page" : undefined}
-							data-jump
-							onclick={onFriendsSelect}
+				<section class="flex flex-col" aria-label={t("shell_chats")}>
+					{@render sectionHead(t("shell_chats"))}
+					<button
+						type="button"
+						class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
+						{isFriendsActive ? 'bg-duvet-accent-tint' : 'hover:bg-duvet-sb-hover'}
+						{friendRequests ? 'font-semibold' : 'font-medium'}"
+						aria-current={isFriendsActive ? "page" : undefined}
+						data-jump
+						onclick={onFriendsSelect}
+					>
+						<span
+							class="bg-duvet-secondary-fill text-duvet-accent-text grid size-8 shrink-0 place-items-center rounded-full"
 						>
+							<UsersIcon class="size-4" />
+						</span>
+						<span class="min-w-0 flex-1 truncate">{t("shell_friends")}</span>
+						{#if friendRequests}
 							<span
-								class="bg-duvet-secondary-fill text-duvet-accent-text grid size-8 shrink-0 place-items-center rounded-full"
+								class="{chip} bg-duvet-secondary-fill text-duvet-ink"
+								role="img"
+								aria-label={friendRequestsLabel(friendRequests)}
+								title={friendRequestsLabel(friendRequests)}>{chipCount(friendRequests)}</span
 							>
-								<UsersIcon class="size-4" />
-							</span>
-							<span class="min-w-0 flex-1 truncate">{t("shell_friends")}</span>
-							{#if friendRequests}
-								<span
-									class="{chip} bg-duvet-secondary-fill text-duvet-ink"
-									role="img"
-									aria-label={friendRequestsLabel(friendRequests)}
-									title={friendRequestsLabel(friendRequests)}>{chipCount(friendRequests)}</span
-								>
-							{/if}
-						</button>
-						<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded={sidebar.filter === "all"} {mac} />
-					</section>
-				{/if}
+						{/if}
+					</button>
+					<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded {mac} />
+				</section>
 
 				<!-- Spaces (S-06): each a tree under its row. Pinned ones first, then those with news; the quiet ones under
 				     their own row, which folds them. -->
-				{#if sidebar.filter !== "chats"}
-					<section class="group/spaces flex flex-col" aria-label={t("shell_spaces")}>
-						<div class="flex h-[30px] items-end justify-between pr-1 pb-0.5 pl-2.5">
-							<h3 class="text-duvet-ink2 text-[11.5px] font-semibold select-none">{t("shell_spaces")}</h3>
-							<div class="flex items-center gap-px">
-								<Tooltip text={t("shell_collapse_all")}>
-									{#snippet trigger(props)}
-										<IconButton
-											{...props}
-											size="sm"
-											label={t("shell_collapse_all")}
-											class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
-											onclick={collapseEverything}
-										>
-											<CollapseAllIcon size={14} />
-										</IconButton>
-									{/snippet}
-								</Tooltip>
-								<Tooltip text={t("shell_join_or_create_space")}>
-									{#snippet trigger(props)}
-										<IconButton
-											{...props}
-											size="sm"
-											label={t("shell_join_or_create_space")}
-											class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
-											onclick={() => (showAddSpace = true)}
-										>
-											<PlusIcon size={14} />
-										</IconButton>
-									{/snippet}
-								</Tooltip>
-							</div>
+				<section class="group/spaces flex flex-col" aria-label={t("shell_spaces")}>
+					<div class="flex h-[30px] items-end justify-between pr-1 pb-0.5 pl-2.5">
+						<h3 class="text-duvet-ink2 text-[11.5px] font-semibold select-none">{t("shell_spaces")}</h3>
+						<div class="flex items-center gap-px">
+							<Tooltip text={t("shell_collapse_all")}>
+								{#snippet trigger(props)}
+									<IconButton
+										{...props}
+										size="sm"
+										label={t("shell_collapse_all")}
+										class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
+										onclick={collapseEverything}
+									>
+										<CollapseAllIcon size={14} />
+									</IconButton>
+								{/snippet}
+							</Tooltip>
+							<Tooltip text={t("shell_join_or_create_space")}>
+								{#snippet trigger(props)}
+									<IconButton
+										{...props}
+										size="sm"
+										label={t("shell_join_or_create_space")}
+										class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
+										onclick={() => (showAddSpace = true)}
+									>
+										<PlusIcon size={14} />
+									</IconButton>
+								{/snippet}
+							</Tooltip>
 						</div>
+					</div>
 
-						<ul
-							class="flex flex-col"
-							role="tree"
-							aria-label={t("shell_spaces")}
-							bind:this={treeEl}
-							onkeydown={onTreeKeyDown}
-						>
-							{#each listRows as row (row.kind === "space" ? row.id : "quiet")}
-								{#if row.kind === "space"}
-									{@const guild = guildById.get(row.id)}
-									{#if guild}{@render spaceRow(guild)}{/if}
-								{:else}
-									<!-- The quiet Spaces' own head, which folds them: in one place, and reading the same, whichever
-									     Space is open. -->
-									<li role="none">
-										<Disclosure
-											id="quiet-spaces"
-											level={1}
-											rowId="quiet"
-											open={spaceTree.quietOpen || forceExpand}
-											forceOpen={forceExpand}
-											onOpenChange={expandQuiet}
-											tabindex={treeFocus.id === "quiet" ? 0 : -1}
-											onfocus={() => (treeFocus.id = "quiet")}
-											class="text-duvet-ink2 hover:text-duvet-ink flex h-9 w-full items-center gap-1 rounded-[10px] px-2.5 text-left text-[11.5px] font-semibold transition-colors duration-[120ms] select-none motion-reduce:transition-none {rowFocus}"
-											data-jump
-										>
-											{#snippet header()}
-												<span class="truncate">{quietSpacesLabel(row.count)}</span>
-											{/snippet}
-											{#snippet children()}
-												{#each groups.quiet as spaceId (spaceId)}
-													{@const guild = guildById.get(spaceId)}
-													{#if guild}{@render spaceRow(guild)}{/if}
-												{/each}
-											{/snippet}
-										</Disclosure>
-										{#if !spaceTree.quietOpen && !forceExpand}
-											{#each quietShown as spaceId (spaceId)}
+					<!-- A step between a Space and the next, so each reads as one thing with its tree. -->
+					<ul
+						class="flex flex-col gap-1"
+						role="tree"
+						aria-label={t("shell_spaces")}
+						bind:this={treeEl}
+						onkeydown={onTreeKeyDown}
+					>
+						{#each listRows as row (row.kind === "space" ? row.id : "quiet")}
+							{#if row.kind === "space"}
+								{@const guild = guildById.get(row.id)}
+								{#if guild}{@render spaceRow(guild)}{/if}
+							{:else}
+								<!-- The quiet Spaces' own head, which folds them: in one place, and reading the same, whichever
+								     Space is open. -->
+								<li role="none" class="flex flex-col gap-1">
+									<Disclosure
+										id="quiet-spaces"
+										panelClass="flex flex-col gap-1 pt-1"
+										level={1}
+										rowId="quiet"
+										open={spaceTree.quietOpen || forceExpand}
+										forceOpen={forceExpand}
+										onOpenChange={expandQuiet}
+										tabindex={treeFocus.id === "quiet" ? 0 : -1}
+										onfocus={() => (treeFocus.id = "quiet")}
+										class="text-duvet-ink2 hover:text-duvet-ink flex h-9 w-full items-center gap-1 rounded-[10px] px-2.5 text-left text-[11.5px] font-semibold transition-colors duration-[120ms] select-none motion-reduce:transition-none {rowFocus}"
+										data-jump
+									>
+										{#snippet header()}
+											<span class="truncate">{quietSpacesLabel(row.count)}</span>
+										{/snippet}
+										{#snippet children()}
+											{#each groups.quiet as spaceId (spaceId)}
 												{@const guild = guildById.get(spaceId)}
 												{#if guild}{@render spaceRow(guild)}{/if}
 											{/each}
-										{/if}
-									</li>
-								{/if}
-							{/each}
-						</ul>
+										{/snippet}
+									</Disclosure>
+									{#if !spaceTree.quietOpen && !forceExpand}
+										{#each quietShown as spaceId (spaceId)}
+											{@const guild = guildById.get(spaceId)}
+											{#if guild}{@render spaceRow(guild)}{/if}
+										{/each}
+									{/if}
+								</li>
+							{/if}
+						{/each}
+					</ul>
 
-						{#if guilds.length === 0}
-							<button
-								type="button"
-								class="text-duvet-ink2 hover:bg-duvet-sb-hover hover:text-duvet-ink flex h-11 w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13.5px] font-medium {rowFocus}"
-								onclick={() => (showAddSpace = true)}
+					{#if guilds.length === 0}
+						<button
+							type="button"
+							class="text-duvet-ink2 hover:bg-duvet-sb-hover hover:text-duvet-ink flex h-11 w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13.5px] font-medium {rowFocus}"
+							onclick={() => (showAddSpace = true)}
+						>
+							<span
+								class="border-duvet-line text-duvet-ink2 rounded-tile grid size-8 shrink-0 place-items-center border border-dashed"
 							>
-								<span
-									class="border-duvet-line text-duvet-ink2 rounded-tile grid size-8 shrink-0 place-items-center border border-dashed"
-								>
-									<PlusIcon class="size-4" />
-								</span>
-								{t("shell_join_or_create_space")}
-							</button>
-						{/if}
-					</section>
-				{/if}
+								<PlusIcon class="size-4" />
+							</span>
+							{t("shell_join_or_create_space")}
+						</button>
+					{/if}
+				</section>
 			</div>
 		</div>
 
@@ -950,11 +949,13 @@
 		</div>
 	</div>
 
-	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, the
-	     profile row with the user's own controls, and the All · Chats · Spaces switch. Beside the folded edge, which has
-	     the user's controls, only the switch shows. -->
-	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-1 pb-2.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
-		{#if showUser}
+	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, and the
+	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
+	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
+	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). Beside the folded
+	     edge, which has the user's controls, there's none. -->
+	{#if showUser}
+		<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
 			<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
 			     nothing plays. -->
 			<VoiceNoteBar />
@@ -967,31 +968,8 @@
 				</div>
 			{/if}
 			<ProfileRow />
-		{/if}
-		<div class="relative">
-			<Segmented
-				options={filterOptions}
-				bind:value={sidebar.filter}
-				label={t("shell_sidebar_filter")}
-				align="start"
-				class="w-full"
-			/>
-			<!-- A dot marks the side that isn't listed while something there is unread. -->
-			{#if sidebar.filter === "spaces" && unreadChats}
-				<span
-					class="bg-duvet-accent pointer-events-none absolute top-1.5 left-[calc(66.666%-12px)] size-[5px] rounded-full"
-					role="img"
-					aria-label={t("shell_unread_chats")}
-				></span>
-			{:else if sidebar.filter === "chats" && unreadRooms}
-				<span
-					class="bg-duvet-accent pointer-events-none absolute top-1.5 right-[9px] size-[5px] rounded-full"
-					role="img"
-					aria-label={t("shell_unread_rooms")}
-				></span>
-			{/if}
 		</div>
-	</div>
+	{/if}
 </nav>
 
 <AddSpaceModal bind:open={showAddSpace} />

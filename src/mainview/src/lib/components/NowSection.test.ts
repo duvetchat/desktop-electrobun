@@ -88,6 +88,14 @@ describe("the Now section", () => {
 		expect(now).toContain("<OnlineFriendFaces");
 	});
 
+	// The online friends' group is off for now, and kept: with no friend to list, its heading and faces aren't drawn
+	// and it doesn't make the section show.
+	test("lists no online friend while their group is off, and keeps the group to bring back", () => {
+		expect(now).toMatch(/const SHOW_ONLINE_FRIENDS: boolean = false;/);
+		expect(now).toMatch(/const onlineFriends = \$derived\(\s*\(SHOW_ONLINE_FRIENDS \? \$friends : \[\]\)\.flatMap\(/);
+		expect(now).toContain("{#if onlineFriends.length > 0 && !navPrefs.now.friendsFolded}");
+	});
+
 	test("scrolls within its share of the column, which is never more than the rows leave it", () => {
 		expect(now).toMatch(
 			/<section class="flex min-h-0 flex-col[^"]*" aria-label=\{t\("shell_now"\)\}>\s*<div class="[^"]*\boverflow-y-auto\b/,

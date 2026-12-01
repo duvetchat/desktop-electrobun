@@ -33,7 +33,7 @@
 <!-- Another Space's members are another list: it starts at its top. -->
 <aside
 	aria-label={t("people_members_title")}
-	class="border-duvet-line text-duvet-ink flex w-60 shrink-0 flex-col overflow-hidden border-l"
+	class="border-duvet-line text-duvet-ink flex w-65 shrink-0 flex-col overflow-hidden border-l"
 >
 	{#key pagedSpaceId}
 		<MembersPanel {members} spaceId={pagedSpaceId} {space} {channelId} {onRemoveMember} {onMention} surface="pane" />

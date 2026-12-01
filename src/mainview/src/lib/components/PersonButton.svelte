@@ -29,6 +29,7 @@
 		statusClass = "",
 		typingBorderClass = "",
 		nameStyle = "",
+		afterName = undefined,
 		subtitle = undefined,
 	}: {
 		member: MemberOnSidebar;
@@ -39,7 +40,7 @@
 		onOpenChange?: (open: boolean) => void;
 		onRemoveMember?: (userId: string) => void;
 		triggerClass?: string;
-		/** The row's size: the members column's 30 px avatar (`sm`), or the friends page's 40 px one (`lg`). */
+		/** The row's size: the members column's 35 px avatar (`sm`), or the friends page's 40 px one (`lg`). */
 		size?: "sm" | "lg";
 		/** The member's banner behind the row. */
 		banner?: boolean;
@@ -56,11 +57,13 @@
 		typingBorderClass?: string;
 		/** The name's colour, from the member's highest role. */
 		nameStyle?: string;
+		/** What stands at the right of the name, a step from it: their custom status's emoji. */
+		afterName?: Snippet;
 		/** The line under the name: an activity, a handle. */
 		subtitle?: Snippet;
 	} = $props();
 
-	const avatarSize = $derived(size === "lg" ? 40 : 30);
+	const avatarSize = $derived(size === "lg" ? 40 : 35);
 	const offline = $derived(member.status === "offline");
 </script>
 
@@ -107,6 +110,7 @@
 				style={nameStyle}
 			>
 				<span class="truncate">{member.username}</span>
+				{#if afterName}{@render afterName()}{/if}
 				{#if badges && member.is_bot}
 					<span
 						class="bg-duvet-secondary-fill text-duvet-ink2 rounded-[5px] px-1 text-[9.5px] leading-[14px] font-bold tracking-[0.04em] [-webkit-text-fill-color:currentColor] {offline

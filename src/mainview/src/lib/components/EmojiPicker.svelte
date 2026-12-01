@@ -40,6 +40,9 @@
 	const showingRecent = $derived(recentTabs > 0 && activeCategory === 0);
 	// The Space whose tab is chosen, if one is.
 	const shownGroup = $derived(groups[activeCategory - recentTabs]);
+	// The Space the user is writing in, when it has emojis: they show as the picker opens, under Recently used, with no
+	// tab to find first and nothing to search. Without anything used lately its tab is the first, and shows already.
+	const hereGroup = $derived(groups.find((group) => group.current));
 	// The dataset's category the grid shows: none before the dataset is in.
 	const shownCategory = $derived(emojiCategories[activeCategory - categoryOffset]);
 	let searchResults = $derived.by(() => {
@@ -64,6 +67,30 @@
 		onSelect(emoji);
 	}
 </script>
+
+<!-- A Space's emojis under its name: its tab's grid, and the current Space's section under Recently used. -->
+{#snippet spaceEmojis(group: PickerGroup<SpaceEmoji>)}
+	<div class="text-duvet-ink2 truncate px-1 pt-3 pb-1.5 text-[10.5px] font-semibold tracking-[0.06em] uppercase">
+		{group.space.name}
+	</div>
+	<div class="grid grid-cols-8 gap-0.5">
+		{#each group.items as ce (ce.id)}
+			<button
+				class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
+				onclick={() => pick(`<:${ce.id}:>`)}
+				title=":{ce.name}:"
+				aria-label=":{ce.name}:"
+			>
+				<img
+					src="{ceHost}/attachments/{ce.attachment_id}"
+					alt=":{ce.name}:"
+					class="pointer-events-none block size-[22px] object-contain select-none"
+					loading="lazy"
+				/>
+			</button>
+		{/each}
+	</div>
+{/snippet}
 
 <!-- A named group: the popover that holds it is the dialog (the message box's, or a message's Add reaction). -->
 <div
@@ -206,27 +233,9 @@
 					</button>
 				{/each}
 			</div>
+			{#if hereGroup}{@render spaceEmojis(hereGroup)}{/if}
 		{:else if shownGroup}
-			<div class="text-duvet-ink2 truncate px-1 pt-3 pb-1.5 text-[10.5px] font-semibold tracking-[0.06em] uppercase">
-				{shownGroup.space.name}
-			</div>
-			<div class="grid grid-cols-8 gap-0.5">
-				{#each shownGroup.items as ce (ce.id)}
-					<button
-						class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
-						onclick={() => pick(`<:${ce.id}:>`)}
-						title=":{ce.name}:"
-						aria-label=":{ce.name}:"
-					>
-						<img
-							src="{ceHost}/attachments/{ce.attachment_id}"
-							alt=":{ce.name}:"
-							class="pointer-events-none block size-[22px] object-contain select-none"
-							loading="lazy"
-						/>
-					</button>
-				{/each}
-			</div>
+			{@render spaceEmojis(shownGroup)}
 		{:else if shownCategory}
 			<div class="{OVERLINE} px-1 pt-3 pb-1.5">
 				{t(shownCategory.label)}

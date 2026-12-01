@@ -116,11 +116,7 @@ export function revealActiveChannel(spaceId: string, categoryId: string | null) 
 	commit(revealChannel(spaceTree, spaceId, categoryId));
 }
 
-export function collapseAllSpaces(
-	activeSpaceId: string | null,
-	activeCategoryId: string | null,
-	categories: Iterable<string>,
-) {
-	commit(collapseTree(spaceTree, activeSpaceId, activeCategoryId, categories));
+export function collapseAllSpaces(activeCategoryId: string | null, categories: Iterable<string>) {
+	commit(collapseTree(activeCategoryId, categories));
 	awaitingActiveSpace = false;
 }

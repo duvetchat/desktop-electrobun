@@ -7,7 +7,7 @@ const classes = (list: string) => list.split(/\s+/);
 describe("a person's row", () => {
 	test("the members column's takes the row radius, its margin and the sidebar's hover", () => {
 		expect(classes(MEMBER_ROW_TRIGGER)).toEqual(
-			expect.arrayContaining(["mx-2", "h-10", "rounded-row", "px-2", "hover:bg-duvet-hover"]),
+			expect.arrayContaining(["mx-2", "h-12", "rounded-row", "px-2", "hover:bg-duvet-hover"]),
 		);
 	});
 

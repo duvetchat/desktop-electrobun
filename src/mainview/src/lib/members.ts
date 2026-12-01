@@ -3,11 +3,8 @@ import { formatDate } from "$lib/i18n/format";
 import type { MembersKind } from "$lib/layout-prefs";
 import type { GatewayRole, GatewaySpace, MemberOnSidebar, Role } from "$lib/types";
 
-/** The faces the pane's bar shows for a room's members; the rest are a "+N". */
-export const MEMBER_FACES = 4;
-
-/** A members list's row and its groups' headings, in px (MemberList's h-10 and h-9). */
-export const MEMBER_ROW = 40;
+/** A members list's row and its groups' headings, in px (MemberList's h-12 and h-9). */
+export const MEMBER_ROW = 48;
 export const GROUP_HEADING = 36;
 
 /**
@@ -80,16 +77,7 @@ export function memberGroups<M extends Pick<MemberOnSidebar, "username" | "statu
 		.map((g) => ({ ...g, members: [...g.members].sort((a, b) => a.username.localeCompare(b.username)) }));
 }
 
-/** The faces to show, the online members first and otherwise in the list's order, and how many more there are. */
-export function memberFaces<M extends Pick<MemberOnSidebar, "status">>(
-	members: readonly M[],
-	max = MEMBER_FACES,
-): { faces: M[]; more: number } {
-	const faces = [...members.filter(isOnline), ...members.filter((m) => !isOnline(m))].slice(0, max);
-	return { faces, more: members.length - faces.length };
-}
-
-/** The members button's name for a screen reader, which can't count the faces. */
+/** The members button's name for a screen reader: with how many of them are online, which the button doesn't show. */
 export function membersLabel(online: number): string {
 	return t("people_members_label", { online });
 }

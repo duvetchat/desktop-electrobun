@@ -28,14 +28,13 @@ export function clampSidebarWidth(width: number): number {
 
 export const SIDEBAR_PREFS_KEY = "duvet.sidebar.v1";
 
-/** All: Chats and Spaces as two sections. Chats and Spaces: one of them alone. */
-export type SidebarFilter = "all" | "chats" | "spaces";
+export type SidebarPrefs = { width: number };
 
-export type SidebarPrefs = { width: number; filter: SidebarFilter };
+export const defaultSidebarPrefs: SidebarPrefs = { width: SIDEBAR_DEFAULT };
 
-export const defaultSidebarPrefs: SidebarPrefs = { width: SIDEBAR_DEFAULT, filter: "all" };
-
-/** The sidebar's prefs a saved value holds, each one it lacks (or holds something else in) at its default. */
+/** The sidebar's prefs a saved value holds, each one it lacks (or holds something else in) at its default. What an
+ * earlier version saved beside them (its All · Chats · Spaces switch's `filter`) is left behind: the sidebar lists
+ * Chats and Spaces, both, always. */
 export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
 	const prefs = { ...defaultSidebarPrefs };
 	if (!raw) return prefs;
@@ -47,9 +46,6 @@ export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
 	}
 	if (!saved || typeof saved !== "object" || Array.isArray(saved)) return prefs;
 	if ("width" in saved && typeof saved.width === "number") prefs.width = clampSidebarWidth(saved.width);
-	if ("filter" in saved && (saved.filter === "all" || saved.filter === "chats" || saved.filter === "spaces")) {
-		prefs.filter = saved.filter;
-	}
 	return prefs;
 }
 
@@ -243,6 +239,15 @@ export function stripHalves(root: PaneNode, focusedId: string): StripHalf[] {
 	}));
 }
 
+/**
+ * The effect a place takes of what is dragged over it: a move where the drag allows one, else a copy. A place that
+ * asks for an effect the drag doesn't allow gets no drop at all: a room of the Spaces' tree, which allowed only a
+ * move, lit the tab strip, which asked for a copy, and its drop there did nothing.
+ */
+export function dropEffectOf(allowed: string): "move" | "copy" {
+	return allowed === "move" || allowed === "copyMove" || allowed === "linkMove" || allowed === "all" ? "move" : "copy";
+}
+
 /** Where on a tab something dragged over it would land: its left or right quarter, or its middle (a join). */
 export function tabDropSide(offsetX: number, width: number): "before" | "join" | "after" {
 	if (width <= 0) return "after";
@@ -261,16 +266,20 @@ export interface TabRect {
 /**
  * Where something dragged over the strip would land: on a tab's middle it joins that tab (`joinId`), elsewhere it
  * goes between two tabs, at `index`: before the first tab the pointer hasn't passed, or after the last one.
- * A tab that isn't drawn (null) is passed over.
+ * A tab that isn't drawn (null) is passed over. Without `join`, a tab has no middle to join: what is dragged goes
+ * before it from its left half and after it from its right, as a browser's tabs take one another's place. That is a
+ * tab of the strip dragged along it, which only moves (half of every tab used to split the pane instead).
  */
 export function tabDropTarget(
 	rects: readonly (TabRect | null)[],
 	clientX: number,
+	join = true,
 ): { index: number; joinId: string | null } {
 	for (let i = 0; i < rects.length; i++) {
 		const rect = rects[i];
 		if (!rect) continue;
 		if (clientX > rect.right) continue;
+		if (!join) return { index: clientX < rect.left + rect.width / 2 ? i : i + 1, joinId: null };
 		const side = clientX < rect.left ? "before" : tabDropSide(clientX - rect.left, rect.width);
 		if (side === "join") return { index: i, joinId: rect.id };
 		return { index: side === "before" ? i : i + 1, joinId: null };
@@ -291,7 +300,7 @@ export function movedTabs(tabs: readonly Tab[], from: number, at: number): Tab[]
 
 /** What a drop on the strip does. */
 export type StripDrop =
-	/** A tab of the strip dropped on another's middle: the two side by side. */
+	/** A tab of the strip dropped on another's middle, with Alt held: the two side by side. */
 	| { kind: "split"; keepId: string; moveId: string }
 	/** A tab of the strip dropped between two: the strip's new order. */
 	| { kind: "reorder"; tabs: Tab[] }

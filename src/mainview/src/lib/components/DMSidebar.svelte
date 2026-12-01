@@ -19,7 +19,6 @@
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import type { Conversation } from "$lib/api/conversations";
 	import { getAvatarURL } from "$lib/common/common";
-	import { hasCustomStatus } from "$lib/custom-status";
 	import { getUserMobileOnly, getUserOnlineStatus } from "$lib/api/ws/connection";
 	import { userStatusToString, type MemberOnSidebar } from "$lib/types";
 	import { groupChats } from "$lib/nav";
@@ -43,9 +42,9 @@
 	import { countBadgeClass, MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
 
 	// The sidebar's chats (#357, S-05): the user's direct messages and groups, the ones they pinned on top, in the order
-	// pinned (#416), then the others, the one with the latest message first. Under All (`folded`) the pinned ones show
-	// and, of the others, the six latest, with any unread one and the open one, then a row for the rest; under Chats they
-	// all do. A click opens a chat in the current tab, ⌘-click or a middle click in a new one, ⌥-click beside; its right
+	// pinned (#416), then the others, the one with the latest message first. As the sidebar lists them (`folded`) the
+	// pinned ones show and, of the others, the six latest, with any unread one and the open one, then a row for the
+	// rest; without it they all do. A click opens a chat in the current tab, ⌘-click or a middle click in a new one, ⌥-click beside; its right
 	// click has the same, pins it or takes the pin off, and has its notifications.
 	let {
 		activeConversationId = null,
@@ -156,6 +155,14 @@
 										? 'text-duvet-ink2 font-medium'
 										: 'text-duvet-ink font-medium'}">{convTitle(conv)}</span
 							>
+							<!-- A DM's other person's custom status's emoji, at the right of their name; its text is under. -->
+							{#if other?.user}
+								<CustomStatus
+									part="emoji"
+									emoji={other.user.status_emoji}
+									class="shrink-0 text-[13.5px] leading-tight"
+								/>
+							{/if}
 							<!-- The pin's mark, as a pinned Space's row has it -->
 							{#if pinned}
 								<PinIcon class="text-duvet-ink2 size-[11px] shrink-0" role="img" aria-label={t("shell_pinned")} />
@@ -175,11 +182,11 @@
 								<PhoneCallIcon class="size-3 shrink-0" aria-hidden="true" />
 								<span class="truncate">{t("shell_in_a_call")}</span>
 							</span>
-						{:else if !typing && other?.user && hasCustomStatus(other.user)}
-							<!-- A DM's other person's custom status, in place of saying it's a direct message -->
+						{:else if !typing && other?.user?.status_text}
+							<!-- What a DM's other person wrote as their custom status, in place of saying it's a direct message -->
 							<CustomStatus
+								part="text"
 								text={other.user.status_text}
-								emoji={other.user.status_emoji}
 								class="truncate text-[12.5px] leading-[1.3] {unread ? 'text-duvet-ink' : 'text-duvet-ink2'}"
 							/>
 						{:else}

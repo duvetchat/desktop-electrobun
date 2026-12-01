@@ -13,7 +13,6 @@ import {
 	setQuietOpen,
 	setSpaceOpen,
 	spaceTreeKey,
-	sumSpaces,
 	summariseNews,
 	type SpaceTreeState,
 } from "$lib/space-tree";
@@ -92,20 +91,16 @@ describe("revealing and collapsing", () => {
 		expect(revealed.quietOpen).toBe(false);
 	});
 
-	test("collapse all leaves only the active channel's Space and category visible", () => {
-		const tree: SpaceTreeState = {
-			openSpaces: ["a", "b", "c"],
-			foldedCategories: [],
-			quietOpen: true,
-		};
-		const collapsed = collapseAll(tree, "b", "c2", ["c1", "c2", "c3"]);
-		expect(collapsed).toEqual({
-			openSpaces: ["b"],
+	// It kept the active channel's Space open: with one Space, or the others folded already, the button did nothing
+	// one could see.
+	test("collapse all folds every Space, the active channel's too, and the quiet Spaces' row", () => {
+		// The active channel's category stays unfolded, so its Space shows the channel again once it's unfolded.
+		expect(collapseAll("c2", ["c1", "c2", "c3"])).toEqual({
+			openSpaces: [],
 			foldedCategories: ["c1", "c3"],
 			quietOpen: false,
 		});
-		// With no active channel there is nothing to keep open.
-		expect(collapseAll(tree, null, null, ["c1"]).openSpaces).toEqual([]);
+		expect(collapseAll(null, ["c1", "c1"])).toEqual({ openSpaces: [], foldedCategories: ["c1"], quietOpen: false });
 	});
 });
 
@@ -128,19 +123,6 @@ describe("the folded rows' indicators", () => {
 			unread: true,
 		});
 		expect(summariseNews([])).toEqual({ mentions: 0, unread: false });
-	});
-
-	test("silenced Spaces stay out of the column's totals", () => {
-		const spaces = [
-			{ news: { mentions: 2, unread: true } },
-			{ news: { mentions: 5, unread: true }, silenced: true },
-			{ news: { mentions: 0, unread: true } },
-		];
-		expect(sumSpaces(spaces)).toEqual({ mentions: 2, unread: true });
-		expect(sumSpaces([{ news: { mentions: 1, unread: true }, silenced: true }])).toEqual({
-			mentions: 0,
-			unread: false,
-		});
 	});
 });
 

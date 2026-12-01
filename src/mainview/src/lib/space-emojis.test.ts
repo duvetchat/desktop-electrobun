@@ -49,6 +49,11 @@ describe("pickerGroups", () => {
 		expect(order(null)).toEqual([D, B, A, C]);
 	});
 
+	test("only the current Space's group is marked as it", () => {
+		expect(pickerGroups(all, spaces, [D, B], C).map((g) => g.current ?? false)).toEqual([true, false, false, false]);
+		expect(pickerGroups(all, spaces, [D, B], null).some((g) => g.current)).toBe(false);
+	});
+
 	test("a Space without items, or one the user is no longer in, is left out", () => {
 		const groups = pickerGroups(bySpace([item(A, "a"), item(C, "gone")]), [space(A), space(B)], [], A);
 		expect(groups.map((g) => g.space.id)).toEqual([A]);
