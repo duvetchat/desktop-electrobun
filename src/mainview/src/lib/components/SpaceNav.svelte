@@ -115,7 +115,6 @@
 		activeConversationId = null,
 		openChats = null,
 		shortcutLabel = undefined,
-		showUser = true,
 		onHideSidebar = null,
 		sidebarKeys = undefined,
 		onOpenMessage = undefined,
@@ -137,10 +136,7 @@
 		activeConversationId?: string | null;
 		openChats?: OpenChats | null;
 		shortcutLabel?: string;
-		/** Off when the column shows beside the folded edge, which already has the user's controls and whose title line
-		 * is the tab strip's. */
-		showUser?: boolean;
-		/** Hides the sidebar (its header's button); null where it shows over the chat, beside the folded edge. */
+		/** Hides the sidebar (its header's button), to the folded edge. */
 		onHideSidebar?: (() => void) | null;
 		sidebarKeys?: string;
 		/** Opens a call's notice in its conversation, from the call history. */
@@ -642,23 +638,15 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. Shown over the chat, beside
-	     the folded edge, the line above is the tab strip's: only the actions stay. -->
+	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
-		{#if showUser}
-			{#if shell.chrome === "mac"}
-				<WindowControls side="start" />
-			{:else}
-				<span class="ml-[18px] shrink-0" aria-hidden="true">
-					<img
-						src={logoOnLight}
-						alt=""
-						class="hidden size-[22px] rounded-md in-[.duvet-light]:block"
-						draggable="false"
-					/>
-					<img src={logoOnDark} alt="" class="size-[22px] rounded-md in-[.duvet-light]:hidden" draggable="false" />
-				</span>
-			{/if}
+		{#if shell.chrome === "mac"}
+			<WindowControls side="start" />
+		{:else}
+			<span class="ml-[18px] shrink-0" aria-hidden="true">
+				<img src={logoOnLight} alt="" class="hidden size-[22px] rounded-md in-[.duvet-light]:block" draggable="false" />
+				<img src={logoOnDark} alt="" class="size-[22px] rounded-md in-[.duvet-light]:hidden" draggable="false" />
+			</span>
 		{/if}
 		<DragRegion class="h-full flex-1" />
 		<div class="titlebar-actions flex shrink-0 items-center gap-px">
@@ -954,23 +942,20 @@
 	</div>
 
 	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, the
-	     profile row with the user's own controls, and the All · Chats · Spaces switch. Beside the folded edge, which has
-	     the user's controls, only the switch shows. -->
+	     profile row with the user's own controls, and the All · Chats · Spaces switch. -->
 	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-1 pb-2.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
-		{#if showUser}
-			<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
-			     nothing plays. -->
-			<VoiceNoteBar />
-			<!-- The media controls, Calls & media's (#357): outside a call, the row of the microphone (with its picker),
-			     deafen and noise suppression; in a call they grow into the call panel, whose first row says where the user
-			     is, with the ping and Disconnect. One block, above the user's bar. -->
-			{#if $liveMedia.place || (mediaPopOut.available && mediaPopOut.out)}
-				<div class="shrink-0" data-mount="media-controls">
-					<MediaControls />
-				</div>
-			{/if}
-			<ProfileRow />
+		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
+		     nothing plays. -->
+		<VoiceNoteBar />
+		<!-- The media controls, Calls & media's (#357): outside a call, the row of the microphone (with its picker),
+		     deafen and noise suppression; in a call they grow into the call panel, whose first row says where the user
+		     is, with the ping and Disconnect. One block, above the user's bar. -->
+		{#if $liveMedia.place || (mediaPopOut.available && mediaPopOut.out)}
+			<div class="shrink-0" data-mount="media-controls">
+				<MediaControls />
+			</div>
 		{/if}
+		<ProfileRow />
 		<div class="relative">
 			<Segmented
 				options={filterOptions}

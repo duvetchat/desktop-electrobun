@@ -17,7 +17,6 @@ $effect.root(() => {
 	$effect(() => {
 		const value = JSON.stringify({
 			showChannelsSidebar: layoutPrefs.showChannelsSidebar,
-			spacesColumn: layoutPrefs.spacesColumn,
 			openChats: layoutPrefs.openChats,
 			keyboardNavigation: layoutPrefs.keyboardNavigation,
 			membersColumn: { ...layoutPrefs.membersColumn },

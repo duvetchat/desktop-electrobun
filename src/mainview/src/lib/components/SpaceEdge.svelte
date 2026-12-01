@@ -12,9 +12,9 @@
 	import TabIcon from "$lib/components/TabIcon.svelte";
 	import ProfileRow from "$lib/components/ProfileRow.svelte";
 
-	/** The sidebar folded to an edge, under the title line (#357): Friends, the focused pane's open chats, the pinned
-	 * spaces and those with news, and the user with the media controls. Hovering it, or moving the keyboard's focus into
-	 * it, shows the whole sidebar over the chat. */
+	/** The sidebar folded to an edge, under the title line (#357), while it's hidden: Friends, the focused pane's open
+	 * chats, the pinned spaces and those with news, and the user with the media controls. The title line's Show sidebar
+	 * (⌃⌘S) brings the whole sidebar back; pointing at the edge doesn't. */
 	let {
 		guilds,
 		selectedSpaceId = null,

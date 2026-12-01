@@ -119,7 +119,7 @@
 	import { listCameras } from "$lib/camera-devices";
 	import type { CameraChoice, MicChoice } from "$lib/media-state";
 	import { layoutPrefs } from "$lib/layout-prefs.svelte";
-	import type { OpenChatsMode, SpacesColumnMode } from "$lib/layout-prefs";
+	import type { OpenChatsMode } from "$lib/layout-prefs";
 	import { setThemePref, theme } from "$lib/theme.svelte";
 	import { parseThemePref, type ThemePref } from "$lib/theme";
 	import { isElectrobunWindow } from "$lib/electrobun-rpc";
@@ -1601,10 +1601,6 @@
 			tag: platformLayout === "flat" ? t("settings_messages_default") : undefined,
 		},
 	]);
-	const spacesColumnChoices = $derived<readonly { value: SpacesColumnMode; label: string }[]>([
-		{ value: "fixed", label: t("settings_sidebar_fixed") },
-		{ value: "auto-hide", label: t("settings_sidebar_auto_hide") },
-	]);
 	const openChatsChoices = $derived<readonly { value: OpenChatsMode; label: string }[]>([
 		{ value: "tabs", label: t("settings_open_chats_tabs") },
 		{ value: "vertical", label: t("settings_open_chats_vertical") },
@@ -2078,14 +2074,6 @@
 		</SettingsGroup>
 
 		<SettingsGroup title={t("settings_layout_title")}>
-			<SettingsRow label={t("settings_sidebar_label")} line={t("settings_sidebar_line")}>
-				<Segmented
-					label={t("settings_sidebar_label")}
-					options={spacesColumnChoices}
-					value={layoutPrefs.spacesColumn}
-					onValueChange={(picked) => (layoutPrefs.spacesColumn = picked)}
-				/>
-			</SettingsRow>
 			<SettingsRow label={t("settings_open_chats_label")} line={t("settings_open_chats_line")}>
 				<Segmented
 					label={t("settings_open_chats_label")}

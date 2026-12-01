@@ -83,7 +83,7 @@ describe("the shell over the glass", () => {
 	});
 
 	test("the sidebar's column takes the vibrant tint, ring and blur there, for all it holds", () => {
-		expect(page).toMatch(/: 'row-start-2'\} \{glass \? VIBRANT_SIDEBAR : ''\}"\s*onpointerenter/);
+		expect(page).toMatch(/: 'row-start-2'\} \{glass \? VIBRANT_SIDEBAR : ''\}"\s*>/);
 		expect(VIBRANT_SIDEBAR.split(" ")).toEqual([
 			"[--duvet-sb-bg:var(--duvet-sb-bg-vibrant)]",
 			"[--duvet-sb-ring:var(--duvet-sb-ring-vibrant)]",
@@ -111,11 +111,6 @@ describe("the shell over the glass", () => {
 	});
 
 	// Folded, the column shows over the chat, where the page itself is behind it: the page blurs that.
-	test("the column shown over the chat blurs what it covers, by the sidebar's own filter", () => {
-		expect(page).toMatch(/shadow-duvet-float absolute top-0 left-full [^`]*backdrop-filter-\(--duvet-sb-filter\)/);
-		expect(css).toMatch(/--duvet-sb-filter: none;/);
-	});
-
 	// A solid color cut into the sidebar must be the ring's, which matches the glass; the tint itself is see-through.
 	test("nothing in the sidebar uses its tint as a solid cut-out", () => {
 		const lock = /<LockSimpleIcon\s+class="([^"]+)"/.exec(source("lib/components/ChannelsSidebar.svelte"))?.[1];
