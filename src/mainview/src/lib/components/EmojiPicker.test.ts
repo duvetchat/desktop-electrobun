@@ -125,3 +125,18 @@ test("a Space the user left takes its emojis out of Recently used", async () => 
 	const drawn = await tags(EmojiPicker, { ...props, groups: [groups[1]!] });
 	expect(cellsOf(drawn)).toEqual(["fire", "joy"]);
 });
+
+// In a Space, its emojis show as the picker opens, under Recently used and under its name: no tab to find first, and
+// nothing to search. Another Space's stay behind their tab.
+test("the current Space's emojis show under Recently used as the picker opens", async () => {
+	await loadEmojiData();
+	const here = [groups[0]!, { ...groups[1]!, current: true }];
+	const drawn = await tags(EmojiPicker, { ...props, groups: here });
+	expect(drawn.filter((t) => t.attributes.role === "tab")[0]?.attributes["aria-label"]).toBe("Recently used");
+	expect(cellsOf(drawn)).toEqual(["fire", ":wave:", "joy", ":party:"]);
+});
+
+test("in a conversation, or a Space with no emojis, only Recently used shows", async () => {
+	await loadEmojiData();
+	expect(cellsOf(await tags(EmojiPicker, { ...props, groups }))).toEqual(["fire", ":wave:", "joy"]);
+});
