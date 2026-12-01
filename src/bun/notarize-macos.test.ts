@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import config from "../../electrobun.config";
@@ -54,6 +54,41 @@ function bundleOf(files: Record<string, Uint8Array | string>): string {
 		writeFileSync(join(app, path), content);
 	}
 	return app;
+}
+
+/** A folder of these files and symbolic links ({link: target}), made into a tar of its one bundle. */
+function tarOf(bundle: string, files: Record<string, Uint8Array | string | { link: string }>): Uint8Array {
+	const dir = mkdtempSync(join(SCRATCH, "tar-"));
+	for (const [path, content] of Object.entries(files)) {
+		const file = join(dir, bundle, path);
+		mkdirSync(dirname(file), { recursive: true });
+		if (typeof content === "object" && "link" in content) symlinkSync(content.link, file);
+		else writeFileSync(file, content);
+	}
+	const made = spawnSync("tar", ["-cf", "-", bundle], { cwd: dir, maxBuffer: 64 * 1024 * 1024 });
+	if (made.status !== 0) throw new Error(`tar failed: ${made.stderr}`);
+	return new Uint8Array(made.stdout);
+}
+
+/** A macOS canary's artifacts as its build hands them on, its update named `hash`: the app's tarball, and its
+ *  self-extracting bundle with `extra` over its own files. */
+function handedOn(hash: string, extra: Record<string, Uint8Array | string | { link: string }> = {}): string {
+	const artifacts = mkdtempSync(join(SCRATCH, "artifacts-"));
+	const prefix = platformPrefix("canary", "darwin");
+	const tarball = updateTarball("canary", "darwin");
+	const app = "Duvet-canary.app";
+	writeFileSync(join(artifacts, `${prefix}-update.json`), JSON.stringify({ version: "1.2.15", hash }));
+	const own = { "Contents/MacOS/launcher": MACH_O, "Contents/Resources/version.json": JSON.stringify({ hash }) };
+	writeFileSync(join(artifacts, tarball), Bun.zstdCompressSync(tarOf(app, own)));
+	writeFileSync(join(artifacts, tarball.replace(/\.app\.tar\.zst$/, ".dmg")), "");
+	const selfExtracting = {
+		"Contents/MacOS/launcher": MACH_O,
+		"Contents/Resources/metadata.json": JSON.stringify({ hash }),
+		[`Contents/Resources/${hash}.tar.zst`]: "zstd",
+		...extra,
+	};
+	writeFileSync(join(artifacts, SELF_EXTRACTING_BUNDLE), tarOf(app, selfExtracting));
+	return artifacts;
 }
 
 /** Electrobun's build of Duvet, as far as signing reads it. */
@@ -188,8 +223,36 @@ describe("macOS's signing, after the build", () => {
 	// It handles what a job that ran every dependency's install scripts made (#738).
 	test("it runs Xcode's tools and the system's, and nothing of the build's", async () => {
 		const source = await Bun.file(join(ROOT, "scripts/notarize-macos.ts")).text();
-		const tools = new Set([...source.matchAll(/\b(?:run|spawnSync)\(\s*"([^"]+)"/g)].map(([, tool]) => tool));
+		const tools = new Set<string>();
+		// Every call names its tool as it's written, but run's own spawnSync, which passes on what run was given.
+		for (const [call, first] of source.matchAll(/(?<!function )\b(?:run|spawnSync)\(\s*([^,)\s]+)/g)) {
+			if (call.startsWith("spawnSync(") && first === "command") continue;
+			const tool = /^"([^"]+)"$/.exec(first ?? "")?.[1];
+			if (!tool) throw new Error(`${call}: not a tool named as it's written`);
+			tools.add(tool);
+		}
 		expect([...tools].sort()).toEqual(["codesign", "ditto", "hdiutil", "tar", "xcrun"]);
+		// Nothing else starts a process or loads code.
+		expect(source).toContain('import { spawnSync, type SpawnSyncOptions } from "node:child_process";');
+		for (const way of ["Bun.spawn", "Bun.$", "bun:ffi", "import(", "require("]) expect(source).not.toContain(way);
+	});
+
+	// A tar the build handed on is read only once it holds nothing but folders and files (#738's review): through a
+	// symbolic link, the payload's write would have landed outside the job's folder.
+	test("a symbolic link the build put in a tar is refused before anything is written through it", () => {
+		const hash = "abc123";
+		const target = join(mkdtempSync(join(SCRATCH, "target-")), "keychain-db");
+		writeFileSync(target, "untouched");
+		const artifacts = handedOn(hash, { [`Contents/Resources/${hash}.tar.zst`]: { link: target } });
+		expect(() => notarizeBuild(artifacts, "canary", undefined, undefined)).toThrow("isn't a file or a folder");
+		expect(readFileSync(target, "utf8")).toBe("untouched");
+	});
+
+	test("the self-extracting bundle must open the payload update.json names, and no other", () => {
+		const other = handedOn("abc123", { "Contents/Resources/metadata.json": JSON.stringify({ hash: "other" }) });
+		expect(() => notarizeBuild(other, "canary", undefined, undefined)).toThrow("doesn't open abc123.tar.zst alone");
+		const two = handedOn("abc123", { "Contents/Resources/zzz.tar.zst": "zstd" });
+		expect(() => notarizeBuild(two, "canary", undefined, undefined)).toThrow("doesn't open abc123.tar.zst alone");
 	});
 
 	// Only a signed and notarized build reaches desktop-stable (PLAN-E2E-PLATAFORMAS.md), whatever system runs it.

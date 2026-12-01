@@ -183,11 +183,22 @@ function run(command: string, args: string[], options: SpawnSyncOptions = {}): s
 	return String(result.stdout);
 }
 
+/** Refuses whatever a tar unpacked but folders and plain files, before anything reads or writes there: through a
+ *  symbolic link the build made, a read or a write below would reach past the folder (this job's keychain, its tools). */
+function onlyFilesAndFolders(dir: string): void {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) onlyFilesAndFolders(path);
+		else if (!entry.isFile()) throw new Error(`${path} isn't a file or a folder`);
+	}
+}
+
 /** A tar's one bundle, unpacked into a folder of its own by the system's tar, which leaves out an entry's leading `/`
- *  and refuses one with `..` or one that would land through a symbolic link. */
+ *  and refuses one with `..` or one that would land through a symbolic link, then holding folders and files alone. */
 function unpack(tar: Uint8Array, into: string): string {
 	mkdirSync(into, { recursive: true });
 	run("tar", ["-xf", "-", "-C", into], { input: tar });
+	onlyFilesAndFolders(into);
 	const entries = readdirSync(into);
 	const [bundle] = entries;
 	if (entries.length !== 1 || !bundle?.endsWith(".app") || !lstatSync(join(into, bundle)).isDirectory()) {
@@ -209,14 +220,17 @@ function notarize(file: string, account: Account): void {
 	);
 	const answer = notarization(String(submitted.stdout));
 	console.log(`[notarize] ${basename(file)}: ${answer.status} (${answer.id})`);
-	if (answer.accepted) return;
+	// notarytool's own failure counts too, whatever its answer says.
+	if (answer.accepted && submitted.status === 0) return;
 	// Apple's reasons, file by file.
 	const log = spawnSync("xcrun", ["notarytool", "log", answer.id, ...credentials], {
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "inherit"],
 	});
 	console.log(String(log.stdout));
-	throw new Error(`Apple didn't notarize ${basename(file)}: ${answer.status}`);
+	throw new Error(
+		`Apple didn't notarize ${basename(file)}: ${answer.status} (notarytool ${submitted.status ?? submitted.signal})`,
+	);
 }
 
 /** A bundle signed, then notarized and stapled, as Electrobun signs the app and its self-extracting bundle. Unsigned,
@@ -283,9 +297,14 @@ export function notarizeBuild(
 		if (basename(selfExtracting) !== basename(app)) {
 			throw new Error(`the self-extracting bundle is ${basename(selfExtracting)}`);
 		}
-		const inside = join(selfExtracting, "Contents", "Resources", `${hash}.tar.zst`);
-		if (!existsSync(inside)) throw new Error(`the self-extracting bundle holds no ${hash}.tar.zst`);
-		writeFileSync(inside, payload);
+		// Its extractor opens the payload metadata.json names: the one made above, and no other beside it.
+		const resources = join(selfExtracting, "Contents", "Resources");
+		const metadata: unknown = JSON.parse(readFileSync(join(resources, "metadata.json"), "utf8"));
+		const payloads = readdirSync(resources).filter((name) => name.endsWith(".tar.zst"));
+		if (Reflect.get(Object(metadata), "hash") !== hash || payloads.join() !== `${hash}.tar.zst`) {
+			throw new Error(`the self-extracting bundle doesn't open ${hash}.tar.zst alone`);
+		}
+		writeFileSync(join(resources, `${hash}.tar.zst`), payload);
 		sign(selfExtracting, entitlements, identity, account);
 
 		// The .dmg Electrobun makes: the bundle beside a link to /Applications, compressed with LZFSE (ULFO).

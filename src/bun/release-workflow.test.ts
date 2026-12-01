@@ -305,6 +305,10 @@ describe("the release workflow", () => {
 	// Only a signed and notarized build reaches desktop-stable (PLAN-E2E-PLATAFORMAS.md, «Restricciones globales»).
 	test("macos-notarize signs and notarizes the macOS build in a job that installs nothing, then hands it to macos-sign", () => {
 		const { steps: own, ...notarize } = job("macos-notarize");
+		// The gate and the keychain run nothing of the build's: they name none of its files and start no interpreter.
+		for (const name of [GATE, KEYCHAIN]) {
+			expect(step("macos-notarize", name).run).not.toMatch(/artifacts|\bbun\b|\bnode\b|\bsh\b|\.\//);
+		}
 		expect(notarize).toEqual({
 			needs: "macos",
 			if: job("macos").if,
