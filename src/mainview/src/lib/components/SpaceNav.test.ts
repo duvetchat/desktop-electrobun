@@ -14,7 +14,7 @@ Object.assign(globalThis, {
 	$state: <T>(value: T) => value,
 	$effect: Object.assign(() => {}, { root: () => () => {} }),
 });
-const { gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { currentUser, gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
 const { default: SpaceNav } = await import("./SpaceNav.svelte");
 
 const nav = readFileSync(join(import.meta.dir, "SpaceNav.svelte"), "utf8");
@@ -265,7 +265,7 @@ test("the profile row is the foot's last row, level with the message box", () =>
 	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
 	expect(order.every((at) => at !== -1)).toBe(true);
 	expect(order).toEqual([...order].sort((x, y) => x - y));
-	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*<\/div>$/);
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*\{\/if\}\s*<\/div>$/);
 	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
 	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
 	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
@@ -274,4 +274,50 @@ test("the profile row is the foot's last row, level with the message box", () =>
 		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
 		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
 	}
+});
+
+// Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
+// second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
+// over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
+// Settings… did nothing from then on. The column's foot leaves the user out while the edge shows them.
+test("a hidden sidebar leaves its profile row to the folded edge", () => {
+	currentUser.set({
+		id: "me",
+		username: "ana",
+		alias: "Ana",
+		avatar: null,
+		banner: null,
+		email_verified: true,
+		bio: null,
+		flags: 0,
+		badges: 0,
+		is_bot: false,
+		created_at: "",
+		updated_at: "",
+	});
+	try {
+		const body = (showUser?: boolean) =>
+			render(SpaceNav, {
+				props: {
+					guilds: [],
+					...(showUser === undefined ? {} : { showUser }),
+					onSpaceSelect: () => {},
+					onRoomSelect: () => {},
+					onFriendsSelect: () => {},
+					onConversationSelect: () => {},
+					onNewGroup: () => {},
+					onOpenSwitcher: () => {},
+					onFriend: () => {},
+				},
+			}).body;
+		// The profile row's own controls: the voice's button and Settings.
+		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) {
+			expect(body()).toContain(label);
+			expect(body(false)).not.toContain(label);
+		}
+	} finally {
+		currentUser.set(null);
+	}
+	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
+	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
 });

@@ -937,6 +937,7 @@
 					activeConversationId={showFriendsView ? null : focusedConversationId}
 					openChats={layoutPrefs.openChats === "vertical" ? focusedChats : null}
 					shortcutLabel={switcherShortcut}
+					showUser={navDocked}
 					onHideSidebar={toggleSidebar}
 					sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
 					onOpenMessage={openMentioned}
