@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect } from "bun:test";
-import { resolveExternalHref, setupExternalLinks } from "./external-links";
+import { openLink, resolveExternalHref, setupExternalLinks } from "./external-links";
 
 // A minimal anchor stand-in: resolveExternalHref only reads getAttribute('href') and hasAttribute('download').
 function anchor(href: string | null, download = false): Pick<HTMLAnchorElement, "getAttribute" | "hasAttribute"> {
@@ -154,5 +154,24 @@ describe("setupExternalLinks", () => {
 	it("does nothing in the web build", () => {
 		const { listeners } = setup({});
 		expect(listeners.size).toBe(0);
+	});
+});
+
+// A menu's Open of a file or a page (#445): in a new tab on the web, as its target="_blank" anchor opens it.
+describe("openLink", () => {
+	afterEach(() => {
+		Reflect.deleteProperty(globalThis, "window");
+	});
+
+	it("opens a web address in a new tab, without the app as its opener", () => {
+		const opened: unknown[][] = [];
+		Object.defineProperty(globalThis, "window", {
+			value: { open: (...args: unknown[]) => opened.push(args) },
+			configurable: true,
+		});
+		openLink("https://api.duvet.chat/attachments/x");
+		openLink("javascript:alert(1)");
+		openLink("blob:views://mainview/1");
+		expect(opened).toEqual([["https://api.duvet.chat/attachments/x", "_blank", "noopener,noreferrer"]]);
 	});
 });

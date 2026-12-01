@@ -1,11 +1,15 @@
 <script lang="ts" module>
 	// Where the window was dragged, as its distance from the app's bottom right corner, for the session: the app page
-	// mounts it again on every READY.
-	let kept = { right: 16, bottom: 16 };
+	// mounts it again on every READY. It starts in the corner, where its menu's Reset position puts it back (#445).
+	const FIRST_SPOT = { right: 16, bottom: 16 };
+	let kept = FIRST_SPOT;
 </script>
 
 <script lang="ts">
-	import { Maximize, X } from "@lucide/svelte";
+	import { ArrowUpRight, Maximize, RotateCcw, X } from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import { onDestroy, onMount } from "svelte";
 	import StreamViewers from "$lib/components/StreamViewers.svelte";
 	import { streamWindowBox } from "$lib/corner";
@@ -199,65 +203,79 @@
 <svelte:window bind:innerWidth={viewWidth} bind:innerHeight={viewHeight} />
 
 {#if shown && place}
-	<div
-		role="button"
-		tabindex="0"
-		aria-label={label}
-		class="group bg-duvet-stage shadow-duvet-float inset-ring-fixed-white/8 fixed z-40 cursor-pointer touch-none overflow-hidden rounded-2xl inset-ring-1 select-none"
-		style="right: {right}px; bottom: {bottom}px; width: {size.width}px; height: {size.height}px;"
-		{onpointerdown}
-		{onpointermove}
-		{onpointerup}
-		{onpointercancel}
-		{onkeydown}
-		{@attach () => dropDrags}
-	>
-		<video bind:this={video} autoplay muted playsinline class="pointer-events-none size-full object-contain"></video>
-		<div
-			class="absolute inset-x-0 top-0 flex items-center gap-1.5 p-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
-		>
-			<StreamViewers {viewers} meId={$currentUser?.id} />
-			<span
-				class="bg-duvet-media-scrim text-duvet-media-ink min-w-0 truncate rounded-[10px] px-2.5 py-[5px] text-xs leading-[1.2] font-semibold backdrop-blur-[14px]"
-				>{title}</span
+	{@const at = place}
+	{@const own = shown.own}
+	<!-- A right-click opens its room or call, as its click does, stops it, as its ✕ does, and puts it back in its corner
+	     (#445). -->
+	<ContextMenu>
+		{#snippet target(props)}
+			<div
+				{...props}
+				role="button"
+				tabindex="0"
+				aria-label={label}
+				class="group bg-duvet-stage shadow-duvet-float inset-ring-fixed-white/8 fixed z-40 cursor-pointer touch-none overflow-hidden rounded-2xl inset-ring-1 select-none"
+				style="right: {right}px; bottom: {bottom}px; width: {size.width}px; height: {size.height}px;"
+				{onpointerdown}
+				{onpointermove}
+				{onpointerup}
+				{onpointercancel}
+				{onkeydown}
+				{@attach () => dropDrags}
 			>
-			<span class="flex-1"></span>
-			{#if !shown.own}
-				{@const sharer = shown.userId}
+				<video bind:this={video} autoplay muted playsinline class="pointer-events-none size-full object-contain"
+				></video>
+				<div
+					class="absolute inset-x-0 top-0 flex items-center gap-1.5 p-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
+				>
+					<StreamViewers {viewers} meId={$currentUser?.id} />
+					<span
+						class="bg-duvet-media-scrim text-duvet-media-ink min-w-0 truncate rounded-[10px] px-2.5 py-[5px] text-xs leading-[1.2] font-semibold backdrop-blur-[14px]"
+						>{title}</span
+					>
+					<span class="flex-1"></span>
+					{#if !shown.own}
+						{@const sharer = shown.userId}
+						<button
+							type="button"
+							aria-label={t("call_full_screen")}
+							title={t("call_full_screen")}
+							class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 rounded-tile grid size-[26px] shrink-0 place-items-center backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+							onclick={() => enterFullScreen(sharer)}
+						>
+							<Maximize size={13} />
+						</button>
+					{/if}
+					<button
+						type="button"
+						aria-label={shown.own ? t("call_stop_sharing") : t("call_stop_watching")}
+						title={shown.own ? t("call_stop_sharing") : t("call_stop_watching")}
+						class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-fixed-white rounded-tile grid size-[26px] shrink-0 place-items-center backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+						onclick={stop}
+					>
+						<X size={14} />
+					</button>
+				</div>
+				<!-- The top left corner resizes the window. A button, so a press on it doesn't drag or open the window. -->
 				<button
 					type="button"
-					aria-label={t("call_full_screen")}
-					title={t("call_full_screen")}
-					class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 rounded-tile grid size-[26px] shrink-0 place-items-center backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
-					onclick={() => enterFullScreen(sharer)}
-				>
-					<Maximize size={13} />
-				</button>
-			{/if}
-			<button
-				type="button"
-				aria-label={shown.own ? t("call_stop_sharing") : t("call_stop_watching")}
-				title={shown.own ? t("call_stop_sharing") : t("call_stop_watching")}
-				class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-fixed-white rounded-tile grid size-[26px] shrink-0 place-items-center backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
-				onclick={stop}
-			>
-				<X size={14} />
-			</button>
-		</div>
-		<!-- The top left corner resizes the window. A button, so a press on it doesn't drag or open the window. -->
-		<button
-			type="button"
-			aria-label={t("call_resize_stream_window")}
-			title={t("call_resize_stream_window")}
-			class="focus-visible:bg-duvet-accent absolute top-0 left-0 z-10 size-3.5 cursor-nwse-resize touch-none rounded-br-lg outline-none focus-visible:opacity-100 {dragWidth !==
-			null
-				? 'bg-duvet-accent'
-				: 'bg-fixed-white/45 opacity-0 group-hover:opacity-100'}"
-			onpointerdown={startResize}
-			onpointermove={moveResize}
-			onpointerup={endResize}
-			onpointercancel={endResize}
-			onkeydown={keyResize}
-		></button>
-	</div>
+					aria-label={t("call_resize_stream_window")}
+					title={t("call_resize_stream_window")}
+					class="focus-visible:bg-duvet-accent absolute top-0 left-0 z-10 size-3.5 cursor-nwse-resize touch-none rounded-br-lg outline-none focus-visible:opacity-100 {dragWidth !==
+					null
+						? 'bg-duvet-accent'
+						: 'bg-fixed-white/45 opacity-0 group-hover:opacity-100'}"
+					onpointerdown={startResize}
+					onpointermove={moveResize}
+					onpointerup={endResize}
+					onpointercancel={endResize}
+					onkeydown={keyResize}
+				></button>
+			</div>
+		{/snippet}
+		<MenuItem icon={ArrowUpRight} onSelect={() => onOpen(at)}>{t("call_open_place", { place: at.name })}</MenuItem>
+		<MenuItem icon={X} onSelect={stop}>{own ? t("call_stop_sharing") : t("call_stop_watching")}</MenuItem>
+		<MenuSeparator />
+		<MenuItem icon={RotateCcw} onSelect={() => (spot = kept = FIRST_SPOT)}>{t("call_stream_window_reset")}</MenuItem>
+	</ContextMenu>
 {/if}

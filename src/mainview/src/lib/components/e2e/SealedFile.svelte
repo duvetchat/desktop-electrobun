@@ -11,6 +11,7 @@
 	import { formatFileSize, formatNumber } from "$lib/i18n/format";
 	import { MESSAGE_CARD, MESSAGE_CARD_ACTION } from "$lib/message-styles";
 	import type { Attachment } from "$lib/types";
+	import type { MessageLink } from "$lib/urls";
 
 	// A conversation's file as a message draws it (PLAN-E2E-CLIENTES.md, «Adjuntos»): its thumbnail first, the file
 	// downloaded from its signed URL and opened by this device's core (lib/e2e/decrypted-files.svelte.ts), then drawn in
@@ -28,6 +29,7 @@
 		channelName = "",
 		hidden = false,
 		preview = false,
+		link = null,
 	}: {
 		att: Attachment;
 		kind: "image" | "video" | "audio" | "voice" | "file";
@@ -41,6 +43,8 @@
 		/** In a preview (a search's result, a pin, a thread's message), where a search on the device finds messages whose
 		 * files the API's rows name no URL for: those are their name, size and thumbnail, with no warning (N6). */
 		preview?: boolean;
+		/** Its message, as the players' bar jumps to it (#445). */
+		link?: MessageLink | null;
 	} = $props();
 
 	const file = $derived(att.sealed!);
@@ -170,6 +174,7 @@
 	<button
 		type="button"
 		class="group/tile relative block size-full cursor-zoom-in overflow-hidden"
+		data-menu-lead="view"
 		onclick={() => onPreview(ready.url, file.name)}
 	>
 		<img
@@ -191,7 +196,7 @@
 		onerror={() => (unplayable = true)}
 	></video>
 {:else if drawn === "audio" && ready && kind === "voice"}
-	<VoiceNotePlayer src={ready.url} blob={ready.blob} attachmentId={file.id} {authorName} {channelName} />
+	<VoiceNotePlayer src={ready.url} blob={ready.blob} attachmentId={file.id} {authorName} {channelName} {link} />
 {:else if drawn === "audio" && ready}
 	<AudioFilePlayer
 		src={ready.url}
@@ -201,6 +206,7 @@
 		sizeBytes={file.size}
 		{authorName}
 		{channelName}
+		{link}
 	/>
 {:else if kind === "image" || kind === "video"}
 	<!-- Inside its box: its thumbnail, and how far it is, what to press, or why it isn't shown -->

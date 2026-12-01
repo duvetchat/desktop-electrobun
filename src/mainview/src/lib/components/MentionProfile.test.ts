@@ -11,7 +11,11 @@ describe("what shows messages opens a mention's profile", () => {
 		const list = source("MessageList.svelte");
 		expect(list).toContain('scrollEl?.addEventListener("click", openMention, true);');
 		expect(list).toContain('scrollEl?.removeEventListener("click", openMention, true);');
-		expect(list).toMatch(/<div class="flex flex-col gap-2" onclickcapture=\{openMention\}>\s*\{#each threadShown /);
+		// The thread's list, which its menu (#445) holds, around its messages' cards.
+		expect(list).toMatch(
+			/class="flex flex-col gap-2"\s*onclickcapture=\{openMention\}[\s\S]*?\{@render threadCards\(threadMsgMap\)\}/,
+		);
+		expect(list).toMatch(/\{#snippet threadCards\(threadMsgMap: Map<string, Message>\)\}\s*\{#each threadShown /);
 		expect(list).toContain("<MentionProfile bind:this={mentionProfile} {members} {space} />");
 	});
 

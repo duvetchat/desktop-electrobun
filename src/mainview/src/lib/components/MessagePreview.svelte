@@ -16,6 +16,7 @@
 	import { callNotice, callNoticeSentence, type CallNoticeWords } from "$lib/call-notices";
 	import { copyCode } from "$lib/code-copy";
 	import { largeEmojis } from "$lib/emoji";
+	import { messageIn } from "$lib/jumps";
 	import { t } from "$lib/i18n";
 	import type { CustomEmojiMap } from "$lib/markdown";
 	import { nameColor } from "$lib/name-colors";
@@ -140,7 +141,15 @@
 				</p>
 			{/if}
 			{#if message.type === MessageType.Voice || onlySticker(message)}
-				<MessageAttachments {message} channelName={playerPlace} {onPreview} maxWidth={320} maxHeight={240} preview />
+				<MessageAttachments
+					{message}
+					channelName={playerPlace}
+					link={messageIn({ spaceId, channelId }, message.id)}
+					{onPreview}
+					maxWidth={320}
+					maxHeight={240}
+					preview
+				/>
 			{:else if isLoading(message)}
 				<DeferredResponse {message} />
 			{:else if message.loading}
@@ -180,7 +189,15 @@
 					{/if}
 				{/if}
 				<MessageCards content={text} embeds={message.embeds} onPreview={(src) => onPreview(src)} compact />
-				<MessageAttachments {message} channelName={playerPlace} {onPreview} maxWidth={320} maxHeight={240} preview />
+				<MessageAttachments
+					{message}
+					channelName={playerPlace}
+					link={messageIn({ spaceId, channelId }, message.id)}
+					{onPreview}
+					maxWidth={320}
+					maxHeight={240}
+					preview
+				/>
 				{#if message.components?.length}
 					<MessageComponents components={message.components} {mentionMap} {customEmojiMap} {onPreview} compact />
 				{/if}
@@ -190,7 +207,14 @@
 				{customEmojiMap}
 				onToggle={toggle}
 				onShowReactors={(r) =>
-					reactorsRequest.set({ messageId: message.id, reactions, picked: reactionKey(r), members, customEmojiMap })}
+					reactorsRequest.set({
+						messageId: message.id,
+						reactions,
+						picked: reactionKey(r),
+						members,
+						customEmojiMap,
+						spaceId,
+					})}
 			/>
 		</div>
 	</div>

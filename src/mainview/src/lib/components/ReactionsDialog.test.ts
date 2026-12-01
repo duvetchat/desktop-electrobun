@@ -11,13 +11,14 @@ const source = (file: string) => readFileSync(join(import.meta.dir, file), "utf8
 // Who reacted to a message shows in one dialog for the app, opened from the message's menu or a reaction's right click,
 // in the list and in the previews alike (desktop#92).
 describe("who reacted", () => {
-	test("opens from a reaction's right click, wherever reactions show", () => {
-		expect(source("MessageReactions.svelte")).toMatch(
-			/oncontextmenu=\{\(e\) => \{\s*e\.preventDefault\(\);\s*onShowReactors\(reaction\);\s*\}\}/,
+	// #445: a reaction's right click opens its menu, whose Who reacted opens the dialog on it.
+	test("opens from a reaction's menu, wherever reactions show", () => {
+		expect(source("MessageReactions.svelte")).toContain(
+			'<MenuItem icon={UsersIcon} onSelect={() => onShowReactors(reaction)}>{t("media_reactions_who")}</MenuItem>',
 		);
 		expect(source("MessageList.svelte")).toContain("onShowReactors={(r) => showReactors(message, reactionKey(r))}");
 		expect(source("MessagePreview.svelte")).toMatch(
-			/onShowReactors=\{\(r\) =>\s*reactorsRequest\.set\(\{ messageId: message\.id, reactions, picked: reactionKey\(r\), members, customEmojiMap \}\)\}/,
+			/onShowReactors=\{\(r\) =>\s*reactorsRequest\.set\(\{\s*messageId: message\.id,\s*reactions,\s*picked: reactionKey\(r\),\s*members,\s*customEmojiMap,\s*spaceId,\s*\}\)\}/,
 		);
 	});
 
@@ -57,5 +58,22 @@ describe("who reacted", () => {
 		stop();
 		stores.reactorsRequest.set(request);
 		expect(closed).toBe(4);
+	});
+
+	// #445: each person's member menu has Profile, beside their row, as every list of people has it, and Mention, which
+	// closes the dialog and puts them in the box of the chat it was opened from once the dialog has given the focus back.
+	test("each person's menu opens their profile beside their row, and mentions them in the chat's box", () => {
+		const dialog = source("ReactionsDialog.svelte");
+		expect(dialog).toContain("onProfile={member ? () => (profileFor = { member, row }) : undefined}");
+		expect(dialog).toMatch(/<MemberProfilePopover[^>]*anchor=\{profileFor\.row\}/);
+		expect(dialog).toContain("onMention={mentionIn ? (userId) => mention(mentionIn, userId) : undefined}");
+		expect(dialog).toMatch(
+			/function mention\(mentionIn: \(userId: string\) => void, userId: string\) \{\s*mentionOnClose = \(\) => mentionIn\(userId\);\s*open = false;/,
+		);
+		expect(dialog).toMatch(
+			/onCloseAutoFocus=\{\(e\) => \{[^}]*if \(!then\) return;[^}]*e\.preventDefault\(\);\s*then\(\);/,
+		);
+		// The chat's list hands the dialog its Mention, its box's; a preview (pins, search, a thread) has none to give.
+		expect(source("MessageList.svelte")).toMatch(/reactorsRequest\.set\(\{[^}]*spaceId,\s*onMention,\s*\}\)/);
 	});
 });

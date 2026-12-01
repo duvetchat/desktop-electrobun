@@ -17,6 +17,8 @@ import type { FriendRequest, Friend } from "$lib/api/friends";
 import type { Conversation, DirectMessage } from "$lib/api/conversations";
 import type { Team, TeamInvite } from "$lib/api/developer";
 import type { StorageBucket } from "$lib/api/user";
+import type { OpenHow } from "$lib/shell-layout";
+import type { DuvetLink } from "$lib/urls";
 
 const MAX_CACHED_CHANNELS = 50;
 
@@ -416,6 +418,16 @@ export function openRoomMention(e: MouseEvent) {
 	jumpToMessageRequest.set({ id: crypto.randomUUID(), spaceId: space.id, roomId: room.id });
 }
 
+/**
+ * Opens one of Duvet's own links that a message's text draws as a chip, as a click on it does: a message's jumps to it,
+ * a bot's invite and a Space's open their own dialogs.
+ */
+export function openDuvetLink(link: DuvetLink) {
+	if ("message" in link) jumpToMessageRequest.set({ id: crypto.randomUUID(), ...link.message });
+	else if ("bot" in link) botInviteRequest.set(link.bot);
+	else spaceInviteRequest.set(link.code);
+}
+
 /** Who reacted to a message, which its dialog (ReactionsDialog) shows: its reactions as they are, which the dialog keeps
  * up with, the one picked, and the members the view knows, which name the people. */
 export interface ReactorsRequest {
@@ -425,6 +437,10 @@ export interface ReactorsRequest {
 	picked: string;
 	members: MemberOnSidebar[];
 	customEmojiMap: CustomEmojiMap;
+	/** The message's Space, whose roles and moderation each person's menu has (#445); none in a conversation. */
+	spaceId?: string;
+	/** Mentions a person in the box of the chat it was opened from, which each person's menu's Mention does (#445). */
+	onMention?: (userId: string) => void;
 }
 
 /** Asks the dialog of who reacted to open, from a message's menu or a reaction's right click. */
@@ -440,6 +456,13 @@ export const directChatRequest = writable<{ id: string; userId: string; call: bo
 export const searchEverywhereRequest = writable<{ id: string; text: string } | null>(null);
 
 /**
+ * Asks the app's page to open a Space, or one of its rooms, as a click on it in the spaces column does, in the current
+ * tab, a new one or beside (`how`): what a right-click menu opens from elsewhere (#445), a room's mention, a Space's pill,
+ * the Space an emoji or a sticker comes from.
+ */
+export const openPlaceRequest = writable<{ id: string; spaceId: string; roomId?: string; how: OpenHow } | null>(null);
+
+/**
  * Hears each request to open something elsewhere: a jump to a message or a room, a space's invite, a bot's, who
  * reacted, a direct conversation, a search everywhere. What shows messages over the chat (the pins list, a thread)
  * closes on one, which a message in it can make (a reply's quote, a link's chip or card, a reaction, a selection's
@@ -453,6 +476,7 @@ export function onOpenElsewhere(listener: () => void): () => void {
 		reactorsRequest,
 		directChatRequest,
 		searchEverywhereRequest,
+		openPlaceRequest,
 	];
 	const stops = requests.map((request) =>
 		request.subscribe((value) => {

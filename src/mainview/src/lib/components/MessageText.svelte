@@ -1,15 +1,10 @@
 <script lang="ts">
 	import { get } from "svelte/store";
+	import { chipLink } from "$lib/context-menus";
 	import { t } from "$lib/i18n";
 	import { renderMarkdown, type CustomEmojiMap, type LinkDrawing } from "$lib/markdown";
 	import { JUMBO_EMOJI, messageTextClass } from "$lib/message-styles";
-	import {
-		botInviteRequest,
-		gatewaySpaces,
-		jumpToMessageRequest,
-		roomNames,
-		spaceInviteRequest,
-	} from "$lib/stores.svelte";
+	import { gatewaySpaces, openDuvetLink, roomNames } from "$lib/stores.svelte";
 
 	// A message's text as the chat and the previews (pins, search results, a thread) show it: renderMarkdown draws it
 	// whole, its emojis large in a message of only emojis, with its bare links. One opens its page, and one of Duvet's own
@@ -50,17 +45,8 @@
 		const link = e.target instanceof Element ? e.target.closest<HTMLElement>(".msg-bare-link, .msg-duvet-link") : null;
 		if (!link) return;
 		e.stopPropagation();
-		const { space, room, message, conversation, bot, invite } = link.dataset;
-		if (message) {
-			jumpToMessageRequest.set({
-				id: crypto.randomUUID(),
-				spaceId: space ?? "",
-				roomId: room ?? "",
-				messageId: message,
-				...(conversation ? { conversationId: conversation } : {}),
-			});
-		} else if (bot) botInviteRequest.set(bot);
-		else if (invite !== undefined) spaceInviteRequest.set(invite);
+		const duvet = chipLink(link);
+		if (duvet) openDuvetLink(duvet);
 	}
 </script>
 

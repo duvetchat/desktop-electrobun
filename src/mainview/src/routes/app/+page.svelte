@@ -64,6 +64,7 @@
 		allSpacesReady,
 		directChatRequest,
 		searchEverywhereRequest,
+		openPlaceRequest,
 	} from "$lib/stores.svelte";
 	import { startConversationCall } from "$lib/voice";
 	import UserFlagsSheet from "$lib/components/UserFlagsSheet.svelte";
@@ -631,6 +632,16 @@
 		untrack(() => handleFriendsSelect());
 	});
 
+	// A room or a Space a right-click menu opens (#445), as a click on it in the spaces column does.
+	let lastPlaceRequest: string | null = null;
+	$effect(() => {
+		const request = $openPlaceRequest;
+		if (!request || request.id === lastPlaceRequest) return;
+		lastPlaceRequest = request.id;
+		const { spaceId, roomId, how } = request;
+		untrack(() => (roomId ? onSidebarSelect(roomId, spaceId, how) : handleGuildSelect(spaceId, how)));
+	});
+
 	// ── Sidebar space tracking (imperative to avoid reactive cycles) ─────────
 	let sidebarSpaceId = $state<string | null>(null);
 	// Initialise once guilds arrive
@@ -1123,10 +1134,10 @@
 <!-- Its pick opens in the current tab; from the strip's New tab in a new one, from Split with a chat beside. -->
 <QuickSwitcher
 	bind:open={switcherOpen}
-	onSpace={(spaceId) => handleGuildSelect(spaceId, switcherHow)}
-	onRoom={(spaceId, roomId) => onSidebarSelect(roomId, spaceId, switcherHow)}
-	onConversation={(conversationId) => openConversationTab(conversationId, switcherHow)}
-	onFriend={(userId) => void openFriendDM(userId, switcherHow)}
+	onSpace={(spaceId, how) => handleGuildSelect(spaceId, how ?? switcherHow)}
+	onRoom={(spaceId, roomId, how) => onSidebarSelect(roomId, spaceId, how ?? switcherHow)}
+	onConversation={(conversationId, how) => openConversationTab(conversationId, how ?? switcherHow)}
+	onFriend={(userId, how) => void openFriendDM(userId, how ?? switcherHow)}
 />
 
 <BotInviteModal bind:open={botInviteOpen} bind:botUserId={botInviteId} />
