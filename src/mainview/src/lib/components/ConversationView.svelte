@@ -1457,8 +1457,14 @@
 			{t("people_group_bar_add")}
 		</button>
 	{/if}
-	<!-- The chat's members, from their faces, as a room's: a group's open and close its column beside the chat (#409), in
-	     a pane with room for it; a DM's, and a group's in a narrow pane, open in a popover. -->
+	{#key conversation.id}
+		<PinnedMessages channelId={conversation.id} conversation members={convMembers} toDirectMessage={toMessage} />
+		<MessageSearch conversationId={conversation.id} members={convMembers} />
+	{/key}
+	<!-- The chat's members, as a room's: a group's button opens and closes its column beside the chat (#409), in a pane
+	     with room for it; a DM's, and a group's in a narrow pane, opens them in a popover. It is the last of the chat's
+	     actions, right before the More menu (the view's own, below, or the pane's, which follows these in its bar), where
+	     a room's is (PaneView.svelte): one place in every chat. -->
 	<MembersButton
 		members={convMembers}
 		channelId={conversation.id}
@@ -1466,10 +1472,6 @@
 		onRemoveMember={removeMember}
 		onMention={mentionHere}
 	/>
-	{#key conversation.id}
-		<PinnedMessages channelId={conversation.id} conversation members={convMembers} toDirectMessage={toMessage} />
-		<MessageSearch conversationId={conversation.id} members={convMembers} />
-	{/key}
 	<!-- The group's own menu, only in the view's own header: a pane's bar has one More, the pane's, which holds these
 	     too (#368). -->
 	{#if actionsOnGroup.leave && !onBarActions}

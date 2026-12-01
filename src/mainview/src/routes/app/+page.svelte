@@ -1076,7 +1076,7 @@
 				</div>
 			</div>
 			<!-- Nothing is docked beside the panes: each pane has its chat's members (#409), in a column at its right
-			     (MembersColumn) or from the faces in its bar (MembersButton), which load the Space's first page of members
+			     (MembersColumn) or from the button in its bar (MembersButton), which load the Space's first page of members
 			     themselves; a conversation's from its own view. -->
 		</main>
 	</div>
