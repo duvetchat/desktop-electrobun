@@ -2,11 +2,14 @@
 	import { onMount, type Component } from "svelte";
 	import { get } from "svelte/store";
 	import {
+		ArrowUpRight,
 		Copy,
 		ExternalLink,
 		Image as ImageIcon,
 		Link as LinkIcon,
+		Maximize2,
 		Search,
+		SendHorizontal,
 		SquareTerminal,
 		TextQuote,
 	} from "@lucide/svelte";
@@ -30,7 +33,7 @@
 	import { t } from "$lib/i18n";
 	import { rawOf } from "$lib/message-box";
 	import { canQuote, quoteIn } from "$lib/quotes";
-	import { friendsReady, searchEverywhereRequest } from "$lib/stores.svelte";
+	import { friendsReady, gatewaySpaces, openPlaceRequest, searchEverywhereRequest } from "$lib/stores.svelte";
 	import { toast } from "$lib/stores/toast.svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
@@ -39,7 +42,9 @@
 	// Duvet's own menu for a right-click that no menu of the app's took (#423), in the desktop app, in place of the
 	// webview's: for selected text, a link, a picture or a video (lib/default-menu.ts), and nothing anywhere else. A text
 	// field keeps the webview's menu, whose spelling suggestions and Paste the page can't give. Shift+F10 and the
-	// context-menu key open, for what has the focus, the menu a right-click there would.
+	// context-menu key open, for what has the focus, the menu a right-click there would. A picture's menu starts with
+	// what its click does, View or Send, which the menu does by clicking it, and a sticker's has its name and Space
+	// (#445).
 	let {
 		main,
 		dev,
@@ -183,6 +188,19 @@
 
 	function act(item: DefaultItem) {
 		switch (item.id) {
+			case "view":
+			case "send":
+				// What takes it (the viewer, the message box) takes the focus too.
+				keepFocus = true;
+				at?.closest<HTMLElement>("[data-menu-lead]")?.click();
+				return;
+			case "copy-name":
+				void copyText(item.text);
+				return;
+			case "open-space":
+				keepFocus = true;
+				openPlaceRequest.set({ id: crypto.randomUUID(), spaceId: item.spaceId, how: "here" });
+				return;
 			case "copy-selection":
 				// As a copy of it reads (rawOf): an emoji as its character, a custom one as :name:.
 				if (range) void copyText(rawOf(range.cloneContents()));
@@ -217,6 +235,10 @@
 	}
 
 	const ICONS: Record<DefaultItem["id"], Component<{ size?: number | string }>> = {
+		view: Maximize2,
+		send: SendHorizontal,
+		"copy-name": Copy,
+		"open-space": ArrowUpRight,
 		"copy-selection": Copy,
 		quote: TextQuote,
 		search: Search,
@@ -230,6 +252,16 @@
 
 	function labelOf(item: DefaultItem): string {
 		switch (item.id) {
+			case "view":
+				return t("shell_menu_view");
+			case "send":
+				return t("chat_send");
+			case "copy-name":
+				return t("shell_menu_copy");
+			case "open-space":
+				return t("shell_menu_open_space", {
+					name: $gatewaySpaces.find((s) => s.id === item.spaceId)?.name ?? t("chat_search_space_unknown"),
+				});
 			case "copy-selection":
 				return t("shell_menu_copy");
 			case "quote":

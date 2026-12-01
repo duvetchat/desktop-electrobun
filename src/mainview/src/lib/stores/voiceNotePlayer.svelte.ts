@@ -2,6 +2,7 @@ import { writable, get } from "svelte/store";
 import api from "$lib/api/api";
 import { holdWav, releaseWav } from "$lib/audio/waveform";
 import { getHostURL } from "$lib/common/common";
+import type { MessageLink } from "$lib/urls";
 
 // The names are kept as the app has them, and the bar (VoiceNoteBar) puts its own words in their place where it draws
 // them: words kept here would stay in the language the note started in (#464).
@@ -13,6 +14,8 @@ export interface VoiceNoteState {
 	/** The room's name, "" where there's none (a conversation), null for a room the app doesn't know. */
 	channelName: string | null;
 	filename?: string;
+	/** The message it's in, which the bar's menu jumps to (#445); none where the player doesn't know it. */
+	link?: MessageLink | null;
 	playing: boolean;
 	currentTime: number;
 	duration: number;
@@ -141,6 +144,7 @@ export async function playVoiceNote(
 	authorName: string,
 	channelName: string | null,
 	filename?: string,
+	link?: MessageLink | null,
 ) {
 	// Asked for again while its URL is signed again (a double click): it plays once, when it has its URL (#175).
 	if (waiting?.attachmentId === attachmentId) return;
@@ -202,6 +206,7 @@ export async function playVoiceNote(
 		authorName,
 		channelName,
 		filename,
+		link,
 		playing: true,
 		currentTime: startAt,
 		duration: 0,

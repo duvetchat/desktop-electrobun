@@ -68,3 +68,13 @@ export function setupExternalLinks(open: (url: string) => void = openInBrowser):
 export function openInBrowser(url: string): void {
 	void getElectrobunRpc().then((rpc) => rpc?.send.openExternal({ url }));
 }
+
+/**
+ * Opens a link as a click on its target="_blank" anchor does: in the system browser from the desktop app, in a new tab
+ * on the web. Only an http(s) address: a menu's Open of a file or a page (#445).
+ */
+export function openLink(url: string): void {
+	if (!/^https?:\/\//i.test(url)) return;
+	if (isElectrobunWindow()) openInBrowser(url);
+	else window.open(url, "_blank", "noopener,noreferrer");
+}

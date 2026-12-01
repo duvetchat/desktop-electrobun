@@ -11,6 +11,10 @@
 	import { t } from "$lib/i18n";
 	import { formatDate } from "$lib/i18n/format";
 	import { MESSAGE_CARD, MESSAGE_CARD_ACTION } from "$lib/message-styles";
+	import { duvetLinkUrl } from "$lib/urls";
+	import { Link as LinkIcon, MessageSquareShare as JumpIcon } from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 
 	let {
 		spaceId = "",
@@ -90,61 +94,76 @@
 		<span class="text-duvet-ink2 text-xs">{t("media_link_loading")}</span>
 	</div>
 {:else if !error && message}
-	<button
-		type="button"
-		onclick={jump}
-		class="{MESSAGE_CARD_ACTION} flex w-[380px] max-w-full cursor-pointer flex-col overflow-hidden text-left"
-	>
-		<!-- Breadcrumb header -->
-		<div class="border-duvet-line flex min-w-0 items-center gap-1.5 border-b px-3.5 pt-2.5 pb-2">
-			{#if isConv}
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					width="12"
-					height="12"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					class="text-duvet-ink2 shrink-0"
-					><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg
+	<!-- A right-click jumps to the message, as its click does, and copies its link (#445). -->
+	<ContextMenu>
+		{#snippet target(props)}
+			<div {...props} class="contents">
+				<button
+					type="button"
+					onclick={jump}
+					class="{MESSAGE_CARD_ACTION} flex w-[380px] max-w-full cursor-pointer flex-col overflow-hidden text-left"
 				>
-				<span class="text-duvet-ink2 truncate text-xs font-medium">{convName}</span>
-			{:else}
-				{#if space}
-					<div
-						class="bg-duvet-ink/15 text-duvet-ink flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-[9px] leading-none font-bold select-none"
-					>
-						{space.name.charAt(0).toUpperCase()}
+					<!-- Breadcrumb header -->
+					<div class="border-duvet-line flex min-w-0 items-center gap-1.5 border-b px-3.5 pt-2.5 pb-2">
+						{#if isConv}
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								width="12"
+								height="12"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								class="text-duvet-ink2 shrink-0"
+								><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg
+							>
+							<span class="text-duvet-ink2 truncate text-xs font-medium">{convName}</span>
+						{:else}
+							{#if space}
+								<div
+									class="bg-duvet-ink/15 text-duvet-ink flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-[9px] leading-none font-bold select-none"
+								>
+									{space.name.charAt(0).toUpperCase()}
+								</div>
+								<span class="text-duvet-ink2 max-w-25 truncate text-xs font-medium">{space.name}</span>
+								<span class="text-duvet-ink2 shrink-0 text-xs">></span>
+							{/if}
+							{#if room}
+								<span class="text-duvet-ink2 shrink-0 text-xs">#</span>
+								<span class="text-duvet-ink2 max-w-22.5 truncate text-xs font-medium">{room.name}</span>
+							{:else}
+								<span class="text-duvet-ink2 text-xs italic">{t("media_link_unknown_room")}</span>
+							{/if}
+						{/if}
 					</div>
-					<span class="text-duvet-ink2 max-w-25 truncate text-xs font-medium">{space.name}</span>
-					<span class="text-duvet-ink2 shrink-0 text-xs">></span>
-				{/if}
-				{#if room}
-					<span class="text-duvet-ink2 shrink-0 text-xs">#</span>
-					<span class="text-duvet-ink2 max-w-22.5 truncate text-xs font-medium">{room.name}</span>
-				{:else}
-					<span class="text-duvet-ink2 text-xs italic">{t("media_link_unknown_room")}</span>
-				{/if}
-			{/if}
-		</div>
 
-		<!-- Message preview -->
-		<div class="flex items-start gap-2.5 px-3.5 py-2.5">
-			<div class="mt-0.5 shrink-0">
-				<UserAvatar src={message.author_avatar_url} name={authorLabel(message)} size={28} />
+					<!-- Message preview -->
+					<div class="flex items-start gap-2.5 px-3.5 py-2.5">
+						<div class="mt-0.5 shrink-0">
+							<UserAvatar src={message.author_avatar_url} name={authorLabel(message)} size={28} />
+						</div>
+						<div class="flex min-w-0 flex-1 flex-col">
+							<div class="mb-0.5 flex items-baseline gap-1.5">
+								<span class="text-duvet-ink truncate text-sm font-semibold">{authorLabel(message)}</span>
+								<span class="text-xxs text-duvet-ink2 shrink-0">{formatTime(message.created_at)}</span>
+							</div>
+							<p class="font-content text-duvet-ink line-clamp-3 text-sm wrap-break-word whitespace-pre-wrap">
+								{@html renderMarkdown(messageText(message), false, undefined, undefined, $roomNames)}
+							</p>
+						</div>
+					</div>
+				</button>
 			</div>
-			<div class="flex min-w-0 flex-1 flex-col">
-				<div class="mb-0.5 flex items-baseline gap-1.5">
-					<span class="text-duvet-ink truncate text-sm font-semibold">{authorLabel(message)}</span>
-					<span class="text-xxs text-duvet-ink2 shrink-0">{formatTime(message.created_at)}</span>
-				</div>
-				<p class="font-content text-duvet-ink line-clamp-3 text-sm wrap-break-word whitespace-pre-wrap">
-					{@html renderMarkdown(messageText(message), false, undefined, undefined, $roomNames)}
-				</p>
-			</div>
-		</div>
-	</button>
+		{/snippet}
+		<MenuItem icon={JumpIcon} onSelect={jump}>{t("chat_jump_to_message")}</MenuItem>
+		<MenuItem
+			icon={LinkIcon}
+			onSelect={() =>
+				void navigator.clipboard
+					.writeText(duvetLinkUrl({ message: { spaceId, roomId, messageId, conversationId } }))
+					.catch(console.error)}>{t("chat_copy_link")}</MenuItem
+		>
+	</ContextMenu>
 {/if}

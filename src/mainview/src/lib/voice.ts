@@ -1,6 +1,7 @@
 import { derived, get, type Readable } from "svelte/store";
 import type { Conversation } from "$lib/api/conversations";
 import { acceptCall, placeCall, sendEventMessage } from "$lib/api/ws/connection";
+import { callBackAction } from "$lib/call-history";
 import { callingFromAnotherDevice, withoutCallVoiceOf } from "$lib/calls";
 import { t } from "$lib/i18n";
 import { toast } from "$lib/stores/toast.svelte";
@@ -144,6 +145,14 @@ export function startConversationCall(conversation: Pick<Conversation, "id" | "m
 		s.add(conversation.id);
 		return new Set(s);
 	});
+}
+
+/** What a row of the call history, or a call notice's menu (#445), does with its call button (callBackAction): joins the
+ * call going on in the conversation, or calls it; nothing while the user is in a call, places one or one rings them. */
+export function callBack(conversation: Pick<Conversation, "id" | "members">) {
+	const action = callBackAction(conversation.id, get(conversationsWithCalls), get(ownCallsRinging), get(activeCall));
+	if (action === "join") joinConversationCall(conversation);
+	else if (action === "call") startConversationCall(conversation);
 }
 
 /** Whether the voice of a room or call (its ID) joins a video call this client placed, whose camera is to turn on as
