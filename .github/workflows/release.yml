@@ -4,25 +4,27 @@ name: Release
 #   - A tag v<package.json's version> on main publishes that version (#456): each system's stable build, signed and
 #     published to the rolling desktop-stable release of the public duvetchat/releases, where the app's updater and
 #     duvet.chat/download look. The windows job builds stable-win-x64-*, the linux job stable-linux-x64-* (#590) and
-#     the macos job stable-macos-arm64-* (#619), with the same steps, macOS's with Apple's signing and notarization among
-#     them, and each hands its build to a job of its own on the same system (windows-sign, linux-sign, macos-sign), which
-#     signs the update and publishes it (#458). Each signed manifest names its platform, so none serves another system,
-#     and one system's jobs failing leave the others' releases as they go. Any other tag stops before the build.
+#     the macos job stable-macos-arm64-* (#619), with the same steps, and each hands its build to a job of its own on the
+#     same system (windows-sign, linux-sign, macos-sign), which signs the update and publishes it (#458). macOS's build
+#     goes through macos-notarize first, which signs the app with Duvet's Developer ID and has Apple notarize it (#738).
+#     Each signed manifest names its platform, so none serves another system, and one system's jobs failing leave the
+#     others' releases as they go. Any other tag stops before the build.
 #   - By hand (workflow_dispatch), the test channel (PLAN-E2E-CLIENTES.md, Task 34 and Ruling 9): the canary build of
 #     the branch it's given, on the system it's given (Windows, Linux or macOS, unsigned), pointed at the API it's given
 #     (lib/common/common.ts's targets; `local` is a stack on the same computer, at localhost:9876 and localhost:8765, as
 #     docs/e2e-on-windows.md, docs/e2e-on-linux.md and docs/e2e-on-macos.md bring it up), whose installer
-#     test-channel-publish puts into a prerelease of this repository with its job's own token. It signs no update and
-#     never reaches desktop-stable: a canary doesn't update itself (src/bun/updates.ts).
+#     test-channel-publish puts into a prerelease of this repository with its job's own token. A macOS canary goes
+#     through test-channel-macos first, which makes its files again as macos-notarize does, signing nothing. It signs no
+#     update and never reaches desktop-stable: a canary doesn't update itself (src/bun/updates.ts).
 #   - Every job downloads its own Bun (setup-bun's no-cache): one from Actions' cache could be one a build's dependencies,
 #     or a branch the test channel built, left there, which a sign job would then run with the key (#458).
 # Before either builds, the core's library it ships is checked against native/core/SOURCE.json.
 #
-# A job that builds holds neither the update's signing key nor a token that writes (#458): its `bun install` runs every
-# dependency's install scripts, and a process one of them leaves behind could read what a later step of that job is
-# given. The jobs that sign and publish install nothing: they check out the scripts, set Bun up, take the build their
-# build job handed on as an artifact, and run the scripts with `bun --no-install`. The scripts import Node's modules and
-# this repository's files alone (src/bun/release-workflow.test.ts holds them to it), and with no node_modules Bun would
+# A job that builds holds no secret and no token that writes (#458, #738): its `bun install` runs every dependency's
+# install scripts, and a process one of them leaves behind could read what a later step of that job is given. The jobs
+# that sign and publish install nothing: they check out the scripts, set Bun up, take the build their build job handed
+# on as an artifact, and run the scripts with `bun --no-install`. The scripts import Node's modules and this
+# repository's files alone (src/bun/release-workflow.test.ts holds them to it), and with no node_modules Bun would
 # otherwise fetch from npm any package one of them came to import.
 on:
   push:
@@ -203,19 +205,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
-  # The windows job's steps on macOS arm64 (#619), with Apple's among them: Duvet's Developer ID in a keychain of the
-  # job's own, which the build signs every binary with, under the hardened runtime, before Apple notarizes the app, its
-  # self-extracting bundle and the .dmg, each stapled. macos-sign publishes stable-macos-arm64-*, the .dmg among them.
-  # src/bun/release-workflow.test.ts holds its other steps to the windows job's, and macos-sign to windows-sign. Only a
-  # signed and notarized build reaches desktop-stable (PLAN-E2E-PLATAFORMAS.md): without Apple's secrets the job stops
-  # before it builds, and a notarization Apple refuses stops the build, before anything is published. Windows and Linux
-  # publish all the same. A macOS build carries the core, which no frame may reach before RM1 (#588), so a tag publishes
-  # one only once the repository's RELEASE_MACOS variable says macOS is on, as RELEASE_LINUX does for Linux.
+  # The windows job's steps on macOS arm64 (#619), unsigned: it holds no Apple secret (#738). Beside its artifacts it
+  # hands on Electrobun's self-extracting bundle, which the .dmg holds and the app's tarball goes into, for
+  # macos-notarize to put the signed app's in its place. src/bun/release-workflow.test.ts holds its other steps to the
+  # windows job's. A macOS build carries the core, which no frame may reach before RM1 (#588), so a tag publishes one
+  # only once the repository's RELEASE_MACOS variable says macOS is on, as RELEASE_LINUX does for Linux.
   macos:
     if: github.event_name == 'push' && vars.RELEASE_MACOS == 'true'
     runs-on: macos-latest
-    # Apple notarizes three times, each waited for.
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -236,9 +234,54 @@ jobs:
             echo "::error::v$version isn't on main"
             exit 1
           fi
+      # The dylib the build copies into the app, as the windows job checks its DLL.
+      - name: The core's artifacts, as native/core/SOURCE.json records them
+        run: bun test ./src/bun/core-artifacts.test.ts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: src/mainview
+      # stable-macos-arm64-Duvet.app.tar.zst (the update), -Duvet.dmg (the installer) and -update.json, unsigned.
+      - run: bun run build:stable
+      # A tar keeps its launcher executable, which an Actions artifact wouldn't. No platform prefix: nothing publishes it.
+      - name: The self-extracting bundle, to macos-notarize
+        run: tar -cf artifacts/self-extracting-bundle.tar -C build/stable-macos-arm64 Duvet.app
+        env:
+          COPYFILE_DISABLE: "1"
+      - name: The build, to its sign job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The macos job's build, signed and notarized in a job that installs nothing (#738): Apple's secrets reach no job whose
+  # `bun install` runs a dependency's install scripts, as the update's key doesn't (#458). Duvet's Developer ID goes into
+  # a keychain of the job's own. scripts/notarize-macos.ts signs every binary of the app with it, under the hardened
+  # runtime, has Apple notarize the app and staples it, then makes the update's tarball of it again, puts that into the
+  # self-extracting bundle, signed, notarized and stapled too, and makes the .dmg of that bundle, signed, notarized and
+  # stapled. It runs Xcode's tools and the system's, and nothing of the build's. macos-sign then signs the update and
+  # publishes stable-macos-arm64-*, the .dmg among them. Only a signed and notarized build reaches desktop-stable
+  # (PLAN-E2E-PLATAFORMAS.md): without Apple's secrets this job stops before it signs anything, and a notarization
+  # Apple refuses stops it, before anything is published. Windows and Linux publish all the same.
+  macos-notarize:
+    needs: macos
+    if: github.event_name == 'push' && vars.RELEASE_MACOS == 'true'
+    runs-on: macos-latest
+    # Apple notarizes three times, each waited for.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+          no-cache: true
       # The Developer ID certificate (its .p12 in base64, and its password), and the Apple account that notarizes: the
-      # Apple ID, an app-specific password for it, and the team's ID. Without any of them, nothing installs or builds.
-      - name: Apple's secrets, or no build
+      # Apple ID, an app-specific password for it, and the team's ID. Without any of them, nothing is signed.
+      - name: Apple's secrets, or nothing signed
         shell: bash
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
@@ -255,18 +298,13 @@ jobs:
             echo "::error::No signed and notarized macOS build without these secrets:$missing"
             exit 1
           fi
-      # The dylib the build copies into the app, as the windows job checks its DLL.
-      - name: The core's artifacts, as native/core/SOURCE.json records them
-        run: bun test ./src/bun/core-artifacts.test.ts
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - name: The build, from its job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 26
-      - run: bun install --frozen-lockfile
-      - run: bun install --frozen-lockfile
-        working-directory: src/mainview
+          name: stable-${{ runner.os }}
+          path: artifacts
       # The certificate in a keychain only this job has, its password made here, which codesign uses without asking. The
-      # identity's SHA-1 is what the build signs with (ELECTROBUN_DEVELOPER_ID): Electrobun's binaries, and
-      # scripts/build-native.ts's libraries, the core's among them.
+      # identity's SHA-1 is what scripts/notarize-macos.ts signs with (ELECTROBUN_DEVELOPER_ID).
       - name: Duvet's Developer ID, in a keychain of this job's own
         shell: bash
         env:
@@ -279,6 +317,8 @@ jobs:
           security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           certificate="$RUNNER_TEMP/developer-id.p12"
+          # Gone however the step ends: a failed import ends it before the rm below.
+          trap 'rm -f "$certificate"' EXIT
           printf %s "$MACOS_CERTIFICATE" | base64 --decode > "$certificate"
           security import "$certificate" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           rm -f "$certificate"
@@ -290,23 +330,27 @@ jobs:
             exit 1
           fi
           echo "ELECTROBUN_DEVELOPER_ID=$identity" >> "$GITHUB_ENV"
-      # stable-macos-arm64-Duvet.app.tar.zst (the update), -Duvet.dmg (the installer) and -update.json, signed, notarized
-      # and stapled (electrobun.config.ts).
-      - run: bun run build:stable
+      # stable-macos-arm64-Duvet.app.tar.zst, -Duvet.dmg and -update.json in place of the build's, signed, notarized and
+      # stapled.
+      - name: The app signed and notarized, and its files made again
+        run: bun --no-install scripts/notarize-macos.ts stable
         env:
           ELECTROBUN_APPLEID: ${{ secrets.APPLE_ID }}
           ELECTROBUN_APPLEIDPASS: ${{ secrets.APPLE_APP_PASSWORD }}
           ELECTROBUN_TEAMID: ${{ secrets.APPLE_TEAM_ID }}
-      - name: The build, to its sign job
+      # In place of the build's artifact, which macos-sign takes as windows-sign takes its build's.
+      - name: The signed build, to its sign job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stable-${{ runner.os }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
+  # macos-notarize's build, signed and published as windows-sign signs and publishes its build's.
   macos-sign:
-    needs: macos
+    needs: macos-notarize
     if: github.event_name == 'push' && vars.RELEASE_MACOS == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
@@ -364,6 +408,12 @@ jobs:
         id: built
         shell: bash
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # As the macos job hands it to macos-notarize.
+      - name: The self-extracting bundle, to test-channel-macos
+        if: inputs.system == 'macos'
+        run: tar -cf artifacts/self-extracting-bundle.tar -C build/canary-macos-arm64 Duvet-canary.app
+        env:
+          COPYFILE_DISABLE: "1"
       - name: The build, to test-channel-publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -372,11 +422,46 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Its token makes this repository's prerelease, and nothing else: it gets no secret of the stable channel's, and runs
-  # nothing of the branch, which it doesn't check out.
-  test-channel-publish:
+  # A macOS canary's files made again by macos-notarize's steps without Apple's secrets (#738): scripts/notarize-macos.ts
+  # signs nothing, and makes the update's tarball, the self-extracting bundle and the .dmg again from the build, so the
+  # canary is what a stable build's signing makes of it, unsigned. It installs nothing and holds the workflow's read-only
+  # token alone, and runs the script of the commit test-channel built.
+  test-channel-macos:
     needs: test-channel
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.system == 'macos'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.test-channel.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+          no-cache: true
+      - name: The build, from test-channel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canary
+          path: artifacts
+      - name: The app's files made again, unsigned
+        run: bun --no-install scripts/notarize-macos.ts canary
+      - name: The build, to test-channel-publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Its token makes this repository's prerelease, and nothing else: it gets no secret of the stable channel's, and runs
+  # nothing of the branch, which it doesn't check out. test-channel-macos runs for a macOS canary alone: skipped, it
+  # holds nothing up.
+  test-channel-publish:
+    needs: [test-channel, test-channel-macos]
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
