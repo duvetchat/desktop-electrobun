@@ -638,7 +638,7 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. -->
+	     elsewhere; room that drags the window; then Call history and Hide sidebar. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if shell.chrome === "mac"}
 			<WindowControls side="start" />
@@ -671,13 +671,6 @@
 					</div>
 				</div>
 			</Popover>
-			<Tooltip text={t("shell_new_chat")}>
-				{#snippet trigger(props)}
-					<IconButton {...props} label={t("shell_new_chat")} onclick={onNewGroup}>
-						<SquarePenIcon size={16} />
-					</IconButton>
-				{/snippet}
-			</Tooltip>
 			{#if onHideSidebar}
 				<Tooltip text={t("shell_hide_sidebar")} keys={sidebarKeys}>
 					{#snippet trigger(props)}
@@ -690,8 +683,19 @@
 		</div>
 	</div>
 
-	<!-- The search field (S-04): it opens the quick switcher. -->
-	<div class="shrink-0 px-2.5 pb-2">
+	<!-- New chat, a button of its own above the search field: a direct message or a group (the new group dialog). Then
+	     the search field (S-04), which opens the quick switcher. -->
+	<div class="flex shrink-0 flex-col gap-2 px-2.5 pb-2">
+		<button
+			type="button"
+			class="bg-duvet-card text-duvet-ink shadow-duvet-raised ring-duvet-line hover:bg-duvet-hover flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] font-medium ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
+			onclick={onNewGroup}
+			aria-haspopup="dialog"
+			data-new-chat
+		>
+			<SquarePenIcon class="size-[15px] shrink-0" />
+			<span class="min-w-0 flex-1 truncate">{t("shell_new_chat")}</span>
+		</button>
 		<button
 			type="button"
 			class="bg-duvet-sb-field text-duvet-ink2 ring-duvet-sb-edge hover:text-duvet-ink flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"

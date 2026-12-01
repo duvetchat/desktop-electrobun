@@ -209,3 +209,16 @@ test("a room's settings and a category's edit and new room show under the pointe
 		/export function openCreateChannel\(categoryId: string \| null = null\) \{\s*newChannelCategory = categoryId;/,
 	);
 });
+
+// New chat is a button of its own over the search field, with its words, where the title line had its icon among
+// others: the title line's room goes to the sidebar's filter.
+test("New chat is a button over the search field, not an icon in the title line", () => {
+	const at = nav.indexOf("data-new-chat");
+	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
+	expect(button).toContain("onclick={onNewGroup}");
+	expect(button).toContain('{t("shell_new_chat")}</span>');
+	expect(button).toContain("<SquarePenIcon");
+	expect(at).toBeLessThan(nav.indexOf('{t("shell_search_or_jump")}'));
+	const titleLine = nav.slice(nav.indexOf("<!-- The sidebar's half of the window's title line"), at);
+	expect(titleLine).not.toContain("shell_new_chat");
+});
