@@ -166,3 +166,28 @@ test("a GIF picked in a conversation goes as a sealed file", () => {
 	// What a conversation's message holds is counted as it goes up, sealed.
 	expect(input).toContain("messageTooLarge(raw, pendingFiles, sealed, fileLimit)");
 });
+
+// #731: Ctrl+B drew the web view's own bold in a message's edit box, a <b> its saved text never had, and the message
+// box had no formatting key. Both write Markdown's marks around the selection (lib/message-box.ts), and neither lets
+// the web view's own formatting in.
+describe("a formatting key", () => {
+	const boxes = ["ChatInput.svelte", "InlineMessageEditor.svelte"].map(source);
+
+	test("writes its Markdown in the message box and in a message's edit box", () => {
+		for (const box of boxes) {
+			expect(box).toMatch(
+				/const format = formatKey\(e(?:vent)?, mac\);\s*if \(format\) \{\s*e(?:vent)?\.preventDefault\(\);\s*applyFormat\(format\);/,
+			);
+			expect(box).toMatch(/const next = toggleFormat\(/);
+		}
+	});
+
+	test("keeps the web view's own formatting out of both, and leaves it the text's direction", () => {
+		for (const box of boxes) {
+			expect(box).toMatch(/onbeforeinput=\{(?:handleBeforeInput|onBeforeInput)\}/);
+			expect(box).toMatch(
+				/inputType\.startsWith\("format"\) \|\| e(?:vent)?\.inputType\.includes\("TextDirection"\)\) return;\s*e(?:vent)?\.preventDefault\(\);/,
+			);
+		}
+	});
+});
