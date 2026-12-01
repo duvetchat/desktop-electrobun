@@ -21,6 +21,16 @@
 		opened = opened?.chip === clicked.chip ? null : clicked;
 	}
 
+	/** Shows the profile of the mention's member beside its chip: its menu's Profile (#445). */
+	export function show(chip: HTMLElement, userId: string) {
+		opened = { chip, userId };
+	}
+
+	/** Whether a mention names one of the messages' members, whose profile shows beside it. */
+	export function knows(userId: string): boolean {
+		return members.some((m) => m.id === userId);
+	}
+
 	// A chip that's gone has nothing to open beside: its message edited or deleted, or the list showing others.
 	$effect(() => {
 		const chip = opened?.chip;

@@ -31,6 +31,8 @@ mock.module("$lib/stores.svelte", () => ({
 	reactorsRequest: writable(null),
 	userSession: { token: null },
 	openRoomMention: () => {},
+	openDuvetLink: () => {},
+	spaceStickers: readable({}),
 }));
 const { default: MessagePreview } = await import("./MessagePreview.svelte");
 

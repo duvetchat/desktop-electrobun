@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { X as XIcon } from "@lucide/svelte";
+	import { ExternalLink as OpenIcon, X as XIcon } from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import { withoutLongPress } from "$lib/default-menu";
 	import Notice from "$lib/components/Notice.svelte";
 	import Rich from "$lib/components/Rich.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
@@ -34,6 +37,16 @@
 		dismissMentionNotice(notice.id);
 		onOpen(notice.link);
 	}
+
+	// The notice a right-click is on, for its menu (#445): Open and Dismiss, as its click and its ×.
+	let menuFor = $state.raw<MentionNotice | null>(null);
+	function pickNotice(e: MouseEvent): boolean {
+		const at = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-notice]")?.dataset.notice : undefined;
+		const notice = at ? $mentionNotices.find((n) => n.id === at) : undefined;
+		if (!notice) return false;
+		menuFor = notice;
+		return true;
+	}
 </script>
 
 <!-- Always there, empty or not: a screen reader announces what arrives in a live region it already knows, not a region
@@ -48,71 +61,88 @@
 	{#if showing}
 		{@render children?.()}
 		{#if $mentionNotices.length > 0}
-			<div class="group/notices grid">
-				{#each $mentionNotices as notice, i (notice.id)}
-					<!-- One cell for all of them: --i is how far back this one sits. -->
+			<ContextMenu above={9990}>
+				{#snippet target(props)}
 					<div
-						class="ease-spring pointer-events-none z-[calc(10_-_var(--i))] col-start-1 row-start-1 origin-top translate-y-[calc(var(--i)_*_10px)] scale-[calc(1_-_var(--i)_*_0.045)] opacity-[calc(1_-_var(--i)_*_0.3)] transition-[translate,scale,opacity] duration-[350ms] group-focus-within/notices:translate-y-[calc(var(--i)_*_(100%_+_8px))] group-focus-within/notices:scale-100 group-focus-within/notices:opacity-100 group-hover/notices:translate-y-[calc(var(--i)_*_(100%_+_8px))] group-hover/notices:scale-100 group-hover/notices:opacity-100 motion-reduce:transition-none"
-						style="--i: {i}"
+						{...withoutLongPress(props)}
+						class="group/notices grid"
+						oncontextmenu={(e) => {
+							if (pickNotice(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+						}}
 					>
-						<Notice class="group/notice">
-							<button
-								type="button"
-								class="focus-override flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-[18px] py-3 pr-1 pl-3.5 text-left outline-none focus-visible:shadow-[0_0_0_2px_var(--duvet-accent)]"
-								onclick={() => open(notice)}
+						{#each $mentionNotices as notice, i (notice.id)}
+							<!-- One cell for all of them: --i is how far back this one sits. -->
+							<div
+								class="ease-spring pointer-events-none z-[calc(10_-_var(--i))] col-start-1 row-start-1 origin-top translate-y-[calc(var(--i)_*_10px)] scale-[calc(1_-_var(--i)_*_0.045)] opacity-[calc(1_-_var(--i)_*_0.3)] transition-[translate,scale,opacity] duration-[350ms] group-focus-within/notices:translate-y-[calc(var(--i)_*_(100%_+_8px))] group-focus-within/notices:scale-100 group-focus-within/notices:opacity-100 group-hover/notices:translate-y-[calc(var(--i)_*_(100%_+_8px))] group-hover/notices:scale-100 group-hover/notices:opacity-100 motion-reduce:transition-none"
+								style="--i: {i}"
 							>
-								<span class="shrink-0">
-									<!-- The author and a group with no name are said as they draw, so a language switched
+								<Notice class="group/notice" data-notice={notice.id}>
+									<button
+										type="button"
+										class="focus-override flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-[18px] py-3 pr-1 pl-3.5 text-left outline-none focus-visible:shadow-[0_0_0_2px_var(--duvet-accent)]"
+										onclick={() => open(notice)}
+									>
+										<span class="shrink-0">
+											<!-- The author and a group with no name are said as they draw, so a language switched
 									     while the notice shows reaches them. -->
-									<UserAvatar
-										src={notice.authorAvatar}
-										name={authorLabel({ author_name: notice.authorName })}
-										size={36}
-									/>
-								</span>
-								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-									<span class="flex min-w-0 items-baseline gap-1 text-xs">
-										<Rich
-											key="chat_mention_notice_head"
-											values={{
-												author: authorLabel({ author_name: notice.authorName }),
-												place: notice.place,
-												name: notice.placeName || t("shell_chat_group_untitled"),
-											}}
-											tags={{ who, where }}
-										/>
-									</span>
-									{#if notice.text}
-										<span
-											class="msg-content font-content text-duvet-ink line-clamp-2 text-[13.5px] leading-[1.35] wrap-break-word"
-											>{@html renderMarkdownLine(
-												notice.text,
-												notice.mentionMap,
-												notice.customEmojiMap,
-												$roomNames,
-											)}</span
-										>
-									{:else}
-										<!-- No text to show: only files, a sticker or components -->
-										<span class="text-duvet-ink2 text-[13.5px] leading-[1.35] italic"
-											>{t("chat_quote_without_text")}</span
-										>
-									{/if}
-								</span>
-							</button>
-							<!-- Out of sight until the notice is under the pointer, or the button itself has the focus. -->
-							<button
-								type="button"
-								class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink m-2.5 grid size-6 shrink-0 place-items-center rounded-lg opacity-0 transition-opacity group-hover/notice:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
-								aria-label={t("chat_mention_notice_dismiss")}
-								onclick={() => dismissMentionNotice(notice.id)}
-							>
-								<XIcon size={13} />
-							</button>
-						</Notice>
+											<UserAvatar
+												src={notice.authorAvatar}
+												name={authorLabel({ author_name: notice.authorName })}
+												size={36}
+											/>
+										</span>
+										<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+											<span class="flex min-w-0 items-baseline gap-1 text-xs">
+												<Rich
+													key="chat_mention_notice_head"
+													values={{
+														author: authorLabel({ author_name: notice.authorName }),
+														place: notice.place,
+														name: notice.placeName || t("shell_chat_group_untitled"),
+													}}
+													tags={{ who, where }}
+												/>
+											</span>
+											{#if notice.text}
+												<span
+													class="msg-content font-content text-duvet-ink line-clamp-2 text-[13.5px] leading-[1.35] wrap-break-word"
+													>{@html renderMarkdownLine(
+														notice.text,
+														notice.mentionMap,
+														notice.customEmojiMap,
+														$roomNames,
+													)}</span
+												>
+											{:else}
+												<!-- No text to show: only files, a sticker or components -->
+												<span class="text-duvet-ink2 text-[13.5px] leading-[1.35] italic"
+													>{t("chat_quote_without_text")}</span
+												>
+											{/if}
+										</span>
+									</button>
+									<!-- Out of sight until the notice is under the pointer, or the button itself has the focus. -->
+									<button
+										type="button"
+										class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink m-2.5 grid size-6 shrink-0 place-items-center rounded-lg opacity-0 transition-opacity group-hover/notice:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+										aria-label={t("chat_mention_notice_dismiss")}
+										onclick={() => dismissMentionNotice(notice.id)}
+									>
+										<XIcon size={13} />
+									</button>
+								</Notice>
+							</div>
+						{/each}
 					</div>
-				{/each}
-			</div>
+				{/snippet}
+				{#if menuFor}
+					{@const notice = menuFor}
+					<MenuItem icon={OpenIcon} onSelect={() => open(notice)}>{t("shell_menu_open")}</MenuItem>
+					<MenuItem icon={XIcon} onSelect={() => dismissMentionNotice(notice.id)}
+						>{t("chat_mention_notice_dismiss")}</MenuItem
+					>
+				{/if}
+			</ContextMenu>
 		{/if}
 	{/if}
 </div>

@@ -36,7 +36,19 @@
 		type CommandEntry,
 	} from "$lib/commands";
 	import { changeDraft, chatDrafts, draftOf } from "$lib/drafts";
-	import { breakLine, caretAt, enterKey, mentionAfter, quoteAfter, rawOf, rawOffsetOf } from "$lib/message-box";
+	import {
+		breakLine,
+		caretAt,
+		enterKey,
+		formatInput,
+		formatKey,
+		mentionAfter,
+		quoteAfter,
+		rawOf,
+		rawOffsetOf,
+		toggleFormat,
+		type Format,
+	} from "$lib/message-box";
 	import { formatDuration } from "$lib/utils/time";
 	import MemberBanner from "$lib/components/MemberBanner.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
@@ -53,8 +65,10 @@
 	import { getAvatarURL, getHostURL } from "$lib/common/common";
 	import { messageTooLarge } from "$lib/api/messages";
 	import { toast } from "$lib/stores/toast.svelte";
+	import { currentShell } from "$lib/platform";
 
 	const ceHost = getHostURL();
+	const mac = currentShell().os === "mac";
 
 	let {
 		placeholder = "",
@@ -485,6 +499,24 @@
 		sel.addRange(range);
 	}
 
+	// The selection from one offset into the raw text to another; a caret when they're the same.
+	function setRange(start: number, end: number): void {
+		if (start === end) return setOffset(start);
+		const sel = window.getSelection();
+		const from = caretAt<Node>(inputEl, start);
+		const to = caretAt<Node>(inputEl, end);
+		if (!sel || !from || !to) return setOffset(end);
+		const range = document.createRange();
+		if (from.at === "before") range.setStartBefore(from.node);
+		else if (from.at === "after") range.setStartAfter(from.node);
+		else range.setStart(from.node, from.at);
+		if (to.at === "before") range.setEndBefore(to.node);
+		else if (to.at === "after") range.setEndAfter(to.node);
+		else range.setEnd(to.node, to.at);
+		sel.removeAllRanges();
+		sel.addRange(range);
+	}
+
 	// ── Undo stack ──────────────────────────────────────────────────────────────
 	type UndoEntry = { raw: string; cursor: number };
 	let undoStack: UndoEntry[] = [{ raw: "", cursor: 0 }];
@@ -735,6 +767,13 @@
 			redo();
 			return;
 		}
+		// Formatting: Markdown's marks around the selection (#731).
+		const format = formatKey(e, mac);
+		if (format) {
+			e.preventDefault();
+			applyFormat(format);
+			return;
+		}
 
 		// Shift+Enter starts a new line, whatever is open over the box: the suggestions close as their query ends.
 		if (enterKey(e) === "break") {
@@ -873,6 +912,36 @@
 		// Arrow Up in the empty box edits the user's last message. Its edit box has the caret at the message's end by then,
 		// and the key's own move would carry it up a line there, or to the start of a single one (Chromium).
 		if (e.key === "ArrowUp" && isEmpty && !e.ctrlKey && onArrowUpWhenEmpty?.()) e.preventDefault();
+	}
+
+	// A formatting's Markdown marks around the selection, or off it (#731, lib/message-box.ts): text the person sees
+	// and the message keeps. A step of its own to undo, with what was selected still selected.
+	function applyFormat(format: Format) {
+		const sel = window.getSelection();
+		if (!sel || sel.rangeCount === 0) return;
+		const range = sel.getRangeAt(0);
+		if (!inputEl.contains(range.startContainer) || !inputEl.contains(range.endContainer)) return;
+		const next = toggleFormat(
+			getRaw(inputEl),
+			measureRawOffset(range.startContainer, range.startOffset),
+			measureRawOffset(range.endContainer, range.endOffset),
+			format,
+		);
+		rerender(next.raw, next.end);
+		setRange(next.start, next.end);
+		pushUndo(next.raw, next.end, false);
+		isEmpty = hasNoText(next.raw);
+		checkAutocomplete(next.raw, next.end);
+		changed(next.raw);
+	}
+
+	// The web view's own formatting (its menus, a system's shortcut) never reaches the box, whose next rerender would
+	// drop it: what it asks for is written as Markdown instead. The text's direction is the web view's to set.
+	function handleBeforeInput(e: InputEvent) {
+		if (!e.inputType.startsWith("format") || e.inputType.includes("TextDirection")) return;
+		e.preventDefault();
+		const format = formatInput(e.inputType);
+		if (format) applyFormat(format);
 	}
 
 	// A line break at the caret, or over the selection (#415). Made here, in the text, rather than left to the web view:
@@ -1445,6 +1514,7 @@
 					: ''}"
 				data-placeholder={placeholder}
 				onkeydown={handleKeyDown}
+				onbeforeinput={handleBeforeInput}
 				oninput={handleInput}
 				oncompositionend={handleInput}
 				onblur={rememberCaret}

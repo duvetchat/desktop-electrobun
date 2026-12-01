@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { activeCall, activeVoiceRoomId, conversations, currentUser } from "$lib/stores.svelte";
 	import { acceptCall, cancelCall, sendEventMessage } from "$lib/api/ws/connection";
-	import { Phone, PhoneIncoming, PhoneOff, PhoneOutgoing } from "@lucide/svelte";
+	import { MessageCircle, Phone, PhoneIncoming, PhoneOff, PhoneOutgoing } from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import GroupMark from "$lib/components/GroupMark.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import { getAvatarURL } from "$lib/common/common";
@@ -104,87 +107,101 @@
 </script>
 
 {#if call && face && shown}
-	<!-- Above every dialog's layer, so none covers a ringing call (CallCard.test.ts checks them all), and taking clicks
+	<!-- A right-click has its buttons, and Open the chat as its name's click (#445). -->
+	<ContextMenu above={10000}>
+		{#snippet target(props)}
+			<!-- Above every dialog's layer, so none covers a ringing call (CallCard.test.ts checks them all), and taking clicks
 	     while a modal dialog turns them off on the body, as a toast does. Under the title bar, where the notices are. -->
-	<section
-		aria-label={ringing ? t("call_incoming") : t("call_card_calling_label")}
-		class="{GLASS} text-duvet-ink animate-notice-in pointer-events-auto fixed inset-x-0 top-[62px] z-10000 mx-auto flex w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-[18px] py-3 pr-3 pl-3.5"
-		style={place}
-		bind:offsetHeight={height}
-	>
-		<button
-			type="button"
-			title={t("call_card_open_chat")}
-			class=" flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left"
-			onclick={open}
-		>
-			<span class="relative shrink-0">
-				<span
-					class="motion-safe:animate-call-pulse absolute -inset-1 rounded-full border-2 {ringing
-						? 'border-duvet-alive/50'
-						: 'border-duvet-ink2/45'}"
-				></span>
-				{#if face.userId}
-					<UserAvatar src={getAvatarURL(face.userId, face.avatar)} name={face.name} size={36} />
-				{:else}
-					<GroupMark size={36} />
-				{/if}
-			</span>
-			<span class="flex min-w-0 flex-col gap-0.5">
-				<span class="truncate text-[13.5px] leading-[1.25] font-semibold">{face.name}</span>
-				{#if ringing}
-					<span class="font-content flex min-w-0 items-center gap-1.5 text-[13.5px] leading-[1.35]">
-						<PhoneIncoming class="text-duvet-alive-text shrink-0" size={13} />
-						<span class="truncate"
-							>{t(
-								"call_incoming",
-							)}{#if face.place}<!-- An expression keeps the space Svelte trims from a tag's start. --><span
-									class="text-duvet-ink2">{` · ${face.place}`}</span
-								>{/if}</span
+			<section
+				{...props}
+				aria-label={ringing ? t("call_incoming") : t("call_card_calling_label")}
+				class="{GLASS} text-duvet-ink animate-notice-in pointer-events-auto fixed inset-x-0 top-[62px] z-10000 mx-auto flex w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-[18px] py-3 pr-3 pl-3.5"
+				style={place}
+				bind:offsetHeight={height}
+			>
+				<button
+					type="button"
+					title={t("call_card_open_chat")}
+					class=" flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left"
+					onclick={open}
+				>
+					<span class="relative shrink-0">
+						<span
+							class="motion-safe:animate-call-pulse absolute -inset-1 rounded-full border-2 {ringing
+								? 'border-duvet-alive/50'
+								: 'border-duvet-ink2/45'}"
+						></span>
+						{#if face.userId}
+							<UserAvatar src={getAvatarURL(face.userId, face.avatar)} name={face.name} size={36} />
+						{:else}
+							<GroupMark size={36} />
+						{/if}
+					</span>
+					<span class="flex min-w-0 flex-col gap-0.5">
+						<span class="truncate text-[13.5px] leading-[1.25] font-semibold">{face.name}</span>
+						{#if ringing}
+							<span class="font-content flex min-w-0 items-center gap-1.5 text-[13.5px] leading-[1.35]">
+								<PhoneIncoming class="text-duvet-alive-text shrink-0" size={13} />
+								<span class="truncate"
+									>{t(
+										"call_incoming",
+									)}{#if face.place}<!-- An expression keeps the space Svelte trims from a tag's start. --><span
+											class="text-duvet-ink2">{` · ${face.place}`}</span
+										>{/if}</span
+								>
+							</span>
+						{:else}
+							<span class="text-duvet-ink2 font-content flex items-center gap-1.5 text-[13.5px] leading-[1.35]">
+								<PhoneOutgoing class="shrink-0" size={13} />
+								<span>{t("call_calling")}</span>
+							</span>
+						{/if}
+					</span>
+				</button>
+				<div class="flex shrink-0 items-center gap-2">
+					{#if ringing}
+						<button
+							type="button"
+							aria-label={t("call_decline_call")}
+							title={t("call_decline")}
+							class="bg-duvet-call-red text-fixed-white grid h-9 w-10 place-items-center rounded-xl transition-[filter] hover:brightness-[1.08] motion-reduce:transition-none"
+							onclick={decline}
 						>
-					</span>
-				{:else}
-					<span class="text-duvet-ink2 font-content flex items-center gap-1.5 text-[13.5px] leading-[1.35]">
-						<PhoneOutgoing class="shrink-0" size={13} />
-						<span>{t("call_calling")}</span>
-					</span>
+							<PhoneOff size={16} />
+						</button>
+						<button
+							type="button"
+							aria-label={t("call_accept_call")}
+							title={t("call_accept")}
+							class="bg-duvet-alive text-duvet-on-alive animate-ring grid h-9 w-10 place-items-center rounded-xl transition-[filter] hover:brightness-[1.08] motion-reduce:transition-none"
+							onclick={accept}
+						>
+							<Phone size={16} />
+						</button>
+					{:else}
+						<button
+							type="button"
+							aria-label={t("call_cancel_call")}
+							title={t("call_cancel")}
+							class="bg-duvet-call-red text-fixed-white grid h-9 w-10 place-items-center rounded-xl transition-[filter] hover:brightness-[1.08] motion-reduce:transition-none"
+							onclick={cancel}
+						>
+							<PhoneOff size={16} />
+						</button>
+					{/if}
+				</div>
+				{#if ringing}
+					<span role="alert" class="sr-only">{t("call_incoming_from", { name: face.name })}</span>
 				{/if}
-			</span>
-		</button>
-		<div class="flex shrink-0 items-center gap-2">
-			{#if ringing}
-				<button
-					type="button"
-					aria-label={t("call_decline_call")}
-					title={t("call_decline")}
-					class="bg-duvet-call-red text-fixed-white grid h-9 w-10 place-items-center rounded-xl transition-[filter] hover:brightness-[1.08] motion-reduce:transition-none"
-					onclick={decline}
-				>
-					<PhoneOff size={16} />
-				</button>
-				<button
-					type="button"
-					aria-label={t("call_accept_call")}
-					title={t("call_accept")}
-					class="bg-duvet-alive text-duvet-on-alive animate-ring grid h-9 w-10 place-items-center rounded-xl transition-[filter] hover:brightness-[1.08] motion-reduce:transition-none"
-					onclick={accept}
-				>
-					<Phone size={16} />
-				</button>
-			{:else}
-				<button
-					type="button"
-					aria-label={t("call_cancel_call")}
-					title={t("call_cancel")}
-					class="bg-duvet-call-red text-fixed-white grid h-9 w-10 place-items-center rounded-xl transition-[filter] hover:brightness-[1.08] motion-reduce:transition-none"
-					onclick={cancel}
-				>
-					<PhoneOff size={16} />
-				</button>
-			{/if}
-		</div>
+			</section>
+		{/snippet}
 		{#if ringing}
-			<span role="alert" class="sr-only">{t("call_incoming_from", { name: face.name })}</span>
+			<MenuItem icon={Phone} onSelect={accept}>{t("call_accept_call")}</MenuItem>
+			<MenuItem icon={PhoneOff} danger onSelect={decline}>{t("call_decline_call")}</MenuItem>
+		{:else}
+			<MenuItem icon={PhoneOff} danger onSelect={cancel}>{t("call_cancel_call")}</MenuItem>
 		{/if}
-	</section>
+		<MenuSeparator />
+		<MenuItem icon={MessageCircle} onSelect={open}>{t("call_card_open_chat")}</MenuItem>
+	</ContextMenu>
 {/if}

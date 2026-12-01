@@ -120,11 +120,13 @@
 		{:else if gifs.length === 0}
 			<div class="text-duvet-ink2 mt-6 text-center text-[13px]">{t("media_gif_empty")}</div>
 		{:else}
+			<!-- A GIF's right-click offers Send first, as its click, then its picture's items (the default menu's, #445). -->
 			<div class="columns-2 gap-1.5 space-y-1.5">
 				{#each gifs as gif}
 					<button
 						type="button"
 						class="bg-duvet-secondary-fill hover:outline-duvet-accent focus-visible:outline-duvet-accent relative block w-full cursor-pointer break-inside-avoid overflow-hidden rounded-xl text-left outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-[120ms] motion-reduce:transition-none"
+						data-menu-lead="send"
 						onclick={() => onSelect(gif.url)}
 						aria-label={gif.description
 							? t("media_gif_send", { title: gif.description })

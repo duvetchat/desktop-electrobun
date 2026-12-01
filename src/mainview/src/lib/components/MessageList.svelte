@@ -5,6 +5,9 @@
 	import {
 		ArrowDown as ArrowDownIcon,
 		Copy as CopyIcon,
+		MessageSquareShare as JumpIcon,
+		RotateCcw as RetryIcon,
+		X as DismissIcon,
 		Ellipsis as EllipsisIcon,
 		Eye as EyeIcon,
 		Link as LinkIcon,
@@ -50,6 +53,9 @@
 		reactorsRequest,
 		lastReadConvs,
 		everyEmoji,
+		activeCall,
+		conversationsWithCalls,
+		ownCallsRinging,
 	} from "$lib/stores.svelte";
 	import { toggleReaction } from "$lib/api/reactions";
 	import { arrival, arrivalAction, listEnd } from "$lib/arrivals";
@@ -110,7 +116,6 @@
 		type SpaceEmoji,
 	} from "$lib/types";
 	import type { PickerGroup } from "$lib/space-emojis";
-	import { DUVET_DOMAIN } from "$lib/common/common";
 
 	import AuthorTag from "$lib/components/AuthorTag.svelte";
 	import DeferredResponse from "$lib/components/DeferredResponse.svelte";
@@ -136,12 +141,18 @@
 	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
 	import MemberMenu from "$lib/components/MemberMenu.svelte";
 	import MentionProfile from "$lib/components/MentionProfile.svelte";
+	import MessagePartItems from "$lib/components/MessagePartItems.svelte";
 	import { getApiError } from "$lib/api/api";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { get } from "svelte/store";
-	import { menuSelection } from "$lib/default-menu";
+	import { callBackAction } from "$lib/call-history";
+	import { failedMenu, menuPart, noticeMenu, repliedInThread, type MessagePart } from "$lib/context-menus";
+	import { leftToDefault, withoutLongPress } from "$lib/default-menu";
+	import { messageIn } from "$lib/jumps";
 	import { personOf, type MenuPerson } from "$lib/member-menu";
 	import { takeQuotes } from "$lib/quotes";
+	import { duvetLinkUrl } from "$lib/urls";
+	import { callBack } from "$lib/voice";
 
 	let {
 		messages,
@@ -272,10 +283,14 @@
 	let mentionProfile: MentionProfile;
 	const openMention = (e: MouseEvent) => mentionProfile.open(e);
 
-	// The menu a right-click opens, one for the whole list: a message's, or its author's from their avatar (beside which
-	// its Profile opens). A message's More button opens the same items from the hover bar (moreMenuFor: its bar stays
-	// while its menu is open).
-	type MenuTarget = { kind: "message"; id: string } | { kind: "author"; userId: string; anchor: HTMLElement };
+	// The menu a right-click opens, one for the whole list: a message's, its author's from their avatar or their name
+	// (beside which its Profile opens), or a part of its text's (#445: a mention, a room's, a link's chip, an emoji, a code
+	// block). A message's More button opens the same items from the hover bar (moreMenuFor: its bar stays while its menu
+	// is open).
+	type MenuTarget =
+		| { kind: "message"; id: string }
+		| { kind: "author"; userId: string; anchor: HTMLElement }
+		| { kind: "part"; part: MessagePart };
 	let menuTarget = $state<MenuTarget | null>(null);
 	let menuOpen = $state(false);
 	let moreMenuFor = $state<string | null>(null);
@@ -293,8 +308,9 @@
 
 	// What a right-click is on, and whether the list's menu is for it. A link, a picture, a video and the selected text
 	// under the pointer have the default menu (DefaultContextMenu: open or copy the link, copy the picture, copy or quote
-	// the selection); a message being sent and a bot's ephemeral one have no menu, and a notice only for those who can
-	// delete it. A webhook's avatar has none.
+	// the selection); what has a menu of its own (a reaction, a card, a player, a quote) took it already. A message being
+	// sent has no menu; one that failed has Retry, Copy text and Dismiss, a bot's ephemeral one Dismiss, and a notice what
+	// its row offers (#445). A webhook's avatar and name have none.
 	function pickMenu(e: MouseEvent): boolean {
 		const el = e.target instanceof Element ? e.target : null;
 		if (!el) return false;
@@ -305,14 +321,34 @@
 			menuTarget = { kind: "author", userId: author, anchor };
 			return true;
 		}
-		if (el.closest("a[href], img:not(.emoji-img), video, audio, input, textarea")) return false;
-		if (menuSelection(e)) return false;
+		if (leftToDefault(e)) return false;
+		const part = menuPart(el, { x: e.clientX, y: e.clientY }, $gatewaySpaces);
+		if (part) {
+			menuTarget = { kind: "part", part };
+			return true;
+		}
 		const id = el.closest<HTMLElement>("[data-message-id]")?.dataset.messageId;
 		const message = id ? messages.find((m) => m.id === id) : undefined;
-		if (!message || message.id === message.nonce || isEphemeral(message)) return false;
-		if (isNotice(message) && !canDeleteNotices) return false;
+		if (!message || (message.id === message.nonce && !failedNonces.has(message.nonce ?? ""))) return false;
+		if (isNotice(message) && !noticeMenuOf(message)) return false;
 		menuTarget = { kind: "message", id: message.id };
 		return true;
+	}
+
+	// What a notice's row offers (lib/context-menus.ts): a pin's message and the pins, a call's call button as the call
+	// history's, and Delete for whoever may.
+	function noticeMenuOf(message: Message) {
+		const conversation = isConversation ? $conversations.find((c) => c.id === channelId) : undefined;
+		const action = conversation
+			? callBackAction(conversation.id, $conversationsWithCalls, $ownCallsRinging, $activeCall)
+			: null;
+		return noticeMenu(message, { delete: canDeleteNotices, callBack: action });
+	}
+
+	// A call notice's Call or Join, as the call history's button does.
+	function callBackHere() {
+		const conversation = $conversations.find((c) => c.id === channelId);
+		if (conversation) callBack(conversation);
 	}
 
 	// A member's name as the list shows them, by their user ID: the start of the ID for one it doesn't know.
@@ -378,6 +414,26 @@
 		threadCount = count;
 		if (grew) void tick().then(() => threadScrollEl?.scrollTo({ top: threadScrollEl.scrollHeight }));
 	});
+	// A thread's menu (#445), one for its messages: a part of a message's text (as the list's), or a message's own items,
+	// Reply as its button, then Jump to message, Copy message link and Copy text. A message being sent has none.
+	type ThreadMenu = { kind: "message"; message: Message } | { kind: "part"; part: MessagePart };
+	let threadMenu = $state.raw<ThreadMenu | null>(null);
+	function pickThreadMenu(e: MouseEvent): boolean {
+		const el = e.target instanceof Element ? e.target : null;
+		if (!el || e.defaultPrevented || leftToDefault(e)) return false;
+		const part = menuPart(el, { x: e.clientX, y: e.clientY }, $gatewaySpaces);
+		if (part) {
+			threadMenu = { kind: "part", part };
+			return true;
+		}
+		const id = el.closest<HTMLElement>("[data-thread-message]")?.dataset.threadMessage;
+		const message = id ? threadShown.find((m) => m.id === id) : undefined;
+		if (!message || message.id === message.nonce) return false;
+		threadMenu = { kind: "message", message };
+		return true;
+	}
+	const threadLink = (message: Message) => messageIn({ spaceId, channelId }, message.id);
+
 	// What a thread's message opens elsewhere (its quote's message, a link's chip or card, an invite, who reacted) would
 	// show under the thread: the thread closes first.
 	onMount(() => onOpenElsewhere(() => (threadModalOpen = false)));
@@ -639,10 +695,9 @@
 	}
 
 	function copyLink(message: Message) {
-		const link = isConversation
-			? `${DUVET_DOMAIN}/conversations/${channelId}/${message.id}`
-			: `${DUVET_DOMAIN}/channels/${spaceId}/${channelId}/${message.id}`;
-		navigator.clipboard.writeText(link).catch(console.error);
+		navigator.clipboard
+			.writeText(duvetLinkUrl({ message: messageIn({ spaceId, channelId }, message.id) }))
+			.catch(console.error);
 	}
 
 	// The message's whole text, as it is written: its content, or its text displays' when components are all of it.
@@ -739,7 +794,15 @@
 
 	// Who reacted to a message: from its menu, on its first reaction, or from a reaction's right click, on that one.
 	function showReactors(message: Message, picked = message.reactions?.[0] ? reactionKey(message.reactions[0]) : "") {
-		reactorsRequest.set({ messageId: message.id, reactions: message.reactions ?? [], picked, members, customEmojiMap });
+		reactorsRequest.set({
+			messageId: message.id,
+			reactions: message.reactions ?? [],
+			picked,
+			members,
+			customEmojiMap,
+			spaceId,
+			onMention,
+		});
 	}
 
 	function handleReactionPick(messageId: string, emoji: string) {
@@ -1192,6 +1255,8 @@
 			onfocusout={blurRow}
 			onkeydown={rowKeys}
 			oncontextmenu={(e) => {
+				// A menu of the message's own parts (a reaction, a card, a player, a quote) took it.
+				if (e.defaultPrevented) return;
 				// Shift+F10 opened the message's own menu already (rowKeys); where the system sends its menu event too,
 				// that one isn't a second menu.
 				if (moreMenuFor) {
@@ -1531,6 +1596,15 @@
 	{/snippet}
 	{#if menuTarget?.kind === "author"}
 		{@render authorItems(menuTarget.userId, menuTarget.anchor)}
+	{:else if menuTarget?.kind === "part"}
+		<MessagePartItems
+			part={menuTarget.part}
+			{members}
+			{space}
+			conversationId={isConversation ? channelId : null}
+			profiles={() => mentionProfile}
+			{onMention}
+		/>
 	{:else if menuMessage}
 		{@render messageItems(menuMessage)}
 	{/if}
@@ -1574,15 +1648,21 @@
 {#snippet authorName(message: Message, ink: string)}
 	{@const member = members.find((m) => m.id === message.author_id)}
 	{@const style = authorColors[message.author_id] || `color: ${ink}`}
+	<!-- A right-click on it opens their member menu, as on their avatar (#445): a webhook has none. -->
 	{#if member}
 		<button
 			type="button"
 			class="min-w-0 cursor-pointer truncate font-semibold hover:underline"
 			{style}
+			data-author-menu={message.webhook_id ? "" : message.author_id}
 			onclick={(e) => openProfile(member, e.currentTarget)}>{authorLabel(message)}</button
 		>
 	{:else}
-		<span class="min-w-0 cursor-default truncate font-semibold" {style}>{authorLabel(message)}</span>
+		<span
+			class="min-w-0 cursor-default truncate font-semibold"
+			{style}
+			data-author-menu={message.webhook_id ? "" : message.author_id}>{authorLabel(message)}</span
+		>
 	{/if}
 {/snippet}
 
@@ -1591,7 +1671,12 @@
 {#snippet content(message: Message, mine: boolean, isFailed: boolean, isMention: boolean, isHighlighted: boolean)}
 	{@const own = mine && !flat}
 	{#if message.type === MessageType.Voice || onlySticker(message)}
-		<MessageAttachments {message} {channelName} onPreview={openPreview} />
+		<MessageAttachments
+			{message}
+			{channelName}
+			link={messageIn({ spaceId, channelId }, message.id)}
+			onPreview={openPreview}
+		/>
 	{:else if isLoading(message)}
 		<!-- A bot's deferred response: it has 15 minutes to complete it -->
 		<div class={flat ? "" : `${MESSAGE_CARD} px-3 py-2`}>
@@ -1682,7 +1767,12 @@
 			>
 		{/if}
 		<MessageCards content={message.content ?? ""} embeds={message.embeds} onPreview={(src) => openPreview(src)} />
-		<MessageAttachments {message} {channelName} onPreview={openPreview} />
+		<MessageAttachments
+			{message}
+			{channelName}
+			link={messageIn({ spaceId, channelId }, message.id)}
+			onPreview={openPreview}
+		/>
 		{#if message.components?.length}
 			<!-- Rows of buttons and selects below the content -->
 			<MessageComponents
@@ -1860,14 +1950,45 @@
 {/snippet}
 
 <!-- A message's menu, from its More button and from a right-click: a row of reactions, then what the hover bar has and
-     the rest: its thread, its link, who reacted, its pin, its author's menu, and Delete for those who may. A notice
-     has Delete alone. -->
+     the rest: its thread, its link, who reacted, its pin, its author's menu, and Delete for those who may. A notice has
+     what its row offers, a bot's ephemeral message its Dismiss, and one that didn't send its bar's Retry and Dismiss,
+     with Copy text (#445). -->
 {#snippet messageItems(message: Message)}
 	{@const mine = !!$currentUser && message.author_id === $currentUser.id}
 	{#if isNotice(message)}
-		<MenuItem icon={TrashIcon} danger onSelect={() => void handleDelete(message.id)}
-			>{t("chat_delete_message")}</MenuItem
+		{@const notice = noticeMenuOf(message)}
+		{#if notice?.jump}
+			<MenuItem icon={JumpIcon} onSelect={() => jumpToPinned(message)}>{t("chat_jump_to_message")}</MenuItem>
+		{/if}
+		{#if notice?.pins}
+			<MenuItem icon={PinIcon} onSelect={() => pinsPanelRequest.set({ id: crypto.randomUUID(), channelId })}
+				>{t("chat_pins_title")}</MenuItem
+			>
+		{/if}
+		{#if notice?.call}
+			<MenuItem icon={PhoneIcon} onSelect={callBackHere}
+				>{notice.call === "join" ? t("call_history_join_tip") : t("call_history_call_tip")}</MenuItem
+			>
+		{/if}
+		{#if notice?.delete}
+			{#if notice.jump || notice.pins || notice.call}<MenuSeparator />{/if}
+			<MenuItem icon={TrashIcon} danger onSelect={() => void handleDelete(message.id)}
+				>{t("chat_delete_message")}</MenuItem
+			>
+		{/if}
+	{:else if isEphemeral(message)}
+		<MenuItem icon={DismissIcon} onSelect={() => dropEphemeral(channelId, message.id)}
+			>{t("chat_ephemeral_dismiss")}</MenuItem
 		>
+	{:else if message.id === message.nonce}
+		{@const failed = failedMenu(message)}
+		{#if failed.retry}
+			<MenuItem icon={RetryIcon} onSelect={() => onRetry(message)}>{t("chat_message_retry")}</MenuItem>
+		{/if}
+		{#if failed.copyText}
+			<MenuItem icon={CopyIcon} onSelect={() => copyText(message)}>{t("chat_copy_text")}</MenuItem>
+		{/if}
+		<MenuItem icon={DismissIcon} onSelect={() => onDismiss(message.nonce!)}>{t("chat_message_dismiss")}</MenuItem>
 	{:else}
 		<div class="border-duvet-line mb-1.5 flex items-center gap-0.5 border-b px-0.5 pt-0.5 pb-1.5">
 			{#each quickReactions(MENU_REACTIONS, recentEmoji()) as emoji (emoji)}
@@ -1978,40 +2099,49 @@
 			<p class="text-duvet-ink2 text-sm">{t("chat_thread_empty")}</p>
 		{:else}
 			{@const threadMsgMap = new Map(threadShown.map((m) => [m.id, m]))}
-			<div class="flex flex-col gap-2" onclickcapture={openMention}>
-				{#each threadShown as threadMsg (threadMsg.id)}
-					{@const parentMsg = threadMsg.ref_message_id ? threadMsgMap.get(threadMsg.ref_message_id) : null}
-					{@const parentCall = parentMsg ? callNotice(parentMsg, $currentUser?.id, joined) : null}
-					{@const root = threadRootMessage}
-					<div class="group {MESSAGE_CARD} relative px-3 py-2.5">
-						<!-- As the pins and the search show a message, a reply's quote above it: its quote of a call notice
-						     says what the call's row does -->
-						<MessagePreview
-							message={threadMsg}
-							{spaceId}
-							{channelId}
-							{members}
-							{mentionMap}
-							{customEmojiMap}
-							quotedCall={parentCall}
-							onPreview={previewFromThread}
-						/>
-						<!-- A message of the thread is replied to from here, as from the chat; not a notice, an ephemeral
-						     message, nor one still being sent (its ID is its nonce) -->
-						{#if onThreadReply && root && !isNotice(threadMsg) && !isEphemeral(threadMsg) && threadMsg.id !== threadMsg.nonce}
-							<IconButton
-								label={t("chat_thread_reply_to", { name: authorLabel(threadMsg) })}
-								title={t("chat_reply")}
-								size="sm"
-								class="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
-								onclick={() => onThreadReply(threadMsg, root)}
-							>
-								<ReplyIcon size={14} />
-							</IconButton>
-						{/if}
+			<ContextMenu label={threadMenu?.kind === "message" ? t("chat_message_menu") : undefined}>
+				{#snippet target(props)}
+					<div
+						{...withoutLongPress(props)}
+						class="flex flex-col gap-2"
+						onclickcapture={openMention}
+						oncontextmenu={(e) => {
+							if (pickThreadMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+						}}
+					>
+						{@render threadCards(threadMsgMap)}
 					</div>
-				{/each}
-			</div>
+				{/snippet}
+				{#if threadMenu?.kind === "part"}
+					<MessagePartItems
+						part={threadMenu.part}
+						{members}
+						{space}
+						conversationId={isConversation ? channelId : null}
+						profiles={() => mentionProfile}
+					/>
+				{:else if threadMenu}
+					{@const message = threadMenu.message}
+					{@const root = threadRootMessage}
+					{#if onThreadReply && root && repliedInThread(message)}
+						<MenuItem icon={ReplyIcon} onSelect={() => onThreadReply(message, root)}>{t("chat_reply")}</MenuItem>
+					{/if}
+					<MenuItem
+						icon={JumpIcon}
+						onSelect={() => jumpToMessageRequest.set({ id: crypto.randomUUID(), ...threadLink(message) })}
+						>{t("chat_jump_to_message")}</MenuItem
+					>
+					<MenuItem
+						icon={LinkIcon}
+						onSelect={() =>
+							void navigator.clipboard.writeText(duvetLinkUrl({ message: threadLink(message) })).catch(console.error)}
+						>{t("chat_copy_link")}</MenuItem
+					>
+					{#if messageText(message)}
+						<MenuItem icon={CopyIcon} onSelect={() => copyText(message)}>{t("chat_copy_text")}</MenuItem>
+					{/if}
+				{/if}
+			</ContextMenu>
 		{/if}
 	</div>
 	<!-- The thread's own message box, which replies in it -->
@@ -2021,6 +2151,42 @@
 		</div>
 	{/if}
 </Sheet>
+
+<!-- A thread's messages, each in its card, with Reply. -->
+{#snippet threadCards(threadMsgMap: Map<string, Message>)}
+	{#each threadShown as threadMsg (threadMsg.id)}
+		{@const parentMsg = threadMsg.ref_message_id ? threadMsgMap.get(threadMsg.ref_message_id) : null}
+		{@const parentCall = parentMsg ? callNotice(parentMsg, $currentUser?.id, joined) : null}
+		{@const root = threadRootMessage}
+		<div data-thread-message={threadMsg.id} class="group {MESSAGE_CARD} relative px-3 py-2.5">
+			<!-- As the pins and the search show a message, a reply's quote above it: its quote of a call notice says what
+			     the call's row does -->
+			<MessagePreview
+				message={threadMsg}
+				{spaceId}
+				{channelId}
+				{members}
+				{mentionMap}
+				{customEmojiMap}
+				quotedCall={parentCall}
+				onPreview={previewFromThread}
+			/>
+			<!-- A message of the thread is replied to from here, as from the chat; not a notice, an ephemeral message,
+			     nor one still being sent (its ID is its nonce) -->
+			{#if onThreadReply && root && repliedInThread(threadMsg)}
+				<IconButton
+					label={t("chat_thread_reply_to", { name: authorLabel(threadMsg) })}
+					title={t("chat_reply")}
+					size="sm"
+					class="absolute top-1.5 right-1.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+					onclick={() => onThreadReply(threadMsg, root)}
+				>
+					<ReplyIcon size={14} />
+				</IconButton>
+			{/if}
+		</div>
+	{/each}
+{/snippet}
 
 <ImagePreview src={previewSrc} alt={previewAlt} bind:open={previewOpen} />
 

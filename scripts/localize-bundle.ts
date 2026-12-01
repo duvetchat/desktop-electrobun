@@ -104,7 +104,8 @@ export function localizeBundle(app: string, locales: readonly Locale[]): void {
  * Bun's own Developer ID, and the Keychain trusts the app that made an item by its signature, so in a build Electrobun
  * signs nothing of (a dev build, the test channel's canary) any official Bun would read the keys the app keeps there,
  * asked nothing. Ad hoc, the signature names this Bun's own bytes alone. A build Electrobun signs gets Duvet's Developer
- * ID in its place, after this hook (electrobun.config.ts). */
+ * ID in its place, after this hook (electrobun.config.ts), and so does the release's, after it's built
+ * (scripts/notarize-macos.ts). */
 export function signBunAdHoc(app: string): string | null {
 	const bun = join(app, "Contents", "MacOS", "bun");
 	if (!existsSync(bun)) return null;

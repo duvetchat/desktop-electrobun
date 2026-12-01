@@ -211,6 +211,62 @@ describe("reading what a right-click is on", () => {
 	test("nothing for a target that isn't an element", () => {
 		expect(readTarget(null, null, APP)).toEqual(NOTHING);
 	});
+
+	// #445: a picture's own click (View, Send) and a sticker's name and Space, which the element around it marks.
+	test("what a picture's click does, and the sticker it is", () => {
+		const lead = (value: string) =>
+			readTarget(new Fake({}, { "[data-menu-lead]": new Fake({ "data-menu-lead": value }) }), null, APP).lead;
+		expect(lead("view")).toBe("view");
+		expect(lead("send")).toBe("send");
+		expect(lead("delete")).toBeNull();
+		expect(readTarget(new Fake(), null, APP).lead).toBeNull();
+
+		const sticker = (attrs: Record<string, string>) =>
+			readTarget(new Fake({}, { "[data-menu-sticker]": new Fake(attrs) }), null, APP).sticker;
+		expect(sticker({ "data-menu-sticker": "party", "data-menu-space": "s1" })).toEqual({
+			name: "party",
+			spaceId: "s1",
+		});
+		expect(sticker({ "data-menu-sticker": "party" })).toEqual({ name: "party", spaceId: null });
+		expect(sticker({ "data-menu-sticker": "" })).toBeNull();
+		expect(readTarget(new Fake(), null, APP).sticker).toBeNull();
+	});
+});
+
+describe("a picture's own items (#445)", () => {
+	const image = { ...NOTHING, media: { type: "image" as const, src: "https://api.example/a.png" } };
+
+	test("View or Send comes first, then what the picture has", () => {
+		expect(ids(defaultMenuOf({ ...image, lead: "view" }, EVERYTHING))).toEqual([
+			["view"],
+			["open-media", "copy-image", "copy-media-link"],
+		]);
+		expect(ids(defaultMenuOf({ ...image, lead: "send" }, { ...EVERYTHING, app: false }))).toEqual([
+			["send"],
+			["copy-media-link"],
+		]);
+		// A decrypted picture's View, then its bytes.
+		const decrypted = { ...NOTHING, media: { ...image.media, src: "blob:x", decrypted: true as const } };
+		expect(ids(defaultMenuOf({ ...decrypted, lead: "view" }, EVERYTHING))).toEqual([["view"], ["copy-image"]]);
+	});
+
+	test("no View or Send without the picture: on a picture that didn't load, the menu has nothing of it", () => {
+		expect(defaultMenuOf({ ...NOTHING, lead: "view" }, EVERYTHING)).toBeNull();
+	});
+
+	test("a sticker's name to copy, and its Space while the user is in it", () => {
+		const sticker = { ...image, lead: "view" as const, sticker: { name: "party", spaceId: "s1" } };
+		const menu = defaultMenuOf(sticker, EVERYTHING);
+		expect(ids(menu)).toEqual([["view"], ["copy-name", "open-space"], ["open-media", "copy-image", "copy-media-link"]]);
+		expect(menu !== null && menu !== "native" ? menu[1] : null).toEqual([
+			{ id: "copy-name", text: "party" },
+			{ id: "open-space", spaceId: "s1" },
+		]);
+		// A default sticker (no Space), drawn from the app's own blob: its name alone.
+		expect(ids(defaultMenuOf({ ...NOTHING, sticker: { name: "ghost", spaceId: null } }, EVERYTHING))).toEqual([
+			["copy-name"],
+		]);
+	});
 });
 
 describe("a list's one menu, for the row right-clicked", () => {

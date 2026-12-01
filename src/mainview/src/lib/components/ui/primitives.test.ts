@@ -408,7 +408,8 @@ describe("the floating panels' recipes", () => {
 			/<DropdownMenu\.Portal>(?:(?!<\/DropdownMenu\.Portal>)[^])*<DropdownMenu\.SubContent[^]*<\/DropdownMenu\.Portal>/,
 		);
 		for (const name of ["Menu", "ContextMenu", "MenuSub", "Popover"]) {
-			expect(source(name), name).toContain("style={layerStyle(layer)}");
+			// A context menu over what floats above every overlay (the call card, the notices) goes above it too (#445).
+			expect(source(name), name).toMatch(/style=\{layerStyle\((?:layer|Math\.max\(layer, above \+ 1\))\)\}/);
 			expect(source(name), name).toMatch(/const layer = \$derived\(open \? claimLayer\(\) : 0\);/);
 		}
 	});

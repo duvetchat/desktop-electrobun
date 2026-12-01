@@ -3,11 +3,16 @@ import {
 	breakLine,
 	caretAt,
 	enterKey,
+	formatInput,
+	formatKey,
+	historyInput,
+	historyKey,
 	lineBreaksHtml,
 	mentionAfter,
 	quoteAfter,
 	rawOf,
 	rawOffsetOf,
+	toggleFormat,
 	type CaretPlace,
 } from "./message-box";
 
@@ -246,5 +251,185 @@ describe("what a menu adds at the end of the box", () => {
 		expect(quoteAfter("", "hello")).toBe("> hello\n");
 		expect(quoteAfter("so", "one\ntwo")).toBe("\n> one\n> two\n");
 		expect(quoteAfter("so\n", " \n one \r\n\n two \n")).toBe("> one\n> \n> two\n");
+	});
+});
+
+// #731: Ctrl+B drew a web view's own bold in the edit box, which no saved message had, and the message box had no
+// such key. A formatting key writes the Markdown the message keeps, as text.
+describe("a formatting key", () => {
+	const key = (
+		pressed: string,
+		held: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {},
+	) => ({
+		key: pressed,
+		metaKey: false,
+		ctrlKey: false,
+		altKey: false,
+		shiftKey: false,
+		...held,
+	});
+
+	test("is B, I or U with Ctrl, or with ⌘ on macOS, and X with Shift as well", () => {
+		expect(formatKey(key("b", { ctrlKey: true }), false)).toBe("bold");
+		expect(formatKey(key("I", { ctrlKey: true }), false)).toBe("italic");
+		expect(formatKey(key("u", { metaKey: true }), true)).toBe("underline");
+		expect(formatKey(key("X", { ctrlKey: true, shiftKey: true }), false)).toBe("strike");
+	});
+
+	test("is none without the system's own key, with Alt, or for another letter", () => {
+		expect(formatKey(key("b"), false)).toBeNull();
+		expect(formatKey(key("b", { metaKey: true }), false)).toBeNull();
+		expect(formatKey(key("b", { ctrlKey: true }), true)).toBeNull();
+		expect(formatKey(key("b", { ctrlKey: true, altKey: true }), false)).toBeNull();
+		expect(formatKey(key("B", { ctrlKey: true, shiftKey: true }), false)).toBeNull();
+		expect(formatKey(key("x", { ctrlKey: true }), false)).toBeNull();
+		expect(formatKey(key("k", { ctrlKey: true }), false)).toBeNull();
+	});
+
+	test("on a layout with no Latin letters, is the key where a Latin one has the letter", () => {
+		expect(formatKey({ ...key("и", { ctrlKey: true }), code: "KeyB" }, false)).toBe("bold");
+		expect(formatKey({ ...key("Ч", { ctrlKey: true, shiftKey: true }), code: "KeyX" }, false)).toBe("strike");
+		// A Latin layout's own letter wins over where its key is (AZERTY's, Dvorak's).
+		expect(formatKey({ ...key("x", { ctrlKey: true }), code: "KeyB" }, false)).toBeNull();
+		expect(formatKey({ ...key("1", { ctrlKey: true }), code: "Digit1" }, false)).toBeNull();
+	});
+
+	test("is also a web view's own formatting command", () => {
+		expect(formatInput("formatBold")).toBe("bold");
+		expect(formatInput("formatItalic")).toBe("italic");
+		expect(formatInput("formatUnderline")).toBe("underline");
+		expect(formatInput("formatStrikeThrough")).toBe("strike");
+		expect(formatInput("insertText")).toBeNull();
+	});
+});
+
+// #731: the edit box keeps its own undo history, so it reads Undo and Redo itself, from its keys and from a web view's
+// own command (its Edit menu, its context menu), and none of them reaches the web view's history, the page's.
+describe("an undo or a redo", () => {
+	const key = (
+		pressed: string,
+		held: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {},
+	) => ({ key: pressed, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+
+	test("is Z with Ctrl, or with ⌘ on macOS, and with Shift as well a redo, as is Ctrl Y off macOS", () => {
+		expect(historyKey(key("z", { ctrlKey: true }), false)).toBe("undo");
+		expect(historyKey(key("Z", { ctrlKey: true, shiftKey: true }), false)).toBe("redo");
+		expect(historyKey(key("y", { ctrlKey: true }), false)).toBe("redo");
+		expect(historyKey(key("z", { metaKey: true }), true)).toBe("undo");
+		expect(historyKey(key("Z", { metaKey: true, shiftKey: true }), true)).toBe("redo");
+	});
+
+	test("is none without the system's own key, with Alt, for ⌘ Y on macOS, or for another letter", () => {
+		expect(historyKey(key("z"), false)).toBeNull();
+		expect(historyKey(key("z", { metaKey: true }), false)).toBeNull();
+		expect(historyKey(key("z", { ctrlKey: true }), true)).toBeNull();
+		expect(historyKey(key("z", { ctrlKey: true, altKey: true }), false)).toBeNull();
+		expect(historyKey(key("y", { metaKey: true }), true)).toBeNull();
+		expect(historyKey(key("Y", { ctrlKey: true, shiftKey: true }), false)).toBeNull();
+		expect(historyKey(key("b", { ctrlKey: true }), false)).toBeNull();
+	});
+
+	test("on a layout with no Latin letters, is the key where a Latin one has Z", () => {
+		expect(historyKey({ ...key("я", { ctrlKey: true }), code: "KeyZ" }, false)).toBe("undo");
+	});
+
+	test("is also a web view's own Undo and Redo", () => {
+		expect(historyInput("historyUndo")).toBe("undo");
+		expect(historyInput("historyRedo")).toBe("redo");
+		expect(historyInput("insertText")).toBeNull();
+	});
+});
+
+describe("a formatting over the selection", () => {
+	test("writes its Markdown marks around it, and keeps it selected", () => {
+		expect(toggleFormat("hello world", 6, 11, "bold")).toEqual({ raw: "hello **world**", start: 8, end: 13 });
+		expect(toggleFormat("hello world", 0, 5, "italic")).toEqual({ raw: "*hello* world", start: 1, end: 6 });
+		expect(toggleFormat("a b", 2, 3, "underline")).toEqual({ raw: "a __b__", start: 4, end: 5 });
+		expect(toggleFormat("a b", 0, 1, "strike")).toEqual({ raw: "~~a~~ b", start: 2, end: 3 });
+	});
+
+	test("takes a selection made backwards", () => {
+		expect(toggleFormat("hello world", 11, 6, "bold")).toEqual({ raw: "hello **world**", start: 8, end: 13 });
+	});
+
+	test("leaves the spaces at the selection's ends outside the marks, where Markdown reads them", () => {
+		expect(toggleFormat("say hi there", 3, 7, "italic")).toEqual({ raw: "say *hi* there", start: 5, end: 7 });
+		// Nothing but spaces: the marks go around them as they are.
+		expect(toggleFormat("a  b", 1, 3, "bold")).toEqual({ raw: "a**  **b", start: 3, end: 5 });
+	});
+
+	test("with nothing selected, puts the caret between the marks, and the same key takes them out", () => {
+		const on = toggleFormat("hi ", 3, 3, "bold");
+		expect(on).toEqual({ raw: "hi ****", start: 5, end: 5 });
+		expect(toggleFormat(on.raw, on.start, on.end, "bold")).toEqual({ raw: "hi ", start: 3, end: 3 });
+	});
+
+	test("takes its marks off when they're right outside the selection", () => {
+		expect(toggleFormat("hello **world**", 8, 13, "bold")).toEqual({ raw: "hello world", start: 6, end: 11 });
+		expect(toggleFormat("~~a~~ b", 2, 3, "strike")).toEqual({ raw: "a b", start: 0, end: 1 });
+	});
+
+	test("takes its marks off when the selection holds them at its ends", () => {
+		expect(toggleFormat("hello **world**", 6, 15, "bold")).toEqual({ raw: "hello world", start: 6, end: 11 });
+		expect(toggleFormat("*hi* there", 0, 4, "italic")).toEqual({ raw: "hi there", start: 0, end: 2 });
+	});
+
+	test("bold and italic share a character, and each key takes only its own marks", () => {
+		// Italic over bold text adds to it; over text that's both, it leaves the bold.
+		expect(toggleFormat("**hi**", 2, 4, "italic")).toEqual({ raw: "***hi***", start: 3, end: 5 });
+		expect(toggleFormat("***hi***", 3, 5, "italic")).toEqual({ raw: "**hi**", start: 2, end: 4 });
+		expect(toggleFormat("***hi***", 3, 5, "bold")).toEqual({ raw: "*hi*", start: 1, end: 3 });
+		// Bold over italic text adds to it.
+		expect(toggleFormat("*hi*", 1, 3, "bold")).toEqual({ raw: "***hi***", start: 3, end: 5 });
+	});
+
+	// Markdown reads its marks a line at a time (lib/markdown.ts): a pair around two lines would show as asterisks.
+	test("goes around each line of a selection of several, and comes off them all", () => {
+		const on = toggleFormat("one\ntwo", 0, 7, "bold");
+		expect(on).toEqual({ raw: "**one**\n**two**", start: 2, end: 13 });
+		expect(toggleFormat(on.raw, on.start, on.end, "bold")).toEqual({ raw: "one\ntwo", start: 0, end: 7 });
+		// A blank line between them takes none.
+		expect(toggleFormat("a\n\nb", 0, 4, "italic").raw).toBe("*a*\n\n*b*");
+	});
+
+	test("over several lines, some with it already, gives it to those without", () => {
+		expect(toggleFormat("**one**\ntwo", 0, 11, "bold").raw).toBe("**one**\n**two**");
+	});
+
+	test("goes after what starts a quote, a heading or a list's item, which it would make text", () => {
+		expect(toggleFormat("> quoted", 0, 8, "bold")).toEqual({ raw: "> **quoted**", start: 4, end: 10 });
+		expect(toggleFormat("# Title", 0, 7, "italic").raw).toBe("# *Title*");
+		expect(toggleFormat("- one\n- two", 0, 11, "strike").raw).toBe("- ~~one~~\n- ~~two~~");
+		expect(toggleFormat("1. first", 0, 8, "underline").raw).toBe("1. __first__");
+	});
+
+	test("comes off every stretch a selection holds, not only its ends", () => {
+		expect(toggleFormat("**a** and **b**", 0, 15, "bold")).toEqual({ raw: "a and b", start: 0, end: 7 });
+		expect(toggleFormat("*a* *b*", 0, 7, "italic").raw).toBe("a b");
+		expect(toggleFormat("~~a~~ x ~~b~~", 0, 13, "strike").raw).toBe("a x b");
+		expect(toggleFormat("**a** and **b**", 2, 13, "bold")).toEqual({ raw: "a and b", start: 0, end: 7 });
+	});
+
+	test("over the start or the end of a formatted stretch, takes it from what's selected alone", () => {
+		expect(toggleFormat("**hello world**", 2, 7, "bold")).toEqual({ raw: "hello **world**", start: 0, end: 5 });
+		expect(toggleFormat("**hello world**", 8, 13, "bold")).toEqual({ raw: "**hello** world", start: 10, end: 15 });
+		expect(toggleFormat("~~abc~~", 2, 3, "strike")).toEqual({ raw: "a~~bc~~", start: 0, end: 1 });
+	});
+
+	test("from inside a formatted stretch to past its end, grows it over all that's selected", () => {
+		expect(toggleFormat("**bold** plain", 2, 14, "bold")).toEqual({ raw: "**bold plain**", start: 2, end: 12 });
+		expect(toggleFormat("plain **bold**", 0, 12, "bold")).toEqual({ raw: "**plain bold**", start: 2, end: 12 });
+		expect(toggleFormat("**bold** plain", 0, 14, "bold")).toEqual({ raw: "**bold plain**", start: 2, end: 12 });
+	});
+
+	test("leaves an asterisk that is a character of the text, not a mark", () => {
+		expect(toggleFormat("5 * x * 3", 3, 6, "italic")).toEqual({ raw: "5 * *x* * 3", start: 5, end: 6 });
+		expect(toggleFormat("2 * 3 = 6", 0, 9, "italic").raw).toBe("*2 * 3 = 6*");
+		expect(toggleFormat("snake_case_name", 0, 15, "underline").raw).toBe("__snake_case_name__");
+	});
+
+	test("goes around a mention's raw form as around any text", () => {
+		const raw = "hey <@01a15f8c-0000-7000-8000-0000000000a1>";
+		expect(toggleFormat(raw, 4, raw.length, "bold").raw).toBe("hey **<@01a15f8c-0000-7000-8000-0000000000a1>**");
 	});
 });

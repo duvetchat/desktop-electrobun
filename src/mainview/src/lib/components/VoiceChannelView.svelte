@@ -1,10 +1,12 @@
 <script lang="ts">
 	import ServerVoiceMark from "$lib/components/ServerVoiceMark.svelte";
 	import MemberMenu from "$lib/components/MemberMenu.svelte";
+	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import { spaceMember } from "$lib/components/MemberList.svelte";
 	import { withoutLongPress } from "$lib/default-menu";
 	import { personOf, type MenuPerson } from "$lib/member-menu";
+	import { tileMenu } from "$lib/context-menus";
 	import { untrack } from "svelte";
 	import {
 		activeVoiceRoomId,
@@ -32,12 +34,15 @@
 	} from "$lib/stores.svelte";
 	import { serverVoice, stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";
 	import type { VoicePerson } from "$lib/voice-place";
+	import type { MemberOnSidebar } from "$lib/types";
 	import { startWatching, stopWatching, viewersOf } from "$lib/watching";
 	import { getAvatarURL } from "$lib/common/common";
 	import {
 		ChevronDown,
 		ChevronUp,
 		EyeOff,
+		Focus as FocusIcon,
+		LayoutGrid,
 		HeadphoneOff,
 		Headphones,
 		LoaderCircle,
@@ -92,14 +97,19 @@
 		callMode = false,
 		callMembers = [],
 		onHangUp = undefined,
+		onMention = undefined,
 		showHeader = true,
 	}: {
 		channelId: string;
 		channelName: string;
 		spaceId?: string;
 		callMode?: boolean;
-		callMembers?: { id: string; username: string; avatar_url: string | null }[];
+		/** A call's people, as its conversation lists them: their names and faces, and their profiles. */
+		callMembers?: MemberOnSidebar[];
 		onHangUp?: () => void;
+		/** Mentions a person in the message box the view is shown with: a call's conversation's. A Space's voice room has
+		 * none, so its tiles' menus have no Mention. */
+		onMention?: (userId: string) => void;
 		/** Off in a pane, whose bar names the room in its tab and says whether it's connected. */
 		showHeader?: boolean;
 	} = $props();
@@ -203,19 +213,29 @@
 		return list;
 	});
 
-	// A tile's member menu, on a right-click (#672), as the sidebar's voice people have it: in a Space's voice room, for the
-	// tile's person, with the voice items the user may use on them.
+	// A tile's menu, on a right-click: its person's member menu (#672), as the sidebar's voice people have it, with the
+	// voice items the user may use on them in a Space's voice room, or a conversation's in a call; then the tile's own
+	// (#445): Focus or Back to grid, as its click, and on someone's screen Watch stream or Stop watching.
 	const voiceSpace = $derived(callMode ? null : ($gatewaySpaces.find((s) => s.id === spaceId) ?? null));
-	let tileMenuFor = $state.raw<MenuPerson | null>(null);
+	let tileMenuFor = $state.raw<{
+		person: MenuPerson;
+		key: string;
+		member: MemberOnSidebar | null;
+		anchor: HTMLElement;
+	} | null>(null);
+	// Their card, from the menu's Profile, beside their tile.
+	let tileProfile = $state.raw<{ member: MemberOnSidebar; anchor: HTMLElement } | null>(null);
 	function pickTile(e: MouseEvent): boolean {
-		const tile = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-member-id]") : null;
-		const user = tile ? voiceUsers.find((u) => u.id === tile.dataset.memberId) : undefined;
-		if (!user || !voiceSpace) return false;
-		const member = spaceMember(voiceSpace, user.id);
-		tileMenuFor = personOf(
+		const anchor = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tile]") : null;
+		const key = anchor?.dataset.tile;
+		const user = tiles.find((tile) => tile.key === key)?.user;
+		if (!anchor || !key || !user) return false;
+		const member = voiceSpace ? spaceMember(voiceSpace, user.id) : (callMembers.find((m) => m.id === user.id) ?? null);
+		const person = personOf(
 			member ?? { id: user.id, member_id: "", username: user.username, is_bot: false },
 			voiceSpace,
 		);
+		tileMenuFor = { person, key, member, anchor };
 		return true;
 	}
 
@@ -440,6 +460,7 @@
 	{@const face = size === "strip" ? 44 : size === "call" ? 64 : size === "stage" ? 96 : 84}
 	<div
 		data-member-id={user.id}
+		data-tile={tile.key}
 		class="group relative flex min-h-0 min-w-0 cursor-pointer items-center justify-center overflow-hidden transition-shadow duration-200 motion-reduce:transition-none {size ===
 		'strip'
 			? 'h-full max-w-[150px] flex-1 rounded-2xl'
@@ -766,29 +787,56 @@
 	</MediaButton>
 {/snippet}
 
-<!-- The tiles, with a person's menu on a right-click in a Space's voice room (pickTile) -->
+<!-- The tiles, with a tile's menu on a right-click (pickTile) -->
 {#snippet tilesWithMenu()}
-	{#if voiceSpace}
-		{@const space = voiceSpace}
-		<ContextMenu label={t("shell_member_menu")}>
-			{#snippet target(props)}
-				<div
-					{...withoutLongPress(props)}
-					class="contents"
-					oncontextmenu={(e) => {
-						if (pickTile(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
-					}}
-				>
-					{@render tilesArea()}
-				</div>
-			{/snippet}
-			{#if tileMenuFor}
-				<MemberMenu person={tileMenuFor} {space} />
+	<ContextMenu label={t("shell_member_menu")}>
+		{#snippet target(props)}
+			<div
+				{...withoutLongPress(props)}
+				class="contents"
+				oncontextmenu={(e) => {
+					if (pickTile(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+				}}
+			>
+				{@render tilesArea()}
+			</div>
+		{/snippet}
+		{#if tileMenuFor}
+			{@const { person, key, member, anchor } = tileMenuFor}
+			{@const tile = tiles.find((each) => each.key === key)}
+			<MemberMenu
+				{person}
+				space={voiceSpace}
+				conversationId={callMode ? channelId : null}
+				onProfile={member ? () => (tileProfile = { member, anchor }) : undefined}
+				{onMention}
+			/>
+			{#if tile}
+				{@const own = tileMenu(
+					{ screen: tile.kind === "screen", own: isConnected && tile.user.id === $currentUser?.id },
+					{
+						staged: staged === key,
+						connected: isConnected,
+						incomingVideo: $incomingVideo,
+						watched: $watchedStreams.includes(tile.user.id),
+					},
+				)}
+				<MenuSeparator />
+				<MenuItem icon={own.focus === "grid" ? LayoutGrid : FocusIcon} onSelect={() => toggleFocus(key)}>
+					{own.focus === "grid" ? t("call_tile_grid") : t("call_tile_focus")}
+				</MenuItem>
+				{#if own.stream === "watch"}
+					<MenuItem icon={ScreenShare} onSelect={() => startWatching(channelId, tile.user.id)}>
+						{t("call_watch_stream")}
+					</MenuItem>
+				{:else if own.stream === "stop"}
+					<MenuItem icon={ScreenShareOff} onSelect={() => stopWatching(tile.user.id)}>
+						{t("call_stop_watching")}
+					</MenuItem>
+				{/if}
 			{/if}
-		</ContextMenu>
-	{:else}
-		{@render tilesArea()}
-	{/if}
+		{/if}
+	</ContextMenu>
 {/snippet}
 
 {#snippet tilesArea()}
@@ -969,4 +1017,19 @@
 			{/if}
 		</div>
 	</div>
+{/if}
+
+<!-- A tile's person's card, from its menu's Profile, beside the tile -->
+{#if tileProfile}
+	<MemberProfilePopover
+		member={tileProfile.member}
+		spaceId={voiceSpace?.id ?? null}
+		space={voiceSpace}
+		side="right"
+		open
+		anchor={tileProfile.anchor}
+		onOpenChange={(isOpen) => {
+			if (!isOpen) tileProfile = null;
+		}}
+	/>
 {/if}

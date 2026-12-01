@@ -203,6 +203,16 @@ export function parseDuvetLink(url: string, ownOrigin: string): DuvetLink | null
 // A space's invite by its code, unless it's empty or holds a / ? # or \ (the mobile app's rule).
 const inviteCode = (code: string | null): DuvetLink | null => (code && !/[/?#\\]/.test(code) ? { code } : null);
 
+/** One of Duvet's own links on duvet.chat, as a Copy link gives it: what parseDuvetLink reads back as `link`. */
+export function duvetLinkUrl(link: DuvetLink): string {
+	if ("code" in link) return `${DUVET_DOMAIN}/invite?code=${encodeURIComponent(link.code)}`;
+	if ("bot" in link) return `${DUVET_DOMAIN}/invite?bot=${link.bot}`;
+	const { spaceId, roomId, messageId, conversationId } = link.message;
+	return conversationId
+		? `${DUVET_DOMAIN}/conversations/${conversationId}/${messageId}`
+		: `${DUVET_DOMAIN}/channels/${spaceId}/${roomId}/${messageId}`;
+}
+
 // The host of origin when it's a web page's: the packaged app's views:// has none.
 function webHost(origin: string): string | undefined {
 	try {

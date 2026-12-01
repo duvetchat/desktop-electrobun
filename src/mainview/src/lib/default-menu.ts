@@ -23,6 +23,13 @@ export interface MenuTarget {
 	link: string | null;
 	/** The picture or the video it's on, from the network, or a conversation's this device decrypted (`decrypted`). */
 	media: { type: "image" | "video"; src: string; decrypted?: true } | null;
+	/**
+	 * What a click on the picture does, which its menu offers first (#445): View, Duvet's viewer, for a message's picture
+	 * or sticker; Send, for a GIF in the picker. The element that does it is marked data-menu-lead.
+	 */
+	lead?: "view" | "send" | null;
+	/** The sticker it's on: its name, and the Space it comes from when the user is in it (data-menu-sticker). */
+	sticker?: { name: string; spaceId: string | null } | null;
 }
 
 /** What the menu's items can do where it opens. */
@@ -38,6 +45,10 @@ export interface MenuAbilities {
 }
 
 export type DefaultItem =
+	| { id: "view" }
+	| { id: "send" }
+	| { id: "copy-name"; text: string }
+	| { id: "open-space"; spaceId: string }
 	| { id: "copy-selection" }
 	| { id: "quote"; messageId: string; text: string }
 	| { id: "search"; text: string }
@@ -49,13 +60,21 @@ export type DefaultItem =
 	| { id: "devtools" };
 
 /**
- * The menu a right-click on `target` opens, in groups: the selected text's (Copy, Quote in reply, Search Duvet), the
- * link's, the picture's or the video's, then DevTools in a development build. "native" over a text field, which keeps
- * the webview's menu; null where there's nothing to act on, which shows no menu at all.
+ * The menu a right-click on `target` opens, in groups: what the picture's click does (View, Send), a sticker's own
+ * (Copy its name, Open its Space), the selected text's (Copy, Quote in reply, Search Duvet), the link's, the picture's or
+ * the video's, then DevTools in a development build. "native" over a text field, which keeps the webview's menu; null
+ * where there's nothing to act on, which shows no menu at all.
  */
 export function defaultMenuOf(target: MenuTarget, can: MenuAbilities): "native" | DefaultItem[][] | null {
 	if (target.textField) return "native";
 	const groups: DefaultItem[][] = [];
+	if (target.lead && target.media) groups.push([{ id: target.lead }]);
+	const sticker = target.sticker;
+	if (sticker) {
+		const group: DefaultItem[] = [{ id: "copy-name", text: sticker.name }];
+		if (sticker.spaceId) group.push({ id: "open-space", spaceId: sticker.spaceId });
+		groups.push(group);
+	}
 	const text = target.selection;
 	if (text) {
 		const group: DefaultItem[] = [{ id: "copy-selection" }];
@@ -116,12 +135,17 @@ export function readTarget(el: Pointed | null, picked: PickedSelection | null, o
 	if (!el) return NOTHING;
 	const anchor = el.closest(LINK);
 	const selection = picked?.text.trim() ?? "";
+	const lead = el.closest("[data-menu-lead]")?.getAttribute("data-menu-lead");
+	const sticker = el.closest("[data-menu-sticker]");
+	const stickerName = sticker?.getAttribute("data-menu-sticker");
 	return {
 		textField: el.closest(TEXT_FIELD) !== null,
 		selection,
 		messageId: selection ? (picked?.messageId ?? null) : null,
 		link: anchor ? resolveExternalHref(anchor, origin) : null,
 		media: mediaOf(el.closest(MEDIA)),
+		lead: lead === "view" || lead === "send" ? lead : null,
+		sticker: stickerName ? { name: stickerName, spaceId: sticker?.getAttribute("data-menu-space") || null } : null,
 	};
 }
 
@@ -149,6 +173,15 @@ export function withoutLongPress(props: Record<PropertyKey, unknown>): Record<Pr
 	const kept = { ...props };
 	for (const key of LONG_PRESS) delete kept[key];
 	return kept;
+}
+
+/**
+ * Whether a right-click in a list of messages (the chat's, a thread's, the pins', the search's) is the default menu's
+ * rather than the list's own: on a link, a picture, a video or an audio element, in a field, or on the selected text.
+ */
+export function leftToDefault(e: Pick<MouseEvent, "target" | "clientX" | "clientY">): boolean {
+	const el = e.target instanceof Element ? e.target : null;
+	return !!el?.closest("a[href], img:not(.emoji-img), video, audio, input, textarea") || menuSelection(e) !== null;
 }
 
 /** Whether a point is on one of a selection's rectangles (Range.getClientRects), edges included. */

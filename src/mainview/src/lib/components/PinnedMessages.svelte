@@ -1,11 +1,26 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
-	import { Pin as PinIcon, X as XIcon } from "@lucide/svelte";
+	import {
+		Copy as CopyIcon,
+		Link as LinkIcon,
+		MessageSquareShare as JumpIcon,
+		Pin as PinIcon,
+		PinOff as PinOffIcon,
+		X as XIcon,
+	} from "@lucide/svelte";
 	import { Popover } from "bits-ui";
 	import { onMount, untrack } from "svelte";
 	import MentionProfile from "$lib/components/MentionProfile.svelte";
 	import MessagePreview from "$lib/components/MessagePreview.svelte";
+	import MessagePartItems from "$lib/components/MessagePartItems.svelte";
 	import ImagePreview from "$lib/components/ImagePreview.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
+	import { menuPart, type MessagePart } from "$lib/context-menus";
+	import { leftToDefault, withoutLongPress } from "$lib/default-menu";
+	import { messageIn } from "$lib/jumps";
+	import { duvetLinkUrl } from "$lib/urls";
 	import { getRoomPins, unpinRoomMessage } from "$lib/api/messages";
 	import { getConversationPins, unpinConversationMessage, type DirectMessage } from "$lib/api/conversations";
 	import { getApiError } from "$lib/api/api";
@@ -20,7 +35,7 @@
 		pinsPanelRequest,
 		everyEmoji,
 	} from "$lib/stores.svelte";
-	import { gatewayMessageToMessage } from "$lib/types";
+	import { gatewayMessageToMessage, messageText } from "$lib/types";
 	import type { GatewaySpace, MemberOnSidebar, Message } from "$lib/types";
 	import { hasPermission, Permission } from "$lib/permissions";
 	import { mentionMapOf, sameNames } from "$lib/markdown";
@@ -129,14 +144,32 @@
 		open = true;
 	});
 
+	// A pin's message, as its Jump and its link name it.
+	const linkOf = (m: Message) => messageIn({ spaceId: conversation ? "" : (space?.id ?? ""), channelId }, m.id);
+
 	function jump(m: Message) {
-		jumpToMessageRequest.set(
-			conversation
-				? { id: crypto.randomUUID(), spaceId: "", roomId: "", messageId: m.id, conversationId: channelId }
-				: { id: crypto.randomUUID(), spaceId: space?.id ?? "", roomId: channelId, messageId: m.id },
-		);
+		jumpToMessageRequest.set({ id: crypto.randomUUID(), ...linkOf(m) });
 		open = false;
 	}
+
+	// The list's menu (#445), one for its pins: a part of a pin's text (a mention, a room's, a link's chip, an emoji, a
+	// code block), or the pin's own: Jump, Copy message link, Copy text and Unpin, as its buttons and its message's menu.
+	let menuFor = $state.raw<{ kind: "pin"; message: Message } | { kind: "part"; part: MessagePart } | null>(null);
+	function pickMenu(e: MouseEvent): boolean {
+		const el = e.target instanceof Element ? e.target : null;
+		if (!el || e.defaultPrevented || leftToDefault(e)) return false;
+		const part = menuPart(el, { x: e.clientX, y: e.clientY }, $gatewaySpaces);
+		if (part) {
+			menuFor = { kind: "part", part };
+			return true;
+		}
+		const id = el.closest<HTMLElement>("[data-pin]")?.dataset.pin;
+		const message = id ? pins.find((m) => m.id === id) : undefined;
+		if (!message) return false;
+		menuFor = { kind: "pin", message };
+		return true;
+	}
+	const copy = (text: string) => void navigator.clipboard.writeText(text).catch(console.error);
 
 	async function unpin(m: Message) {
 		try {
@@ -182,50 +215,84 @@
 							<span class="text-duvet-ink2 text-xs">{formatNumber(pins.length)}</span>
 						{/if}
 					</div>
-					<div class="flex flex-col gap-0.5 overflow-y-auto px-1.5 pb-2" onclickcapture={(e) => mentionProfile.open(e)}>
-						{#if failure}
-							<p class="text-duvet-danger px-2 py-8 text-center text-xs">{failure}</p>
-						{:else if pins.length === 0}
-							<p class="text-duvet-ink2 px-2 py-8 text-center text-xs">
-								{loading ? t("chat_pins_loading") : t("chat_pins_empty", { place: conversation ? "chat" : "room" })}
-							</p>
-						{/if}
-						{#each pins as m (m.id)}
+					<ContextMenu label={menuFor?.kind === "pin" ? t("chat_message_menu") : undefined}>
+						{#snippet target(props)}
 							<div
-								class="group hover:bg-duvet-hover focus-within:bg-duvet-hover relative flex shrink-0 flex-col gap-1 rounded-xl p-2 transition-colors motion-reduce:transition-none"
+								{...withoutLongPress(props)}
+								class="flex flex-col gap-0.5 overflow-y-auto px-1.5 pb-2"
+								onclickcapture={(e) => mentionProfile.open(e)}
+								oncontextmenu={(e) => {
+									if (pickMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+								}}
 							>
-								<MessagePreview
-									message={m}
-									spaceId={conversation ? "" : (space?.id ?? "")}
-									{channelId}
-									{members}
-									{mentionMap}
-									{customEmojiMap}
-									onPreview={openPreview}
-								/>
-								<div
-									class="absolute top-1.5 right-1.5 hidden items-center gap-1 group-focus-within:flex group-hover:flex"
-								>
-									<button
-										class="bg-duvet-card text-duvet-accent-text shadow-duvet-raised hover:shadow-duvet-lifted rounded-chip h-[22px] px-2 text-[11.5px] font-medium"
-										onclick={() => jump(m)}
+								{#if failure}
+									<p class="text-duvet-danger px-2 py-8 text-center text-xs">{failure}</p>
+								{:else if pins.length === 0}
+									<p class="text-duvet-ink2 px-2 py-8 text-center text-xs">
+										{loading ? t("chat_pins_loading") : t("chat_pins_empty", { place: conversation ? "chat" : "room" })}
+									</p>
+								{/if}
+								{#each pins as m (m.id)}
+									<div
+										data-pin={m.id}
+										class="group hover:bg-duvet-hover focus-within:bg-duvet-hover relative flex shrink-0 flex-col gap-1 rounded-xl p-2 transition-colors motion-reduce:transition-none"
 									>
-										{t("chat_pins_jump")}
-									</button>
-									{#if canPin}
-										<button
-											class="bg-duvet-card text-duvet-ink2 shadow-duvet-raised hover:text-duvet-danger rounded-chip grid size-[22px] place-items-center"
-											title={t("chat_unpin")}
-											aria-label={t("chat_unpin")}
-											onclick={() => unpin(m)}
+										<MessagePreview
+											message={m}
+											spaceId={conversation ? "" : (space?.id ?? "")}
+											{channelId}
+											{members}
+											{mentionMap}
+											{customEmojiMap}
+											onPreview={openPreview}
+										/>
+										<div
+											class="absolute top-1.5 right-1.5 hidden items-center gap-1 group-focus-within:flex group-hover:flex"
 										>
-											<XIcon size={14} />
-										</button>
-									{/if}
-								</div>
+											<button
+												class="bg-duvet-card text-duvet-accent-text shadow-duvet-raised hover:shadow-duvet-lifted rounded-chip h-[22px] px-2 text-[11.5px] font-medium"
+												onclick={() => jump(m)}
+											>
+												{t("chat_pins_jump")}
+											</button>
+											{#if canPin}
+												<button
+													class="bg-duvet-card text-duvet-ink2 shadow-duvet-raised hover:text-duvet-danger rounded-chip grid size-[22px] place-items-center"
+													title={t("chat_unpin")}
+													aria-label={t("chat_unpin")}
+													onclick={() => unpin(m)}
+												>
+													<XIcon size={14} />
+												</button>
+											{/if}
+										</div>
+									</div>
+								{/each}
 							</div>
-						{/each}
-					</div>
+						{/snippet}
+						{#if menuFor?.kind === "part"}
+							<MessagePartItems
+								part={menuFor.part}
+								{members}
+								{space}
+								conversationId={conversation ? channelId : null}
+								profiles={() => mentionProfile}
+							/>
+						{:else if menuFor}
+							{@const message = menuFor.message}
+							<MenuItem icon={JumpIcon} onSelect={() => jump(message)}>{t("chat_pins_jump")}</MenuItem>
+							<MenuItem icon={LinkIcon} onSelect={() => copy(duvetLinkUrl({ message: linkOf(message) }))}
+								>{t("chat_copy_link")}</MenuItem
+							>
+							{#if messageText(message)}
+								<MenuItem icon={CopyIcon} onSelect={() => copy(messageText(message))}>{t("chat_copy_text")}</MenuItem>
+							{/if}
+							{#if canPin}
+								<MenuSeparator />
+								<MenuItem icon={PinOffIcon} danger onSelect={() => void unpin(message)}>{t("chat_unpin")}</MenuItem>
+							{/if}
+						{/if}
+					</ContextMenu>
 				</Popover.Content>
 			</div>
 		{/if}

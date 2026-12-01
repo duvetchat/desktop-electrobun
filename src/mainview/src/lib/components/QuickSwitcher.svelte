@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
-	import { Hash as HashIcon, Search as SearchIcon, Volume2 as SpeakerSimpleHighIcon } from "@lucide/svelte";
+	import {
+		AppWindow as AppWindowIcon,
+		Columns2 as ColumnsIcon,
+		CornerDownLeft as OpenIcon,
+		Hash as HashIcon,
+		Search as SearchIcon,
+		Volume2 as SpeakerSimpleHighIcon,
+	} from "@lucide/svelte";
 	import { Dialog } from "bits-ui";
 	import { tick } from "svelte";
 	import { getAvatarURL } from "$lib/common/common";
@@ -9,16 +16,20 @@
 	import { formatNumber } from "$lib/i18n/format";
 	import { canViewRoom, shownRooms } from "$lib/permissions";
 	import { rankByQuery } from "$lib/nav";
-	import { mentionsLabel } from "$lib/shell-layout";
+	import { mentionsLabel, type OpenHow } from "$lib/shell-layout";
 	import { conversations, currentUser, friends, gatewaySpaces } from "$lib/stores.svelte";
 	import { shownMentionCounts, shownUnreadConversations, shownUnreadRooms } from "$lib/notification-marks";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import GroupMark from "$lib/components/GroupMark.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import Kbd from "$lib/components/ui/Kbd.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import { isMenuKey, KeyMenuEcho, keyMenuPoint, withoutLongPress } from "$lib/default-menu";
 	import { countBadgeClass, GLASS_STRONG, SCRIM } from "$lib/components/ui/recipes";
 
-	/** Jumping to a space, a room of any space, a conversation or a friend by typing part of its name. */
+	/** Jumping to a space, a room of any space, a conversation or a friend by typing part of its name. A result's
+	 * right-click opens it, in a new tab or beside (#445): `how`, which the page has default to how it opened this. */
 	let {
 		open = $bindable(false),
 		onSpace,
@@ -27,10 +38,10 @@
 		onFriend,
 	}: {
 		open?: boolean;
-		onSpace: (spaceId: string) => void;
-		onRoom: (spaceId: string, roomId: string) => void;
-		onConversation: (conversationId: string) => void;
-		onFriend: (userId: string) => void;
+		onSpace: (spaceId: string, how?: OpenHow) => void;
+		onRoom: (spaceId: string, roomId: string, how?: OpenHow) => void;
+		onConversation: (conversationId: string, how?: OpenHow) => void;
+		onFriend: (userId: string, how?: OpenHow) => void;
 	} = $props();
 
 	type Item =
@@ -164,14 +175,28 @@
 		listEl?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
 	}
 
-	function choose(item: Item | undefined) {
+	function choose(item: Item | undefined, how?: OpenHow) {
 		if (!item) return;
 		open = false;
-		if (item.kind === "space") onSpace(item.id);
-		else if (item.kind === "room") onRoom(item.spaceId, item.id);
-		else if (item.kind === "conversation") onConversation(item.id);
-		else onFriend(item.userId);
+		if (item.kind === "space") onSpace(item.id, how);
+		else if (item.kind === "room") onRoom(item.spaceId, item.id, how);
+		else if (item.kind === "conversation") onConversation(item.id, how);
+		else onFriend(item.userId, how);
 	}
+
+	// The result a right-click is on, for its menu: Open, Open in new tab, Open beside.
+	let menuFor = $state.raw<Item | null>(null);
+	function pickResult(e: MouseEvent): boolean {
+		const row = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-switcher-index]") : null;
+		const item = row ? results[Number(row.dataset.switcherIndex)] : undefined;
+		if (!item) return false;
+		menuFor = item;
+		return true;
+	}
+
+	// The menu event the webview sends too as the menu key goes up (Windows), at the box: not the box's own menu over the
+	// result's.
+	const keyMenu = new KeyMenuEcho();
 
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.key === "ArrowDown" || (e.key === "n" && e.ctrlKey)) {
@@ -185,6 +210,26 @@
 		} else if (e.key === "Enter" && !e.isComposing) {
 			e.preventDefault();
 			choose(results[activeIndex]);
+		} else if (isMenuKey(e) && results[activeIndex]) {
+			// The box keeps the keys: the menu key opens the highlighted result's menu, at its bottom left.
+			e.preventDefault();
+			const row = listEl?.querySelector<HTMLElement>(`[data-switcher-index="${activeIndex}"]`);
+			if (!row) return;
+			const { x, y } = keyMenuPoint(row.getBoundingClientRect(), {
+				width: window.innerWidth,
+				height: window.innerHeight,
+			});
+			keyMenu.opened(performance.now());
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: x,
+					clientY: y,
+					button: 2,
+					view: window,
+				}),
+			);
 		}
 	}
 
@@ -227,79 +272,105 @@
 					autocomplete="off"
 					spellcheck="false"
 					onkeydown={handleKeydown}
+					oncontextmenu={(e) => {
+						if (e.isTrusted && keyMenu.takes(performance.now())) e.preventDefault();
+					}}
 				/>
 				<Kbd>{t("keys_esc")}</Kbd>
 			</div>
-			<ul
-				bind:this={listEl}
-				id="quick-switcher-list"
-				role="listbox"
-				aria-label={t("shell_switcher_results")}
-				class="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2"
+			<!-- The box keeps the focus: it has it back as a result's menu closes. -->
+			<ContextMenu
+				onCloseAutoFocus={(e) => {
+					e.preventDefault();
+					inputEl?.focus();
+				}}
 			>
-				{#each results as item, index (item.key)}
-					{@const isActive = index === activeIndex}
-					<!-- The input keeps the focus: the keyboard moves the active option, the pointer picks one. -->
-					<li
-						id={optionId(index)}
-						role="option"
-						aria-selected={isActive}
-						class="flex h-10 cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 {isActive
-							? 'bg-duvet-accent-tint'
-							: ''}"
-						onmousemove={() => (activeIndex = index)}
-						onmousedown={(e) => e.preventDefault()}
-						onclick={() => choose(item)}
-						onkeydown={() => {}}
+				{#snippet target(props)}
+					<ul
+						{...withoutLongPress(props)}
+						bind:this={listEl}
+						id="quick-switcher-list"
+						role="listbox"
+						aria-label={t("shell_switcher_results")}
+						class="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2"
+						oncontextmenu={(e) => {
+							if (pickResult(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+						}}
 					>
-						{#if item.kind === "space"}
-							<span class="contents" aria-hidden="true"><SpaceIcon src={item.icon} name={item.name} size={24} /></span>
-						{:else if item.kind === "room"}
-							<span
-								class="bg-duvet-secondary-fill rounded-chip grid size-6 shrink-0 place-items-center {item.voice
-									? 'text-duvet-alive-text'
-									: 'text-duvet-ink2'}"
+						{#each results as item, index (item.key)}
+							{@const isActive = index === activeIndex}
+							<!-- The input keeps the focus: the keyboard moves the active option, the pointer picks one. -->
+							<li
+								id={optionId(index)}
+								data-switcher-index={index}
+								role="option"
+								aria-selected={isActive}
+								class="flex h-10 cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 {isActive
+									? 'bg-duvet-accent-tint'
+									: ''}"
+								onmousemove={() => (activeIndex = index)}
+								onmousedown={(e) => e.preventDefault()}
+								onclick={() => choose(item)}
+								onkeydown={() => {}}
 							>
-								{#if item.voice}<SpeakerSimpleHighIcon size={15} />{:else}<HashIcon size={15} />{/if}
-							</span>
-						{:else if item.kind === "conversation" && item.group}
-							<GroupMark size={24} />
+								{#if item.kind === "space"}
+									<span class="contents" aria-hidden="true"
+										><SpaceIcon src={item.icon} name={item.name} size={24} /></span
+									>
+								{:else if item.kind === "room"}
+									<span
+										class="bg-duvet-secondary-fill rounded-chip grid size-6 shrink-0 place-items-center {item.voice
+											? 'text-duvet-alive-text'
+											: 'text-duvet-ink2'}"
+									>
+										{#if item.voice}<SpeakerSimpleHighIcon size={15} />{:else}<HashIcon size={15} />{/if}
+									</span>
+								{:else if item.kind === "conversation" && item.group}
+									<GroupMark size={24} />
+								{:else}
+									<UserAvatar src={item.avatar} name={item.name} size={24} />
+								{/if}
+								<span
+									class="max-w-[60%] min-w-0 truncate text-[13.5px] {item.kind !== 'space' &&
+									'unread' in item &&
+									item.unread
+										? 'font-bold'
+										: 'font-medium'}"
+								>
+									{item.name}
+								</span>
+								<span class="text-duvet-ink2 min-w-0 flex-1 truncate text-xs">
+									{#if item.kind === "space"}{t(
+											"shell_switcher_kind_space",
+										)}{:else if item.kind === "room"}{item.spaceName}{:else if item.kind === "conversation"}{item.sub}{:else}{t(
+											"shell_switcher_kind_friend",
+										)}{/if}
+								</span>
+								{#if (item.kind === "room" || item.kind === "conversation") && item.mentions}
+									<span class={countBadgeClass("sm")} role="img" aria-label={mentionsLabel(item.mentions)}
+										>{formatNumber(item.mentions)}</span
+									>
+								{/if}
+								{#if isActive}
+									<span class="text-duvet-accent-text shrink-0 text-[11.5px] font-medium" aria-hidden="true"
+										>{t("shell_switcher_open")}</span
+									>
+								{/if}
+							</li>
 						{:else}
-							<UserAvatar src={item.avatar} name={item.name} size={24} />
-						{/if}
-						<span
-							class="max-w-[60%] min-w-0 truncate text-[13.5px] {item.kind !== 'space' &&
-							'unread' in item &&
-							item.unread
-								? 'font-bold'
-								: 'font-medium'}"
-						>
-							{item.name}
-						</span>
-						<span class="text-duvet-ink2 min-w-0 flex-1 truncate text-xs">
-							{#if item.kind === "space"}{t(
-									"shell_switcher_kind_space",
-								)}{:else if item.kind === "room"}{item.spaceName}{:else if item.kind === "conversation"}{item.sub}{:else}{t(
-									"shell_switcher_kind_friend",
-								)}{/if}
-						</span>
-						{#if (item.kind === "room" || item.kind === "conversation") && item.mentions}
-							<span class={countBadgeClass("sm")} role="img" aria-label={mentionsLabel(item.mentions)}
-								>{formatNumber(item.mentions)}</span
-							>
-						{/if}
-						{#if isActive}
-							<span class="text-duvet-accent-text shrink-0 text-[11.5px] font-medium" aria-hidden="true"
-								>{t("shell_switcher_open")}</span
-							>
-						{/if}
-					</li>
-				{:else}
-					<li class="px-3 py-8 text-center text-[13px] text-duvet-ink2" role="presentation">
-						{query.trim() ? t("shell_switcher_no_match", { query: query.trim() }) : t("shell_switcher_empty")}
-					</li>
-				{/each}
-			</ul>
+							<li class="px-3 py-8 text-center text-[13px] text-duvet-ink2" role="presentation">
+								{query.trim() ? t("shell_switcher_no_match", { query: query.trim() }) : t("shell_switcher_empty")}
+							</li>
+						{/each}
+					</ul>
+				{/snippet}
+				{#if menuFor}
+					{@const item = menuFor}
+					<MenuItem icon={OpenIcon} onSelect={() => choose(item)}>{t("shell_switcher_open")}</MenuItem>
+					<MenuItem icon={AppWindowIcon} onSelect={() => choose(item, "tab")}>{t("shell_open_in_new_tab")}</MenuItem>
+					<MenuItem icon={ColumnsIcon} onSelect={() => choose(item, "beside")}>{t("shell_open_beside")}</MenuItem>
+				{/if}
+			</ContextMenu>
 			<p class="border-duvet-line text-duvet-ink2 shrink-0 border-t px-4 py-[9px] text-[11.5px]">
 				{t("shell_switcher_help")}
 			</p>
