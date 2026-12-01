@@ -362,8 +362,10 @@ describe("what floats", () => {
 		const [popover] = await tags(Popover, { trigger: opener, children: text("panel") });
 		expect(popover!.attributes).toMatchObject({ "aria-haspopup": "dialog", "aria-expanded": "false" });
 
+		// A right-click menu's target carries no bits-ui trigger mark: bits-ui's popovers and dialogs take a left press on
+		// anything marked so for one outside them, and closed before a click on such a target inside them landed (#758).
 		const [target] = await tags(ContextMenu, { target: opener, children: text("items") });
-		expect(target!.attributes["data-context-menu-trigger"]).toBeDefined();
+		expect(target!.attributes["data-context-menu-trigger"]).toBeUndefined();
 	});
 
 	test("closed, none of them draws its panel", async () => {

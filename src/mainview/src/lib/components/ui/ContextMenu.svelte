@@ -31,6 +31,14 @@
 		children: Snippet;
 	} = $props();
 
+	// bits-ui's dismissible layers take a left press inside anything marked `data-context-menu-trigger` for a press
+	// outside them, so a target in a popover or a dialog (the sticker picker's grid) closed it before its click (#758).
+	function unmarked(props: Record<string, unknown>): Record<string, unknown> {
+		const kept = { ...props };
+		delete kept["data-context-menu-trigger"];
+		return kept;
+	}
+
 	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
 	const layer = $derived(open ? claimLayer() : 0);
 	$effect(() => {
@@ -42,7 +50,7 @@
 <ContextMenu.Root bind:open {onOpenChange}>
 	<ContextMenu.Trigger {disabled}>
 		{#snippet child({ props })}
-			{@render target(props)}
+			{@render target(unmarked(props))}
 		{/snippet}
 	</ContextMenu.Trigger>
 	<!-- The portal only while open: bits-ui's Portal mounts what it holds as it's created, open or not, and a menu of
