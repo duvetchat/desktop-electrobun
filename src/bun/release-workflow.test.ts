@@ -80,6 +80,9 @@ describe("the release workflow", () => {
 		for (const system of SYSTEMS) {
 			expect(secrets(job(`${system}-sign`))).toEqual(["secrets.DESKTOP_UPDATE_SIGNING_KEY", "secrets.RELEASES_TOKEN"]);
 		}
+		// Nor any other way in: no workflow-wide env, no secrets by index or whole.
+		expect(field(workflow, "env")).toBeUndefined();
+		expect(JSON.stringify(workflow)).not.toMatch(/secrets\s*\[|toJSON\(\s*secrets\s*\)/);
 		// The test channel builds any branch it's given.
 		expect(secrets(job("test-channel"))).toEqual([]);
 		expect(secrets(job("test-channel-publish"))).toEqual([]);
@@ -158,6 +161,15 @@ describe("the release workflow", () => {
 		expect(await packagesOf("scripts/publish-release.ts")).toEqual([]);
 		// The check sees a package where there's one.
 		expect(await packagesOf("src/bun/native-library.ts")).toEqual(["electrobun/bun"]);
+	});
+
+	// A Bun from Actions' cache could be one a build or a branch left there, which a sign job would run with the key.
+	test("every job downloads its own Bun, from no cache", () => {
+		const setups = Object.keys(typeof jobs === "object" && jobs !== null ? jobs : {}).flatMap((name) =>
+			steps(name).filter((each) => typeof each.uses === "string" && each.uses.startsWith("oven-sh/setup-bun@")),
+		);
+		expect(setups.length).toBe(7);
+		for (const each of setups) expect(each.with).toEqual({ "bun-version": "1.4.3", "no-cache": true });
 	});
 
 	// What the release builds is signed: a tag moved upstream can't change what runs.
