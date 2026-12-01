@@ -638,7 +638,7 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Call history and Hide sidebar. -->
+	     elsewhere; room that drags the window; then Hide sidebar. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if shell.chrome === "mac"}
 			<WindowControls side="start" />
@@ -650,27 +650,6 @@
 		{/if}
 		<DragRegion class="h-full flex-1" />
 		<div class="titlebar-actions flex shrink-0 items-center gap-px">
-			<Popover bind:open={callsOpen} label={t("shell_call_history")} class="w-[360px]">
-				{#snippet trigger(props)}
-					<IconButton {...props} label={t("shell_call_history")} title={t("shell_call_history")} active={callsOpen}>
-						<HistoryIcon size={16} />
-					</IconButton>
-				{/snippet}
-				<div class="flex max-h-[min(70vh,560px)] flex-col">
-					<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
-						{t("shell_call_history")}
-					</h2>
-					<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
-					<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-						<CallHistory
-							onOpen={(link) => {
-								callsOpen = false;
-								if (onOpenMessage) onOpenMessage(link);
-							}}
-						/>
-					</div>
-				</div>
-			</Popover>
 			{#if onHideSidebar}
 				<Tooltip text={t("shell_hide_sidebar")} keys={sidebarKeys}>
 					{#snippet trigger(props)}
@@ -797,7 +776,8 @@
 					</section>
 				{/if}
 
-				<!-- Chats (S-05): Friends first, then the chats: the pinned ones, then the others, the latest first. -->
+				<!-- Chats (S-05): Friends first, then Call history, then the chats: the pinned ones, then the others, the latest
+				     first. -->
 				{#if sidebar.filter !== "spaces"}
 					<section class="flex flex-col" aria-label={t("shell_chats")}>
 						{#if sidebar.filter === "all"}{@render sectionHead(t("shell_chats"))}{/if}
@@ -825,6 +805,41 @@
 								>
 							{/if}
 						</button>
+						<!-- Call history, a row under Friends where the title line had its icon: the user's calls, in a panel
+						     beside the column. -->
+						<Popover bind:open={callsOpen} side="right" align="start" label={t("shell_call_history")} class="w-[360px]">
+							{#snippet trigger(props)}
+								<button
+									{...props}
+									type="button"
+									class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
+									{callsOpen ? 'bg-duvet-sb-hover' : 'hover:bg-duvet-sb-hover'}"
+									data-jump
+									data-call-history
+								>
+									<span
+										class="bg-duvet-secondary-fill text-duvet-accent-text rounded-tile grid size-8 shrink-0 place-items-center"
+									>
+										<HistoryIcon class="size-4" />
+									</span>
+									<span class="min-w-0 flex-1 truncate">{t("shell_call_history")}</span>
+								</button>
+							{/snippet}
+							<div class="flex max-h-[min(70vh,560px)] flex-col">
+								<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
+									{t("shell_call_history")}
+								</h2>
+								<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
+								<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+									<CallHistory
+										onOpen={(link) => {
+											callsOpen = false;
+											if (onOpenMessage) onOpenMessage(link);
+										}}
+									/>
+								</div>
+							</div>
+						</Popover>
 						<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded={sidebar.filter === "all"} {mac} />
 					</section>
 				{/if}

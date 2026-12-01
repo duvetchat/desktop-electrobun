@@ -14,7 +14,7 @@ const labelOf = (tag: string) => {
 };
 
 // #369: the button that opens the call history had a phone, which reads as "start a call". It opens from a history
-// mark wherever it opens from; the phone stays with what calls.
+// mark wherever it opens from; the phone stays with what calls. It is a row of the sidebar's Chats, under Friends.
 test("the call history opens from a history mark, never a phone", () => {
 	// Whichever key says "Call history" (call_history_title does too), or the words themselves.
 	const openers = components.flatMap((file) =>
@@ -22,8 +22,17 @@ test("the call history opens from a history mark, never a phone", () => {
 			.filter((m) => labelOf(m[1]!) === "Call history")
 			.map((m) => `${file}: ${m[2]}`),
 	);
-	expect(openers).toEqual(["SpaceNav.svelte: HistoryIcon"]);
-	expect(source("SpaceNav.svelte")).toContain("History as HistoryIcon,");
+	expect(openers).toEqual([]);
+	const nav = source("SpaceNav.svelte");
+	const at = nav.indexOf("data-call-history");
+	const row = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
+	expect(row).toContain("<HistoryIcon");
+	expect(row).toContain('{t("shell_call_history")}</span>');
+	expect(row).not.toMatch(/Phone/);
+	expect(nav).toContain("History as HistoryIcon,");
+	// Under Friends, before the chats.
+	expect(nav.indexOf("onclick={onFriendsSelect}")).toBeLessThan(at);
+	expect(at).toBeLessThan(nav.indexOf("<DMSidebar"));
 });
 
 test("a row's call back keeps its phone", () => {
