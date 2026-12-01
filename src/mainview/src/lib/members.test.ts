@@ -6,7 +6,6 @@ import {
 	managedMembers,
 	MEMBER_ROW,
 	MEMBERS_COLUMN_MIN_PANE,
-	memberFaces,
 	memberGroups,
 	membersColumnOf,
 	membersLabel,
@@ -78,29 +77,6 @@ describe("memberGroups", () => {
 		expect(shape(memberGroups([someone("bob", "offline", [helpers])], true))).toEqual(["Offline: bob"]);
 		expect(shape(memberGroups([someone("ana", "online")], false))).toEqual(["Online: ana"]);
 		expect(memberGroups([], true)).toEqual([]);
-	});
-});
-
-describe("memberFaces", () => {
-	test("online members come first, in the list's order, and the rest are counted", () => {
-		const members = [
-			member("a", "offline"),
-			member("b", "online"),
-			member("c", "offline"),
-			member("d", "dnd"),
-			member("e", "idle"),
-			member("f", "online"),
-		];
-		const { faces, more } = memberFaces(members);
-		expect(faces.map((m) => m.id)).toEqual(["b", "d", "e", "f"]);
-		expect(more).toBe(2);
-	});
-
-	test("offline members fill the faces when few are online, and a short list has no more", () => {
-		const { faces, more } = memberFaces([member("a", "offline"), member("b", "online")]);
-		expect(faces.map((m) => m.id)).toEqual(["b", "a"]);
-		expect(more).toBe(0);
-		expect(memberFaces([])).toEqual({ faces: [], more: 0 });
 	});
 });
 

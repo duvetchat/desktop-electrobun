@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tags } from "./server-render";
 import type { Guild } from "$lib/types";
@@ -34,4 +35,19 @@ test("a Space's button on the folded sidebar is a flex container, the size of it
 	const button = elements.find((t) => t.name === "button" && t.attributes["aria-label"] === guild.name);
 	expect(button?.attributes["aria-current"]).toBe("true");
 	expect(button?.attributes.class?.split(/\s+/)).toContain("flex");
+});
+
+// The sidebar is there, or hidden by its toggle to this edge; it no longer folds itself away and shows over the chat
+// when the pointer comes (Settings' Auto-hide), nor does the edge bring it out on hover.
+test("the hidden sidebar stays hidden under the pointer, and Settings has no Auto-hide", () => {
+	const read = (path: string) => readFileSync(join(import.meta.dir, path), "utf8");
+	const page = read("../../routes/app/+page.svelte");
+	expect(page).toContain("const navDocked = $derived(layoutPrefs.showChannelsSidebar);");
+	expect(page).not.toMatch(/onpointerenter|onpointerleave|revealNav|navRevealed|scheduleNavHide/);
+	expect(page).toContain('<div class={navDocked ? "h-full w-full min-w-0" : "hidden"}>');
+	expect(page).toContain("onShowSidebar={navDocked ? null : toggleSidebar}");
+	const settings = read("settings/SettingsScreen.svelte");
+	expect(settings).not.toMatch(/spacesColumn|settings_sidebar_|auto-hide/);
+	expect(read("../layout-prefs.ts")).not.toMatch(/SpacesColumnMode|prefs\.spacesColumn/);
+	expect(read("../../../messages/en.json")).not.toContain('"settings_sidebar_');
 });

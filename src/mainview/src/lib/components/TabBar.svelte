@@ -15,7 +15,7 @@
 	import { currentLocale, t } from "$lib/i18n";
 	import { formatList } from "$lib/i18n/format";
 	import { isConversationTab, tabDragData, tabFromDragData, tabNews, tabTitle, tabTooltip } from "$lib/pane";
-	import { chipCount, mentionsLabel, stripDrop, tabDropTarget, type StripHalf } from "$lib/shell-layout";
+	import { chipCount, dropEffectOf, mentionsLabel, stripDrop, tabDropTarget, type StripHalf } from "$lib/shell-layout";
 	import { conversations, currentUser, gatewaySpaces, typingNow } from "$lib/stores.svelte";
 	import { shownMentionCounts, shownUnreadConversations, shownUnreadRooms } from "$lib/notification-marks";
 	import { typingSentence } from "$lib/typing";
@@ -80,15 +80,18 @@
 	let joinTargetId = $state<string | null>(null);
 	let sidebarDragOver = $state(false);
 
-	// Where the pointer is over the strip (lib/shell-layout.ts: tabDropTarget), from where its tabs are drawn now.
-	function dropTarget(clientX: number): { index: number; joinId: string | null } {
+	// Where the pointer is over the strip (lib/shell-layout.ts: tabDropTarget), from where its tabs are drawn. They stay
+	// where they are while one is dragged, so a place read from them is a place among the strip's tabs.
+	function dropTarget(clientX: number, join: boolean): { index: number; joinId: string | null } {
+		// As many places as there are tabs: a tab that closed leaves its place empty at the list's end.
 		return tabDropTarget(
-			tabEls.map((el) => {
+			tabEls.slice(0, tabs.length).map((el) => {
 				if (!el) return null;
 				const rect = el.getBoundingClientRect();
 				return { id: el.dataset.tabId ?? null, left: rect.left, right: rect.right, width: rect.width };
 			}),
 			clientX,
+			join,
 		);
 	}
 
@@ -96,7 +99,9 @@
 		const tab = tabs[origIndex];
 		if (!tab) return;
 		dragSrcIndex = origIndex;
-		e.dataTransfer!.effectAllowed = "move";
+		// A move along the strip or to another pane; a copy too, as macOS leaves a drag only that one while Option is
+		// held, which is how a tab joins another.
+		e.dataTransfer!.effectAllowed = "copyMove";
 		e.dataTransfer!.setData("text/plain", tabDragData(tab, { type: "tab", index: origIndex, sourceLeafId: leafId }));
 	}
 
@@ -104,17 +109,23 @@
 		// Files are the chat's to take, not the strip's.
 		if (!e.dataTransfer?.types.includes("text/plain")) return;
 		e.preventDefault();
-		const target = dropTarget(e.clientX);
 		if (dragSrcIndex !== null) {
-			e.dataTransfer.dropEffect = "move";
+			// A tab of the strip moves, as a browser's does: before a tab from its left half, after it from its right.
+			// With Alt held its drop on a tab's middle joins the two, side by side, as its menu's Split with does.
+			const target = dropTarget(e.clientX, e.altKey);
+			e.dataTransfer.dropEffect = e.altKey ? "copy" : "move";
 			// A tab can't join itself.
 			const self = tabs[dragSrcIndex]?.channelId;
 			joinTargetId = target.joinId && target.joinId !== self ? target.joinId : null;
-		} else {
-			e.dataTransfer.dropEffect = "copy";
-			sidebarDragOver = true;
-			joinTargetId = target.joinId;
+			// The gaps on either side of the tab are where it is already: no mark, and a drop there does nothing.
+			const stays = target.index === dragSrcIndex || target.index === dragSrcIndex + 1;
+			dropIndex = joinTargetId || stays ? null : target.index;
+			return;
 		}
+		const target = dropTarget(e.clientX, true);
+		e.dataTransfer.dropEffect = dropEffectOf(e.dataTransfer.effectAllowed);
+		sidebarDragOver = true;
+		joinTargetId = target.joinId;
 		dropIndex = joinTargetId ? null : target.index;
 	}
 
@@ -154,9 +165,13 @@
 		const dropped = tabFromDragData(data);
 		if (!dropped) return;
 
-		// A tab of this strip: onto another's middle it joins it, side by side; between two it moves there. A room or a
-		// conversation from the sidebar: on a tab's middle it opens beside, between two as a tab there.
-		const drop = stripDrop(tabs, dropped, data.type === "tab", from, at, joinId);
+		// A tab of this strip moves to the gap it's dropped at, or with Alt held joins the tab it's dropped on, side by
+		// side. A room or a conversation from the sidebar: on a tab's middle it opens beside, between two as a tab there.
+		// The strip's own tab goes by where it is now: the tabs may have changed while it was held.
+		const isTab = data.type === "tab" && from !== null;
+		const now = isTab ? tabs.findIndex((each) => each.channelId === dropped.channelId) : null;
+		if (now === -1) return;
+		const drop = stripDrop(tabs, dropped, isTab, now, at, joinId);
 		if (!drop) return;
 		if (drop.kind === "split") onSplitWith?.(drop.keepId, drop.moveId);
 		else if (drop.kind === "reorder") onReorder(drop.tabs);
@@ -182,19 +197,10 @@
 		return { name: space.name, icon: space.icon ? (getAvatarURL(space.id, space.icon) ?? null) : null };
 	}
 
-	const previewTabs = $derived(
-		(() => {
-			const all = tabs.map((each, i) => ({ ...each, origIndex: i }));
-			if (dragSrcIndex === null || dropIndex === null) return all;
-			const arr = [...all];
-			const [moved] = arr.splice(dragSrcIndex, 1);
-			if (!moved) return all;
-			let insertAt = dropIndex > dragSrcIndex ? dropIndex - 1 : dropIndex;
-			insertAt = Math.max(0, Math.min(insertAt, arr.length));
-			arr.splice(insertAt, 0, moved);
-			return arr;
-		})(),
-	);
+	// The tabs as the strip draws them, each with its place. One being dragged stays where it is, dimmed, and a mark
+	// shows the gap it would go to: drawn in its new place while still held, it moved the tabs the pointer's place was
+	// being read from, and the strip flickered between two orders.
+	const previewTabs = $derived(tabs.map((each, i) => ({ ...each, origIndex: i })));
 
 	// A split's halves stand in the active tab's place; a focused pane without tabs has them at the row's end.
 	const paired = $derived(halves.length > 1 && !friendsActive);
@@ -210,8 +216,14 @@
 	);
 
 	const tabBase = `group/tab relative flex h-[34px] min-w-28 shrink items-center gap-1 rounded-[10px] text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none ${FOCUS_RING_INSET}`;
-	const tabActive = "bg-duvet-card text-duvet-ink shadow-duvet-raised ring-duvet-line ring-[0.5px]";
-	const tabIdle = "text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink";
+	// Every tab is a thing of its own on the strip: a faint fill within a hairline at rest, and the open one a raised
+	// card within a firmer line.
+	const tabActive = "bg-duvet-card text-duvet-ink shadow-duvet-raised ring-duvet-line ring-1";
+	const tabIdle =
+		"bg-duvet-hover-soft text-duvet-ink2 ring-duvet-line ring-[0.5px] ring-inset hover:bg-duvet-hover hover:text-duvet-ink";
+	// The tab something would join, dropped on it: the accent's tint and line, in place of its own look (two fills on
+	// one element, and the stylesheet's order picks which shows, not the class's).
+	const tabJoin = "bg-duvet-accent-tint text-duvet-ink ring-duvet-accent ring-[1.5px] ring-inset";
 	const closeButton =
 		"text-duvet-ink2 hover:bg-duvet-hover-strong hover:text-duvet-ink focus-visible:outline-duvet-accent col-start-1 row-start-1 grid size-5 shrink-0 place-items-center rounded-md focus-visible:opacity-100 focus-visible:outline-2";
 	// A Close button that shows only once its tab is pointed at or has the focus.
@@ -284,6 +296,13 @@
 	</span>
 {/snippet}
 
+<!-- The gap a drag would drop into, marked at the left of the tab after it. -->
+{#snippet dropMark(at: number)}
+	{#if dropIndex === at && (dragSrcIndex !== null || sidebarDragOver)}
+		<div class="bg-duvet-accent absolute top-1.5 bottom-1.5 -left-[3px] w-0.5 rounded-full"></div>
+	{/if}
+{/snippet}
+
 <!-- A split's panes, side by side in one tab: a press on one focuses its pane. -->
 {#snippet pairHalves()}
 	{#each halves as half, at (half.leafId)}
@@ -311,7 +330,7 @@
 
 <div
 	bind:this={barEl}
-	class="titlebar-actions flex h-full min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden px-0.5 py-1 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden {sidebarDragOver &&
+	class="titlebar-actions flex h-full min-w-0 shrink items-center gap-1 overflow-x-auto overflow-y-hidden px-1 py-1 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden {sidebarDragOver &&
 	!joinTargetId
 		? 'bg-duvet-accent-tint rounded-xl'
 		: ''}"
@@ -368,17 +387,18 @@
 						onauxclick={(e) => e.button === 1 && onClose([tab.channelId])}
 						bind:this={tabEls[i]}
 					>
+						{@render dropMark(i)}
 						{@render pairHalves()}
 						{@render closeSlot(tab.channelId, true, keysOf(digit), "ml-0.5")}
 					</div>
 				{:else}
 					<div
 						{...props}
-						class="{tabBase} w-[200px] pr-1 pl-2.5 {isActive ? tabActive : tabIdle} {dragSrcIndex === tab.origIndex
-							? 'opacity-40'
-							: ''} {joinTargetId === tab.channelId
-							? 'bg-duvet-accent-tint ring-duvet-accent ring-[1.5px] ring-inset'
-							: ''}"
+						class="{tabBase} w-[200px] pr-1 pl-2.5 {joinTargetId === tab.channelId
+							? tabJoin
+							: isActive
+								? tabActive
+								: tabIdle} {dragSrcIndex === tab.origIndex ? 'opacity-40' : ''}"
 						title={tabTooltip(tab, title, $gatewaySpaces, typing)}
 						role="tab"
 						tabindex={isActive || (noTabStop && i === 0) ? 0 : -1}
@@ -393,10 +413,7 @@
 						onkeydown={(e) => tabKeys(e, () => onSelect(tab.channelId))}
 						bind:this={tabEls[i]}
 					>
-						<!-- Drop insertion indicator -->
-						{#if dropIndex === i && (dragSrcIndex === null ? sidebarDragOver : dragSrcIndex !== tab.origIndex)}
-							<div class="bg-duvet-accent absolute top-1.5 bottom-1.5 -left-[3px] w-0.5 rounded-full"></div>
-						{/if}
+						{@render dropMark(i)}
 
 						<span class="grid size-[18px] shrink-0 place-items-center">
 							<TabIcon {tab} size={12} space={spaceOf(tab)} />

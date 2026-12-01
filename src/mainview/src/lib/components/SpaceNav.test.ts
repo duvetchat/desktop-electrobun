@@ -14,7 +14,7 @@ Object.assign(globalThis, {
 	$state: <T>(value: T) => value,
 	$effect: Object.assign(() => {}, { root: () => () => {} }),
 });
-const { gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { currentUser, gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
 const { default: SpaceNav } = await import("./SpaceNav.svelte");
 
 const nav = readFileSync(join(import.meta.dir, "SpaceNav.svelte"), "utf8");
@@ -146,4 +146,112 @@ describe("a Space's categories", () => {
 		expect(group).toBeGreaterThan(body.indexOf("Project"));
 		expect(body.indexOf(">general<")).toBeGreaterThan(group);
 	});
+});
+
+// A Space's arrow and its menu's button show at rest, as its row is a fold and a menu whatever the pointer does: hidden
+// until the pointer came, the … read as missing. Each stands in the column of the Spaces' head's button over it: the
+// arrow under Collapse all, the … under Join or create. The head's buttons show at rest too.
+test("a Space's arrow and menu button always show, in the columns of the head's Collapse all and Join or create", () => {
+	const start = nav.indexOf('<Menu align="start" label={t("shell_space_menu")}>');
+	const trigger = nav.slice(start, nav.indexOf('aria-label={t("shell_space_options"', start));
+	expect(trigger).toContain(`class="{iconButtonClass('sm')} mr-1"`);
+	expect(trigger).not.toContain("opacity-0");
+	expect(nav).not.toMatch(/group-hover\/spaces?:|group-focus-within\/spaces?:/);
+	// The head: 4 px in from the end, Join or create (26 px) and, 1 px before it, Collapse all (26 px). Its middle is
+	// 44 px from the end, and so is the arrow's: the row's 38 px of padding and the arrow's 12.
+	const head =
+		/<div class="([^"]*)">\s*<h3[^>]*>\{t\("shell_spaces"\)\}<\/h3>\s*<div class="flex items-center gap-px">/.exec(
+			nav,
+		)?.[1];
+	expect(head?.split(/\s+/)).toContain("pr-1");
+	expect(nav).toMatch(/flex h-9 w-full items-center gap-\[7px\] rounded-\[10px\] pr-\[38px\] pl-1\.5/);
+	const disclosure = readFileSync(join(import.meta.dir, "ui/Disclosure.svelte"), "utf8");
+	expect(disclosure.match(/class="size-3 shrink-0 transition-transform/g)).toHaveLength(2);
+	expect(disclosure).toContain('<div class="absolute inset-y-0 right-0 z-10 flex items-center {actionsClass}">');
+});
+
+// Folded, a Space's row says how many mentions its rooms hold; open, its rooms say it themselves, and the row's chip was
+// one more count over the same news.
+test("a Space's mention chip shows only while the Space is folded", () => {
+	expect(nav).toMatch(/\{#if news\?\.mentions && !open\}\s*\{@render mentionChip\(news\.mentions\)\}/);
+	expect(nav).not.toMatch(/\{#if news\?\.mentions\}\s*\{@render mentionChip/);
+});
+
+// Who may manage a room or a category has its settings under the pointer, at the row's end, where the row's marks
+// are at rest. The keyboard has the row's menu, which holds the same, so the buttons take no stop in the tree.
+test("a room's settings and a category's edit and new room show under the pointer, for who may manage them", () => {
+	const tree = readFileSync(join(import.meta.dir, "ChannelsSidebar.svelte"), "utf8");
+	const room = /\{#if canManage\}\s*<!--[^]*?-->\s*<span\s+class="([^"]*)"\s*>\s*<button([^]*?)<GearSixIcon/.exec(tree);
+	expect(room?.[1]?.split(/\s+/)).toEqual(
+		expect.arrayContaining([
+			"pointer-events-none",
+			"opacity-0",
+			"group-hover/row:pointer-events-auto",
+			"group-hover/row:opacity-100",
+		]),
+	);
+	// The pointer's alone: no stop in the tree, no focus on a press, and not read out.
+	expect(room?.[2]).toContain("tabindex={-1}");
+	expect(room?.[2]).toContain('aria-hidden="true"');
+	expect(room?.[2]).toContain("onmousedown={(e) => e.preventDefault()}");
+	expect(room?.[2]).toContain("onclick={() => openChannelSettings(channel)}");
+	const category = tree.slice(tree.indexOf("{#snippet actions()}"), tree.indexOf("{#snippet children()}"));
+	expect(category).toContain("{#if canManageCategory}");
+	for (const each of ["opacity-0", "group-hover/head:opacity-100"]) expect(category).toContain(each);
+	// What holds them takes no press either, until the pointer is on the row.
+	expect(tree).toContain('actionsClass="pointer-events-none group-hover/head:pointer-events-auto"');
+	expect(category.match(/aria-hidden="true"/g)).toHaveLength(2);
+	expect(category).toContain("onclick={() => openChannelSettings(row.channel)}");
+	// Its +: the create room dialog, with the category picked.
+	expect(category).toContain('title={t("shell_room_create")}');
+	expect(category).toContain("onclick={() => openCreateChannel(categoryId)}");
+	expect(tree).toMatch(
+		/export function openCreateChannel\(categoryId: string \| null = null\) \{\s*newChannelCategory = categoryId;/,
+	);
+});
+
+// Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
+// second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
+// over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
+// Settings… did nothing from then on. The column's foot leaves the user out while the edge shows them.
+test("a hidden sidebar leaves its profile row to the folded edge", () => {
+	currentUser.set({
+		id: "me",
+		username: "ana",
+		alias: "Ana",
+		avatar: null,
+		banner: null,
+		email_verified: true,
+		bio: null,
+		flags: 0,
+		badges: 0,
+		is_bot: false,
+		created_at: "",
+		updated_at: "",
+	});
+	try {
+		const body = (showUser?: boolean) =>
+			render(SpaceNav, {
+				props: {
+					guilds: [],
+					...(showUser === undefined ? {} : { showUser }),
+					onSpaceSelect: () => {},
+					onRoomSelect: () => {},
+					onFriendsSelect: () => {},
+					onConversationSelect: () => {},
+					onNewGroup: () => {},
+					onOpenSwitcher: () => {},
+					onFriend: () => {},
+				},
+			}).body;
+		// The profile row's own controls: the voice's button and Settings.
+		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) {
+			expect(body()).toContain(label);
+			expect(body(false)).not.toContain(label);
+		}
+	} finally {
+		currentUser.set(null);
+	}
+	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
+	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
 });

@@ -6,7 +6,7 @@ import { FOCUS_RING } from "$lib/components/ui/recipes";
 
 /** The members column's row: its banner behind, its avatar and name within the row's margin. */
 export const MEMBER_ROW_TRIGGER =
-	"group relative mx-2 flex h-10 w-[calc(100%-1rem)] items-center overflow-hidden rounded-row px-2 " +
+	"group relative mx-2 flex h-12 w-[calc(100%-1rem)] items-center overflow-hidden rounded-row px-2 " +
 	"text-duvet-ink hover:bg-duvet-hover data-[state=open]:bg-duvet-hover";
 
 /** The friends page's profile half: it shares its row with the action cards beside it. */

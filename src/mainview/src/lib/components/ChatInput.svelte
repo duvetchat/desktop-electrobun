@@ -1417,9 +1417,11 @@
 	<!-- Hidden file input -->
 	<input bind:this={fileInputEl} type="file" multiple class="hidden" onchange={handleFileSelect} />
 
-	<!-- The field. Its ring shows the focus, as the text inside it has no outline of its own. -->
+	<!-- The field. Its ring shows the focus, as the text inside it has no outline of its own. With one line it is 48 px
+	     tall, as the profile row it stands beside across the sidebar's edge (ProfileRow.svelte): a line of its text
+	     (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with 7. -->
 	<div
-		class="bg-duvet-card pointer-events-auto flex min-h-[42px] rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] transition-shadow duration-150 focus-within:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] motion-reduce:transition-none {recording
+		class="bg-duvet-card pointer-events-auto flex min-h-12 rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] transition-shadow duration-150 focus-within:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] motion-reduce:transition-none {recording
 			? 'items-center gap-2'
 			: 'items-end'}"
 	>
@@ -1427,7 +1429,7 @@
 			<!-- A voice note being recorded: discard it, how long it is, pause it, or send it -->
 			<button
 				type="button"
-				class="text-duvet-danger hover:bg-duvet-hover my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+				class="text-duvet-danger hover:bg-duvet-hover my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 				title={t("chat_recording_cancel")}
 				aria-label={t("chat_recording_cancel")}
 				onclick={cancelRecording}
@@ -1457,7 +1459,7 @@
 			>
 			<button
 				type="button"
-				class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+				class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 				title={paused ? t("chat_recording_resume") : t("chat_recording_pause")}
 				aria-label={paused ? t("chat_recording_resume") : t("chat_recording_pause")}
 				onclick={togglePause}
@@ -1470,7 +1472,7 @@
 			</button>
 			<button
 				type="button"
-				class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-1 grid size-[34px] shrink-0 place-items-center rounded-full transition-transform active:scale-[0.94] motion-reduce:transition-none"
+				class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-[7px] grid size-[34px] shrink-0 place-items-center rounded-full transition-transform active:scale-[0.94] motion-reduce:transition-none"
 				title={t("chat_recording_send")}
 				aria-label={t("chat_recording_send")}
 				onclick={stopRecording}
@@ -1485,7 +1487,7 @@
 						<button
 							{...props}
 							type="button"
-							class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+							class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 							title={t("chat_add_menu")}
 							aria-label={t("chat_add_menu")}
 						>
@@ -1507,7 +1509,7 @@
 				aria-autocomplete="list"
 				aria-controls={suggesting?.list}
 				aria-activedescendant={suggesting ? `${suggesting.list}-${suggesting.at}` : undefined}
-				class="focus-override font-content text-duvet-ink caret-duvet-ink block max-h-[132px] min-h-5 min-w-0 flex-1 overflow-y-auto px-1.5 py-2.5 text-[16px] leading-[1.45] wrap-break-word whitespace-pre-wrap outline-none select-text {isEmpty
+				class="focus-override font-content text-duvet-ink caret-duvet-ink block max-h-[137px] min-h-5 min-w-0 flex-1 overflow-y-auto px-1.5 py-[12.4px] text-[16px] leading-[1.45] wrap-break-word whitespace-pre-wrap outline-none select-text {isEmpty
 					? 'before:text-duvet-ink2 before:pointer-events-none before:absolute before:content-[attr(data-placeholder)]'
 					: ''}"
 				data-placeholder={placeholder}
@@ -1524,7 +1526,7 @@
 			<!-- The pickers, behind one button: an emoji goes into the text; a GIF and a sticker send at once -->
 			<Popover.Root bind:open={showPicker} onOpenChange={(open) => !open && (pickerTab = "emoji")}>
 				<Popover.Trigger
-					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink data-[state=open]:bg-duvet-accent-tint data-[state=open]:text-duvet-accent-text my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink data-[state=open]:bg-duvet-accent-tint data-[state=open]:text-duvet-accent-text my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 					title={editing ? t("chat_picker_emoji") : t("chat_picker_all")}
 					aria-label={editing ? t("chat_picker_emoji") : t("chat_picker_all")}
 				>
@@ -1562,7 +1564,7 @@
 			{#if editing}
 				<button
 					type="button"
-					class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-transform active:scale-[0.94] motion-reduce:transition-none"
+					class="bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-transform active:scale-[0.94] motion-reduce:transition-none"
 					title={t("chat_edit_save")}
 					aria-label={t("chat_edit_save")}
 					onclick={sendMessage}
@@ -1572,7 +1574,7 @@
 			{:else if isEmpty && pendingFiles.length === 0 && onVoiceNote}
 				<button
 					type="button"
-					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-1 grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
+					class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink my-[7px] grid size-[34px] shrink-0 place-items-center rounded-xl transition-colors motion-reduce:transition-none"
 					title={t("chat_recording_start")}
 					aria-label={t("chat_recording_start")}
 					onclick={startRecording}
@@ -1583,7 +1585,7 @@
 				{@const ready = !isEmpty || pendingFiles.length > 0}
 				<button
 					type="button"
-					class="my-1 grid size-[34px] shrink-0 place-items-center rounded-full transition-[background-color,color,transform] motion-reduce:transition-none {ready
+					class="my-[7px] grid size-[34px] shrink-0 place-items-center rounded-full transition-[background-color,color,transform] motion-reduce:transition-none {ready
 						? 'bg-duvet-accent text-duvet-on-accent shadow-duvet-control active:shadow-duvet-press active:scale-[0.94]'
 						: 'text-duvet-ink2'}"
 					title={t("chat_send")}

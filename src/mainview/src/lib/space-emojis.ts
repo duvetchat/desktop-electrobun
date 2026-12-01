@@ -10,8 +10,9 @@ export function bySpace<T extends { space_id: string }>(items: readonly T[]): Re
 	return kept;
 }
 
-/** One Space's emojis or stickers, as a picker shows them, under the Space's name and icon. */
-export type PickerGroup<T> = { space: GatewaySpace; items: T[] };
+/** One Space's emojis or stickers, as a picker shows them, under the Space's name and icon. `current` marks the Space
+ * the user is writing in, whose emojis the emoji picker shows as it opens, under Recently used. */
+export type PickerGroup<T> = { space: GatewaySpace; items: T[]; current?: boolean };
 
 /**
  * The groups a picker shows: the current Space's first (none in a conversation), then the Spaces pinned to the column, in
@@ -31,7 +32,7 @@ export function pickerGroups<T extends { id: string; space_id: string; name: str
 		const items = kept[id];
 		if (!space || !items?.length) return [];
 		const sorted = [...items].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-		return [{ space, items: sorted }];
+		return [id === current ? { space, items: sorted, current: true } : { space, items: sorted }];
 	});
 }
 

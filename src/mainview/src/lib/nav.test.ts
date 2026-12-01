@@ -165,21 +165,19 @@ describe("saved values", () => {
 	test("layout prefs from before the modes keep their panels and get the default modes", () => {
 		expect(parseLayoutPrefs('{"showMembersSidebar":false,"showChannelsSidebar":true}')).toEqual({
 			showChannelsSidebar: true,
-			spacesColumn: "fixed",
 			openChats: "tabs",
 			keyboardNavigation: false,
 			membersColumn: { rooms: true, groups: true },
 		});
 		expect(parseLayoutPrefs('{"keyboardNavigation":true}').keyboardNavigation).toBe(true);
 		expect(parseLayoutPrefs('{"keyboardNavigation":"yes"}').keyboardNavigation).toBe(false);
-		expect(parseLayoutPrefs('{"spacesColumn":"auto-hide","openChats":"vertical"}')).toMatchObject({
-			spacesColumn: "auto-hide",
-			openChats: "vertical",
-		});
-		expect(parseLayoutPrefs('{"spacesColumn":"sideways","openChats":3}')).toMatchObject({
-			spacesColumn: "fixed",
-			openChats: "tabs",
-		});
+		expect(parseLayoutPrefs('{"openChats":"vertical"}')).toMatchObject({ openChats: "vertical" });
+		expect(parseLayoutPrefs('{"openChats":3}')).toMatchObject({ openChats: "tabs" });
+		// The spaces column's mode is gone with its auto-hide: one saved as auto-hide is read past, and the column is
+		// there, or hidden by the sidebar's toggle.
+		const autoHidden = parseLayoutPrefs('{"spacesColumn":"auto-hide","showChannelsSidebar":true}');
+		expect(autoHidden).toEqual(defaultLayoutPrefs);
+		expect(Object.keys(autoHidden)).not.toContain("spacesColumn");
 		expect(parseLayoutPrefs("[]")).toEqual(defaultLayoutPrefs);
 	});
 
@@ -201,11 +199,10 @@ describe("saved values", () => {
 			expect(Object.keys(prefs), saved).not.toContain("showMembersSidebar");
 		}
 		// What was saved beside it keeps its value.
-		expect(
-			parseLayoutPrefs(
-				'{"membersColumn":"hidden","showMembersSidebar":false,"spacesColumn":"auto-hide","openChats":"vertical"}',
-			),
-		).toEqual({ ...defaultLayoutPrefs, spacesColumn: "auto-hide", openChats: "vertical" });
+		expect(parseLayoutPrefs('{"membersColumn":"hidden","showMembersSidebar":false,"openChats":"vertical"}')).toEqual({
+			...defaultLayoutPrefs,
+			openChats: "vertical",
+		});
 	});
 });
 

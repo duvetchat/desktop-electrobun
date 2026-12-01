@@ -10,6 +10,7 @@
 	let {
 		open = $bindable(false),
 		onOpenChange = undefined,
+		onOpenAutoFocus = undefined,
 		side = "bottom",
 		align = "start",
 		sideOffset = 8,
@@ -20,6 +21,8 @@
 	}: {
 		open?: boolean;
 		onOpenChange?: (open: boolean) => void;
+		/** As it opens, before the focus goes to its first control: a caller that wants it elsewhere prevents that. */
+		onOpenAutoFocus?: (event: Event) => void;
 		side?: "top" | "bottom" | "left" | "right";
 		align?: "start" | "center" | "end";
 		sideOffset?: number;
@@ -53,6 +56,7 @@
 					{align}
 					{sideOffset}
 					collisionPadding={10}
+					{onOpenAutoFocus}
 					role="dialog"
 					aria-label={label}
 					class="{GLASS} animate-float-in z-[1000] origin-(--bits-floating-transform-origin) overflow-hidden outline-none {className}"

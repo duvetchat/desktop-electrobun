@@ -137,10 +137,11 @@
 		activeConversationId?: string | null;
 		openChats?: OpenChats | null;
 		shortcutLabel?: string;
-		/** Off when the column shows beside the folded edge, which already has the user's controls and whose title line
-		 * is the tab strip's. */
+		/** Off while the sidebar is hidden: the folded edge has the user's own profile row then, and a second one here,
+		 * mounted but not drawn, would answer Settings' shortcut and the menu bar's Settings… too, the edge's taking the
+		 * menu's from it for good (lib/window-commands.ts keeps one per channel). */
 		showUser?: boolean;
-		/** Hides the sidebar (its header's button); null where it shows over the chat, beside the folded edge. */
+		/** Hides the sidebar (its header's button), to the folded edge. */
 		onHideSidebar?: (() => void) | null;
 		sidebarKeys?: string;
 		/** Opens a call's notice in its conversation, from the call history. */
@@ -270,8 +271,9 @@
 
 	function visibleTreeRows(): HTMLElement[] {
 		if (!treeEl) return [];
+		// A row under a fold that is closing is still drawn while it slides away, and inert: no row to stop at.
 		return [...treeEl.querySelectorAll<HTMLElement>('[role="treeitem"]')].filter(
-			(row) => row.offsetParent !== null && !row.hasAttribute("disabled"),
+			(row) => row.offsetParent !== null && !row.hasAttribute("disabled") && !row.closest("[inert]"),
 		);
 	}
 
@@ -537,7 +539,7 @@
 	<li role="none">
 		<ContextMenu>
 			{#snippet target(props)}
-				<div {...props} class="group/space relative">
+				<div {...props} class="relative">
 					<Disclosure
 						id={`space-${guild.id}`}
 						level={1}
@@ -547,7 +549,7 @@
 						onOpenChange={(next) => expandSpace(guild.id, next)}
 						tabindex={treeFocus.id === rowId ? 0 : -1}
 						onfocus={() => (treeFocus.id = rowId)}
-						class="hover:bg-duvet-sb-hover flex h-9 w-full items-center gap-[7px] rounded-[10px] pr-10 pl-1.5 text-left transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
+						class="hover:bg-duvet-sb-hover flex h-9 w-full items-center gap-[7px] rounded-[10px] pr-[38px] pl-1.5 text-left transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
 						data-jump
 						aria-current={isSelected ? "true" : undefined}
 						title={open ? t("shell_space_fold", { name: guild.name }) : t("shell_space_unfold", { name: guild.name })}
@@ -576,7 +578,8 @@
 									<span class="bg-duvet-alive size-[7px] rounded-full"></span>{formatNumber(news.inVoice)}
 								</span>
 							{/if}
-							{#if news?.mentions}
+							<!-- Folded, the Space says what its rooms have: open, the rooms say it themselves. -->
+							{#if news?.mentions && !open}
 								{@render mentionChip(news.mentions)}
 							{:else if news?.unread && !open}
 								<span class="bg-duvet-ink size-[7px] shrink-0 rounded-full" role="img" aria-label={t("shell_unread")}
@@ -584,14 +587,15 @@
 							{/if}
 						{/snippet}
 						{#snippet actions()}
+							<!-- Always shown, as the arrow is: at the row's end, 4 px in, under the Spaces' head's Join or
+							     create. The arrow stands under its Collapse all: its middle 44 px from the end (pr-[38px]
+							     and its 12 px). -->
 							<Menu align="start" label={t("shell_space_menu")}>
 								{#snippet trigger(menuProps)}
 									<button
 										{...menuProps}
 										type="button"
-										class="{iconButtonClass(
-											'sm',
-										)} opacity-0 group-focus-within/space:opacity-100 group-hover/space:opacity-100 data-[state=open]:opacity-100"
+										class="{iconButtonClass('sm')} mr-1"
 										aria-label={t("shell_space_options", { name: guild.name })}
 										title={t("shell_space_menu")}
 									>
@@ -639,23 +643,15 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. Shown over the chat, beside
-	     the folded edge, the line above is the tab strip's: only the actions stay. -->
+	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
-		{#if showUser}
-			{#if shell.chrome === "mac"}
-				<WindowControls side="start" />
-			{:else}
-				<span class="ml-[18px] shrink-0" aria-hidden="true">
-					<img
-						src={logoOnLight}
-						alt=""
-						class="hidden size-[22px] rounded-md in-[.duvet-light]:block"
-						draggable="false"
-					/>
-					<img src={logoOnDark} alt="" class="size-[22px] rounded-md in-[.duvet-light]:hidden" draggable="false" />
-				</span>
-			{/if}
+		{#if shell.chrome === "mac"}
+			<WindowControls side="start" />
+		{:else}
+			<span class="ml-[18px] shrink-0" aria-hidden="true">
+				<img src={logoOnLight} alt="" class="hidden size-[22px] rounded-md in-[.duvet-light]:block" draggable="false" />
+				<img src={logoOnDark} alt="" class="size-[22px] rounded-md in-[.duvet-light]:hidden" draggable="false" />
+			</span>
 		{/if}
 		<DragRegion class="h-full flex-1" />
 		<div class="titlebar-actions flex shrink-0 items-center gap-px">
@@ -837,7 +833,7 @@
 				<!-- Spaces (S-06): each a tree under its row. Pinned ones first, then those with news; the quiet ones under
 				     their own row, which folds them. -->
 				{#if sidebar.filter !== "chats"}
-					<section class="group/spaces flex flex-col" aria-label={t("shell_spaces")}>
+					<section class="flex flex-col" aria-label={t("shell_spaces")}>
 						<div class="flex h-[30px] items-end justify-between pr-1 pb-0.5 pl-2.5">
 							<h3 class="text-duvet-ink2 text-[11.5px] font-semibold select-none">{t("shell_spaces")}</h3>
 							<div class="flex items-center gap-px">
@@ -847,7 +843,7 @@
 											{...props}
 											size="sm"
 											label={t("shell_collapse_all")}
-											class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
+											class="-mb-1"
 											onclick={collapseEverything}
 										>
 											<CollapseAllIcon size={14} />
@@ -860,7 +856,7 @@
 											{...props}
 											size="sm"
 											label={t("shell_join_or_create_space")}
-											class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
+											class="-mb-1"
 											onclick={() => (showAddSpace = true)}
 										>
 											<PlusIcon size={14} />
@@ -951,8 +947,7 @@
 	</div>
 
 	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, the
-	     profile row with the user's own controls, and the All · Chats · Spaces switch. Beside the folded edge, which has
-	     the user's controls, only the switch shows. -->
+	     profile row with the user's own controls, and the All · Chats · Spaces switch. -->
 	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-1 pb-2.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
 		{#if showUser}
 			<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while

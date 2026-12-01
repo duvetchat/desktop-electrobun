@@ -71,9 +71,10 @@ describe("the split of the user's panel", () => {
 		expect(script(row)).not.toContain("openSettings");
 	});
 
-	// The quick mute, deafen and Settings at the profile row's end, on the same stores as the media controls above
-	// them: two presses, the microphone's picker, the output volume, and Settings.
-	test("has mute, deafen and Settings at the row's end, from the media stores", () => {
+	// The voice's button and Settings at the profile row's end, on the same stores as the media controls above them.
+	// The one button opens a panel with mute and deafen, the microphone's picker and the output volume: they were four
+	// controls in the row, which left the user's name little room.
+	test("has the voice's button, with mute and deafen in its panel, and Settings at the row's end", () => {
 		const expanded = bar.slice(
 			bar.indexOf('<div class="flex shrink-0 items-center gap-0.5">'),
 			bar.indexOf("<UserSettings"),
@@ -94,7 +95,31 @@ describe("the split of the user's panel", () => {
 		expect(mic).toBeGreaterThan(-1);
 		expect(mic).toBeLessThan(deafen);
 		expect(deafen).toBeLessThan(settings);
-		// The deafen's chevron opens the output volume: a bar over the voice and shared sound.
+		// One button opens them all, red while the user is muted or deafened, its tooltip saying which.
+		expect(expanded).toMatch(
+			/<Popover\s+side="top"\s+align="end"\s+label=\{t\("call_voice_controls"\)\}\s+class="rounded-panel"\s+onOpenChange=\{\(open\) => loadMics\(open\)\}\s+onOpenAutoFocus=\{focusPanel\}\s*>/,
+		);
+		expect(expanded.match(/<Popover\b/g)).toHaveLength(1);
+		expect(expanded).toContain("pressed={deafened || muted}");
+		expect(expanded).toContain("label={voiceLabel}");
+		expect(expanded).toContain("tip={voiceTip}");
+		// Its name says how the user stands, as its icon is one; a moderator's hold is its tooltip.
+		expect(script(bar)).toContain(
+			'const voiceLabel = $derived(t("shell_voice_button", { state: deafened ? "deafened" : muted ? "muted" : "none" }));',
+		);
+		// Opening the panel only looks at the microphones: it asks for the microphone when one is picked by place.
+		expect(script(bar)).toMatch(/async function loadMics\(open: boolean, ask = false\)/);
+		expect(script(bar)).toMatch(
+			/function pickMic\(mic: MicChoice\) \{\s*actions\.selectMic\(mic\.id\);\s*if \(!mic\.label\) void loadMics\(true, true\);\s*\}/,
+		);
+		// Its icon is its own: the microphone's and the headphones' are the panel's two buttons.
+		expect(expanded).toMatch(/triggerProps=\{props\}[^]*?>\s*<Headset size=\{16\} \/>\s*<\/MediaButton>/);
+		expect(expanded).toContain("triggerProps={props}");
+		expect(expanded.indexOf("<Popover")).toBeLessThan(mic);
+		expect(expanded.indexOf("</Popover>")).toBeGreaterThan(deafen);
+		expect(expanded.indexOf("</Popover>")).toBeLessThan(settings);
+		expect(expanded).toContain("{@render micList()}");
+		// The panel has the output volume: a bar over the voice and shared sound.
 		expect(expanded).toContain("<Slider");
 		expect(expanded).toContain("voiceOutputVolume");
 		const code = script(bar);
@@ -108,7 +133,7 @@ describe("the split of the user's panel", () => {
 		);
 	});
 
-	test("the output volume the deafen's chevron sets reaches everyone's sound", () => {
+	test("the output volume the voice's panel sets reaches everyone's sound", () => {
 		const voice = readFileSync(join(import.meta.dir, "VoiceChat.svelte"), "utf8");
 		expect(voice).toContain("use:applyVolume={$voiceOutputVolume}");
 		expect(voice).toMatch(/function applyVolume\(node: HTMLAudioElement, volume: number\)/);
@@ -155,4 +180,16 @@ describe("the split of the user's panel", () => {
 		expect(status).toContain("onclick={actions.disconnect}");
 		expect(status).toContain("onclick={actions.openPlace}");
 	});
+});
+
+// The profile row and the message box's field stand side by side across the sidebar's edge: both are 48 px, the row's
+// avatar 36 px, the field one line of its text (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with 7.
+test("the profile row is 48 px, as tall as the message box's field with one line", () => {
+	expect(row).toMatch(/<StatusMenu\s+class="[^"]*\bh-12\b/);
+	expect(row).toContain("<Avatar size={36}");
+	const box = source("ChatInput");
+	expect(box).toMatch(/class="bg-duvet-card pointer-events-auto flex min-h-12 /);
+	expect(box).toMatch(/contenteditable="true"[^]*?\bpy-\[12\.4px\] text-\[16px\] leading-\[1\.45\]/);
+	expect(box.match(/my-\[7px\] grid size-\[34px\]/g)).toHaveLength(8);
+	expect(box).not.toContain("my-1 grid size-[34px]");
 });

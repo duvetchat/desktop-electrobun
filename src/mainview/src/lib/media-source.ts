@@ -193,8 +193,9 @@ export function openCallChatWith(open: ((conversationId: string) => void) | null
 	openChatWith = open;
 }
 
-/** The microphones, with their names: before the microphone was ever allowed they have none, so it's asked for first. */
-const listMics = () => listMicrophones(true);
+/** The microphones, with their names: before the microphone was ever allowed they have none, so it's asked for first,
+ * unless the caller only looks (`ask` false: a panel that opens for something else, as the profile row's does). */
+const listMics = (ask = true) => listMicrophones(ask);
 
 /** What the media controls do in the main window, on the stores and the gateway. */
 export const liveMediaActions: MediaActions = {
