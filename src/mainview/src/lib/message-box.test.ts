@@ -5,6 +5,8 @@ import {
 	enterKey,
 	formatInput,
 	formatKey,
+	historyInput,
+	historyKey,
 	lineBreaksHtml,
 	mentionAfter,
 	quoteAfter,
@@ -298,6 +300,43 @@ describe("a formatting key", () => {
 		expect(formatInput("formatUnderline")).toBe("underline");
 		expect(formatInput("formatStrikeThrough")).toBe("strike");
 		expect(formatInput("insertText")).toBeNull();
+	});
+});
+
+// #731: the edit box keeps its own undo history, so it reads Undo and Redo itself, from its keys and from a web view's
+// own command (its Edit menu, its context menu), and none of them reaches the web view's history, the page's.
+describe("an undo or a redo", () => {
+	const key = (
+		pressed: string,
+		held: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {},
+	) => ({ key: pressed, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+
+	test("is Z with Ctrl, or with ⌘ on macOS, and with Shift as well a redo, as is Ctrl Y off macOS", () => {
+		expect(historyKey(key("z", { ctrlKey: true }), false)).toBe("undo");
+		expect(historyKey(key("Z", { ctrlKey: true, shiftKey: true }), false)).toBe("redo");
+		expect(historyKey(key("y", { ctrlKey: true }), false)).toBe("redo");
+		expect(historyKey(key("z", { metaKey: true }), true)).toBe("undo");
+		expect(historyKey(key("Z", { metaKey: true, shiftKey: true }), true)).toBe("redo");
+	});
+
+	test("is none without the system's own key, with Alt, for ⌘ Y on macOS, or for another letter", () => {
+		expect(historyKey(key("z"), false)).toBeNull();
+		expect(historyKey(key("z", { metaKey: true }), false)).toBeNull();
+		expect(historyKey(key("z", { ctrlKey: true }), true)).toBeNull();
+		expect(historyKey(key("z", { ctrlKey: true, altKey: true }), false)).toBeNull();
+		expect(historyKey(key("y", { metaKey: true }), true)).toBeNull();
+		expect(historyKey(key("Y", { ctrlKey: true, shiftKey: true }), false)).toBeNull();
+		expect(historyKey(key("b", { ctrlKey: true }), false)).toBeNull();
+	});
+
+	test("on a layout with no Latin letters, is the key where a Latin one has Z", () => {
+		expect(historyKey({ ...key("я", { ctrlKey: true }), code: "KeyZ" }, false)).toBe("undo");
+	});
+
+	test("is also a web view's own Undo and Redo", () => {
+		expect(historyInput("historyUndo")).toBe("undo");
+		expect(historyInput("historyRedo")).toBe("redo");
+		expect(historyInput("insertText")).toBeNull();
 	});
 });
 

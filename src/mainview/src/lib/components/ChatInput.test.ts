@@ -190,4 +190,30 @@ describe("a formatting key", () => {
 			);
 		}
 	});
+
+	// In a message's edit box, Ctrl+Z after a formatting key left the marks: the box is drawn again from its raw text,
+	// which the web view's history doesn't keep, and that history is the page's, so Ctrl+Z undid the message box's
+	// newest edit and took the caret there. The edit box undoes and redoes from its own history (lib/edit-history.ts),
+	// as the message box does from its own, and the web view's never gets the keys or its menus' Undo and Redo.
+	test("in a message's edit box, undoes and redoes from the box's own history, which a formatting key is a step of", () => {
+		const edit = source("InlineMessageEditor.svelte");
+		expect(edit).toMatch(
+			/const direction = historyKey\(event, mac\);\s*if \(direction\) \{\s*event\.preventDefault\(\);\s*travel\(direction\);\s*return;\s*\}/,
+		);
+		expect(edit).toMatch(
+			/const direction = historyInput\(event\.inputType\);\s*if \(direction\) \{\s*event\.preventDefault\(\);\s*travel\(direction\);/,
+		);
+		// The key is read before anything else takes it: a formatting key, a suggestion's, Enter.
+		expect(edit.indexOf("historyKey(event, mac)")).toBeLessThan(edit.indexOf("formatKey(event, mac)"));
+		// A formatting key and a suggestion picked are steps of their own, from what the box held right before them;
+		// typing is one too, and an undo or a redo draws the box as it was at its step, its selection with it.
+		expect(edit).toContain("edits.changed({ raw, start, end }, next);");
+		expect(edit).toContain(
+			"edits.changed({ raw, start: offset, end: offset }, { raw: next, start: caret, end: caret });",
+		);
+		expect(edit).toContain("edits.typed({ raw: box.text, start: caret, end: caret }, Date.now());");
+		expect(edit).toMatch(
+			/const step = direction === "undo" \? edits\.undo\(\) : edits\.redo\(\);\s*if \(!step\) return;\s*box\.type\(step\.raw\);\s*editor\.innerHTML = html\(step\.raw\);\s*setSelection\(step\.start, step\.end\);/,
+		);
+	});
 });

@@ -209,6 +209,12 @@ export const FORMAT_MARKS = { bold: "**", italic: "*", underline: "__", strike: 
 
 export type Format = keyof typeof FORMAT_MARKS;
 
+/** A key's letter, lowercase: its own, or on a layout whose keys give no Latin letter (Russian, Greek), the one where a
+ * Latin layout has it (`code`). Empty for any other key. */
+function letterOf(e: { key: string; code?: string }): string {
+	return (/^[a-z]$/i.test(e.key) ? e.key : (/^Key([A-Z])$/.exec(e.code ?? "")?.[1] ?? "")).toLowerCase();
+}
+
 /**
  * The formatting a key asks for: B, I and U with ⌘ on macOS and Ctrl elsewhere, and X with Shift as well for a
  * strikethrough. None with Alt, which makes other characters of them on some layouts. On a layout whose keys give no
@@ -220,7 +226,7 @@ export function formatKey(
 ): Format | null {
 	const primary = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 	if (!primary || e.altKey) return null;
-	const key = (/^[a-z]$/i.test(e.key) ? e.key : (/^Key([A-Z])$/.exec(e.code ?? "")?.[1] ?? "")).toLowerCase();
+	const key = letterOf(e);
 	if (e.shiftKey) return key === "x" ? "strike" : null;
 	if (key === "b") return "bold";
 	if (key === "i") return "italic";
@@ -235,6 +241,27 @@ export function formatInput(inputType: string): Format | null {
 	if (inputType === "formatUnderline") return "underline";
 	if (inputType === "formatStrikeThrough") return "strike";
 	return null;
+}
+
+/**
+ * Undo or redo, for a box that keeps its own history (a message's edit box): Z with ⌘ on macOS and Ctrl elsewhere
+ * undoes, and with Shift as well redoes, as does Ctrl Y off macOS. The key is read as formatKey reads it: on a layout
+ * whose keys give no Latin letter, the one where a Latin layout has that letter.
+ */
+export function historyKey(
+	e: { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean },
+	mac: boolean,
+): "undo" | "redo" | null {
+	const primary = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+	if (!primary || e.altKey) return null;
+	const key = letterOf(e);
+	if (key === "z") return e.shiftKey ? "redo" : "undo";
+	return key === "y" && !mac && !e.shiftKey ? "redo" : null;
+}
+
+/** Undo or redo, as a web view's own command asks for it (a beforeinput's inputType: its Edit menu, its context menu). */
+export function historyInput(inputType: string): "undo" | "redo" | null {
+	return inputType === "historyUndo" ? "undo" : inputType === "historyRedo" ? "redo" : null;
 }
 
 /** How many of `char` end at `at` (step -1) or start there (step 1). */

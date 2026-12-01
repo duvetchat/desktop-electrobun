@@ -7,7 +7,18 @@
 	import { t } from "$lib/i18n";
 	import { roomNames } from "$lib/stores.svelte";
 	import { getHostURL } from "$lib/common/common";
-	import { caretAt, formatInput, formatKey, rawOf, rawOffsetOf, toggleFormat, type Format } from "$lib/message-box";
+	import {
+		caretAt,
+		formatInput,
+		formatKey,
+		historyInput,
+		historyKey,
+		rawOf,
+		rawOffsetOf,
+		toggleFormat,
+		type Format,
+	} from "$lib/message-box";
+	import { EditHistory } from "$lib/edit-history";
 	import { currentShell } from "$lib/platform";
 	import { richTextHtml } from "$lib/message-rich";
 	import { emojiDataNow, loadEmojiData } from "$lib/emoji";
@@ -21,8 +32,9 @@
 	// for is what Save keeps. Typing @, # or : suggests the same people, rooms and emoji the composer does. Esc discards;
 	// Enter saves, as it sends a message, and so does Ctrl or ⌘ with Enter, as the message box's own edit did;
 	// Shift+Enter starts a line (#632). A formatting key (Ctrl or ⌘ with B, I or U, and Shift with X) writes its Markdown
-	// marks around the selection, as text: the web view's own bold was a <b> the saved text never had (#731). A save
-	// whose answer is words was refused: the box stays, with what was typed, and
+	// marks around the selection, as text: the web view's own bold was a <b> the saved text never had (#731). Ctrl or ⌘
+	// with Z undoes, and with Shift (or Ctrl Y) redoes, from the box's own history (lib/edit-history.ts), never the web
+	// view's, which is the page's. A save whose answer is words was refused: the box stays, with what was typed, and
 	// says them (T-M1). While a save waits for that answer, the box takes nothing more: no second Save, no Discard, its
 	// text as it was saved (#578, lib/edit-box.svelte.ts). From its first save the chat keeps it, so a box mounted again
 	// for the message (#584) is the one kept.
@@ -67,6 +79,8 @@
 	const uid = $props.id();
 	const customEmojis = $derived(emojiGroups.flatMap((group) => group.items));
 	const box = untrack(() => editBoxOf(chat, message, content));
+	// What Ctrl+Z goes back through, from the text the box opens with, its caret at the end.
+	const edits = untrack(() => new EditHistory({ raw: box.text, start: box.text.length, end: box.text.length }));
 	let editor: HTMLDivElement | null = $state(null);
 	let suggestions = $state<Suggestion[]>([]);
 	let selected = $state(0);
@@ -146,15 +160,25 @@
 		if (!selection || selection.rangeCount === 0) return;
 		const range = selection.getRangeAt(0);
 		if (!editor.contains(range.startContainer) || !editor.contains(range.endContainer)) return;
-		const next = toggleFormat(
-			rawOf(editor),
-			rawOffsetOf(editor, range.startContainer, range.startOffset),
-			rawOffsetOf(editor, range.endContainer, range.endOffset),
-			format,
-		);
+		const raw = rawOf(editor);
+		const start = rawOffsetOf(editor, range.startContainer, range.startOffset);
+		const end = rawOffsetOf(editor, range.endContainer, range.endOffset);
+		const next = toggleFormat(raw, start, end, format);
+		edits.changed({ raw, start, end }, next);
 		box.type(next.raw);
 		editor.innerHTML = html(next.raw);
 		setSelection(next.start, next.end);
+		closeSuggestions();
+	}
+
+	// An undo or a redo: the box as it was at that step of its own history, with what was selected in it then.
+	function travel(direction: "undo" | "redo") {
+		if (!editor || box.saving) return;
+		const step = direction === "undo" ? edits.undo() : edits.redo();
+		if (!step) return;
+		box.type(step.raw);
+		editor.innerHTML = html(step.raw);
+		setSelection(step.start, step.end);
 		closeSuggestions();
 	}
 
@@ -162,6 +186,13 @@
 	// saved text doesn't hold. What it asks for is written as Markdown instead. The text's direction is the web view's
 	// to set.
 	function onBeforeInput(event: InputEvent) {
+		// Its Edit menu's or its context menu's Undo and Redo go through the box's own history too.
+		const direction = historyInput(event.inputType);
+		if (direction) {
+			event.preventDefault();
+			travel(direction);
+			return;
+		}
 		if (!event.inputType.startsWith("format") || event.inputType.includes("TextDirection")) return;
 		event.preventDefault();
 		const format = formatInput(event.inputType);
@@ -248,10 +279,12 @@
 					? `<#${suggestion.room.id}> `
 					: suggestion.token;
 		const next = raw.slice(0, queryStart) + token + raw.slice(offset);
+		const caret = queryStart + token.length;
+		edits.changed({ raw, start: offset, end: offset }, { raw: next, start: caret, end: caret });
 		box.type(next);
 		editor.innerHTML = html(next);
 		editor.focus();
-		setCaret(queryStart + token.length);
+		setCaret(caret);
 		closeSuggestions();
 	}
 
@@ -279,6 +312,12 @@
 		if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
 			event.preventDefault();
 			void save();
+			return;
+		}
+		const direction = historyKey(event, mac);
+		if (direction) {
+			event.preventDefault();
+			travel(direction);
 			return;
 		}
 		const format = formatKey(event, mac);
@@ -315,6 +354,8 @@
 	function handleInput(event?: Event) {
 		if ((event as InputEvent | undefined)?.isComposing) return;
 		read();
+		const caret = caretOffset() ?? box.text.length;
+		edits.typed({ raw: box.text, start: caret, end: caret }, Date.now());
 		checkAutocomplete();
 	}
 
