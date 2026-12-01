@@ -91,7 +91,7 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import Popover from "$lib/components/ui/Popover.svelte";
-	import Segmented from "$lib/components/ui/Segmented.svelte";
+	import SidebarFilterSwitch from "$lib/components/SidebarFilterSwitch.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
 	import {
@@ -494,9 +494,20 @@
 		{ value: "chats", label: "shell_chats", title: "shell_filter_chats_title", icon: MessageCircleIcon },
 		{ value: "spaces", label: "shell_spaces", title: "shell_filter_spaces_title", icon: LayoutGridIcon },
 	];
-	// The switch's choices in the language of the moment.
+	// The switch's choices in the language of the moment. A dot marks the side that isn't listed while something there
+	// is unread.
 	const filterOptions = $derived(
-		FILTERS.map((filter) => ({ ...filter, label: t(filter.label), title: t(filter.title) })),
+		FILTERS.map((filter) => ({
+			...filter,
+			label: t(filter.label),
+			title: t(filter.title),
+			dot:
+				filter.value === "chats" && sidebar.filter === "spaces" && unreadChats
+					? t("shell_unread_chats")
+					: filter.value === "spaces" && sidebar.filter === "chats" && unreadRooms
+						? t("shell_unread_rooms")
+						: null,
+		})),
 	);
 
 	const rowFocus = FOCUS_RING_INSET;
@@ -511,6 +522,44 @@
 
 {#snippet sectionHead(title: string)}
 	<h3 class="text-duvet-ink2 flex h-[30px] items-end px-2.5 pb-0.5 text-[11.5px] font-semibold select-none">{title}</h3>
+{/snippet}
+
+<!-- Call history: the user's calls, in a panel beside the column. A row under Friends, where the title line had its
+     icon; under the Spaces filter, which leaves the Chats out, over the Spaces, so it opens under every filter. -->
+{#snippet callHistoryRow()}
+	<Popover bind:open={callsOpen} side="right" align="start" label={t("shell_call_history")} class="w-[360px]">
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
+				{callsOpen ? 'bg-duvet-sb-hover' : 'hover:bg-duvet-sb-hover'}"
+				data-jump
+				data-call-history
+			>
+				<span
+					class="bg-duvet-secondary-fill text-duvet-accent-text rounded-tile grid size-8 shrink-0 place-items-center"
+				>
+					<HistoryIcon class="size-4" />
+				</span>
+				<span class="min-w-0 flex-1 truncate">{t("shell_call_history")}</span>
+			</button>
+		{/snippet}
+		<div class="flex max-h-[min(70vh,560px)] flex-col">
+			<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
+				{t("shell_call_history")}
+			</h2>
+			<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
+			<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+				<CallHistory
+					onOpen={(link) => {
+						callsOpen = false;
+						if (onOpenMessage) onOpenMessage(link);
+					}}
+				/>
+			</div>
+		</div>
+	</Popover>
 {/snippet}
 
 <!-- A Space's menu, the same from its … button and from a right click on its row. -->
@@ -643,7 +692,7 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Call history, New chat and Hide sidebar. -->
+	     elsewhere; room that drags the window; then the All · Chats · Spaces switch and Hide sidebar. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if shell.chrome === "mac"}
 			<WindowControls side="start" />
@@ -654,35 +703,9 @@
 			</span>
 		{/if}
 		<DragRegion class="h-full flex-1" />
-		<div class="titlebar-actions flex shrink-0 items-center gap-px">
-			<Popover bind:open={callsOpen} label={t("shell_call_history")} class="w-[360px]">
-				{#snippet trigger(props)}
-					<IconButton {...props} label={t("shell_call_history")} title={t("shell_call_history")} active={callsOpen}>
-						<HistoryIcon size={16} />
-					</IconButton>
-				{/snippet}
-				<div class="flex max-h-[min(70vh,560px)] flex-col">
-					<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
-						{t("shell_call_history")}
-					</h2>
-					<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
-					<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-						<CallHistory
-							onOpen={(link) => {
-								callsOpen = false;
-								if (onOpenMessage) onOpenMessage(link);
-							}}
-						/>
-					</div>
-				</div>
-			</Popover>
-			<Tooltip text={t("shell_new_chat")}>
-				{#snippet trigger(props)}
-					<IconButton {...props} label={t("shell_new_chat")} onclick={onNewGroup}>
-						<SquarePenIcon size={16} />
-					</IconButton>
-				{/snippet}
-			</Tooltip>
+		<div class="titlebar-actions flex min-w-0 shrink items-center gap-1">
+			<!-- What the sidebar lists: Chats and Spaces, or one of them alone. -->
+			<SidebarFilterSwitch options={filterOptions} bind:value={sidebar.filter} label={t("shell_sidebar_filter")} />
 			{#if onHideSidebar}
 				<Tooltip text={t("shell_hide_sidebar")} keys={sidebarKeys}>
 					{#snippet trigger(props)}
@@ -695,8 +718,19 @@
 		</div>
 	</div>
 
-	<!-- The search field (S-04): it opens the quick switcher. -->
-	<div class="shrink-0 px-2.5 pb-2">
+	<!-- New chat, a button of its own above the search field: a direct message or a group (the new group dialog). Then
+	     the search field (S-04), which opens the quick switcher. -->
+	<div class="flex shrink-0 flex-col gap-2 px-2.5 pb-2">
+		<button
+			type="button"
+			class="bg-duvet-card text-duvet-ink shadow-duvet-raised ring-duvet-line hover:bg-duvet-hover flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] font-medium ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
+			onclick={onNewGroup}
+			aria-haspopup="dialog"
+			data-new-chat
+		>
+			<SquarePenIcon class="size-[15px] shrink-0" />
+			<span class="min-w-0 flex-1 truncate">{t("shell_new_chat")}</span>
+		</button>
 		<button
 			type="button"
 			class="bg-duvet-sb-field text-duvet-ink2 ring-duvet-sb-edge hover:text-duvet-ink flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
@@ -798,7 +832,8 @@
 					</section>
 				{/if}
 
-				<!-- Chats (S-05): Friends first, then the chats: the pinned ones, then the others, the latest first. -->
+				<!-- Chats (S-05): Friends first, then Call history, then the chats: the pinned ones, then the others, the latest
+				     first. -->
 				{#if sidebar.filter !== "spaces"}
 					<section class="flex flex-col" aria-label={t("shell_chats")}>
 						{#if sidebar.filter === "all"}{@render sectionHead(t("shell_chats"))}{/if}
@@ -826,9 +861,12 @@
 								>
 							{/if}
 						</button>
+						{@render callHistoryRow()}
 						<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded={sidebar.filter === "all"} {mac} />
 					</section>
 				{/if}
+
+				{#if sidebar.filter === "spaces"}{@render callHistoryRow()}{/if}
 
 				<!-- Spaces (S-06): each a tree under its row. Pinned ones first, then those with news; the quiet ones under
 				     their own row, which folds them. -->
@@ -946,9 +984,11 @@
 		</div>
 	</div>
 
-	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, the
-	     profile row with the user's own controls, and the All · Chats · Spaces switch. -->
-	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-1 pb-2.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
+	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, and the
+	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
+	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
+	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). -->
+	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
 		{#if showUser}
 			<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
 			     nothing plays. -->
@@ -963,29 +1003,6 @@
 			{/if}
 			<ProfileRow />
 		{/if}
-		<div class="relative">
-			<Segmented
-				options={filterOptions}
-				bind:value={sidebar.filter}
-				label={t("shell_sidebar_filter")}
-				align="start"
-				class="w-full"
-			/>
-			<!-- A dot marks the side that isn't listed while something there is unread. -->
-			{#if sidebar.filter === "spaces" && unreadChats}
-				<span
-					class="bg-duvet-accent pointer-events-none absolute top-1.5 left-[calc(66.666%-12px)] size-[5px] rounded-full"
-					role="img"
-					aria-label={t("shell_unread_chats")}
-				></span>
-			{:else if sidebar.filter === "chats" && unreadRooms}
-				<span
-					class="bg-duvet-accent pointer-events-none absolute top-1.5 right-[9px] size-[5px] rounded-full"
-					role="img"
-					aria-label={t("shell_unread_rooms")}
-				></span>
-			{/if}
-		</div>
 	</div>
 </nav>
 

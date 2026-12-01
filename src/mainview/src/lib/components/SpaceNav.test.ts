@@ -15,6 +15,7 @@ Object.assign(globalThis, {
 	$effect: Object.assign(() => {}, { root: () => () => {} }),
 });
 const { currentUser, gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { sidebar } = await import("$lib/stores/sidebar.svelte");
 const { default: SpaceNav } = await import("./SpaceNav.svelte");
 
 const nav = readFileSync(join(import.meta.dir, "SpaceNav.svelte"), "utf8");
@@ -210,6 +211,73 @@ test("a room's settings and a category's edit and new room show under the pointe
 	);
 });
 
+// New chat is a button of its own over the search field, with its words, where the title line had its icon among
+// others: the title line's room goes to the sidebar's filter.
+test("New chat is a button over the search field, not an icon in the title line", () => {
+	const at = nav.indexOf("data-new-chat");
+	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
+	expect(button).toContain("onclick={onNewGroup}");
+	expect(button).toContain('{t("shell_new_chat")}</span>');
+	expect(button).toContain("<SquarePenIcon");
+	expect(at).toBeLessThan(nav.indexOf('{t("shell_search_or_jump")}'));
+	const titleLine = nav.slice(nav.indexOf("<!-- The sidebar's half of the window's title line"), at);
+	expect(titleLine).not.toContain("shell_new_chat");
+});
+
+// The All · Chats · Spaces switch stays, in the sidebar's half of the title line, where Call history and New chat were.
+// The line has little room: the picked option shows its words, the others their icon, named for a screen reader and
+// by their tooltip. The dot for an unread side that isn't listed goes with it.
+describe("the sidebar's filter", () => {
+	const filter = readFileSync(join(import.meta.dir, "SidebarFilterSwitch.svelte"), "utf8");
+
+	test("is in the title line, among its actions, before Hide sidebar", () => {
+		const titleLine = nav.slice(
+			nav.indexOf("<!-- The sidebar's half of the window's title line"),
+			nav.indexOf("data-new-chat"),
+		);
+		const actions = titleLine.slice(titleLine.indexOf('<div class="titlebar-actions'));
+		expect(actions).toMatch(
+			/<SidebarFilterSwitch options=\{filterOptions\} bind:value=\{sidebar\.filter\} label=\{t\("shell_sidebar_filter"\)\} \/>/,
+		);
+		expect(actions.indexOf("<SidebarFilterSwitch")).toBeLessThan(actions.indexOf('t("shell_hide_sidebar")'));
+		// Its room can shrink, so a narrow sidebar clips the picked option's words rather than the line.
+		expect(actions).toMatch(/^<div class="titlebar-actions flex min-w-0 shrink /);
+		expect(nav).not.toContain("<Segmented");
+	});
+
+	test("shows the picked option's words, and the others' icons, named", () => {
+		expect(filter).toContain("aria-label={dot ? `${option.label}, ${dot}` : option.label}");
+		expect(filter).toContain("title={option.title}");
+		expect(filter).toContain('{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}');
+		expect(filter).toContain("<RadioGroup.Root");
+	});
+
+	test("marks the side that isn't listed while something there is unread", () => {
+		expect(nav).toContain('filter.value === "chats" && sidebar.filter === "spaces" && unreadChats');
+		expect(nav).toContain('filter.value === "spaces" && sidebar.filter === "chats" && unreadRooms');
+		// Its words are in the option's name (SidebarFilterSwitch.test.ts): a radio's children are presentational.
+		expect(filter).toMatch(/\{#if dot\}\s*<span[^>]*aria-hidden="true"/);
+	});
+});
+
+// The profile row is the last of the sidebar's foot, and stands beside the message box across the column's edge as
+// its equal: the same line over each, the same room over and under (8 px and 14 px), and the same 48 px.
+test("the profile row is the foot's last row, level with the message box", () => {
+	const foot = nav.slice(nav.indexOf("<!-- The sidebar's bottom (S-07)"), nav.indexOf("</nav>"));
+	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
+	expect(order.every((at) => at !== -1)).toBe(true);
+	expect(order).toEqual([...order].sort((x, y) => x - y));
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*\{\/if\}\s*<\/div>$/);
+	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
+	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
+	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
+	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
+	for (const bar of [footBar, chatBar]) {
+		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
+		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
+	}
+});
+
 // Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
 // second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
 // over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
@@ -254,4 +322,33 @@ test("a hidden sidebar leaves its profile row to the folded edge", () => {
 	}
 	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
 	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
+});
+
+// Call history went from the title line, where it was under every filter, to a row under Friends, which the Spaces
+// filter leaves out with the rest of the Chats: nothing opened it there. Under that filter its row stands over the
+// Spaces; under All and Chats it stays under Friends, once.
+test("Call history has its row under every filter", () => {
+	const rows = (filter: "all" | "chats" | "spaces") => {
+		sidebar.filter = filter;
+		const { body } = render(SpaceNav, {
+			props: {
+				guilds: [],
+				onSpaceSelect: () => {},
+				onRoomSelect: () => {},
+				onFriendsSelect: () => {},
+				onConversationSelect: () => {},
+				onNewGroup: () => {},
+				onOpenSwitcher: () => {},
+				onFriend: () => {},
+			},
+		});
+		return body.match(/data-call-history/g)?.length ?? 0;
+	};
+	try {
+		expect(rows("all")).toBe(1);
+		expect(rows("chats")).toBe(1);
+		expect(rows("spaces")).toBe(1);
+	} finally {
+		sidebar.filter = "all";
+	}
 });
