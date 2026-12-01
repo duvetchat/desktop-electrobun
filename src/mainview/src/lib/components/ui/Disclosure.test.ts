@@ -33,7 +33,7 @@ describe("the disclosure", () => {
 	// lands in the middle of the tree, over a channel's unread dot.
 	test("keeps its actions on the header row, not stretched over an open panel", () => {
 		const opened = html({ open: true, actions });
-		const headerAt = opened.indexOf('<div class="relative flex items-center">');
+		const headerAt = opened.indexOf('<div class="group/head relative flex items-center">');
 		const menu = opened.indexOf("absolute inset-y-0");
 		const panelAt = opened.indexOf("<div id=");
 		expect(headerAt).toBeGreaterThan(-1);

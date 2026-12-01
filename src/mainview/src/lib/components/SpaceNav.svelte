@@ -270,8 +270,9 @@
 
 	function visibleTreeRows(): HTMLElement[] {
 		if (!treeEl) return [];
+		// A row under a fold that is closing is still drawn while it slides away, and inert: no row to stop at.
 		return [...treeEl.querySelectorAll<HTMLElement>('[role="treeitem"]')].filter(
-			(row) => row.offsetParent !== null && !row.hasAttribute("disabled"),
+			(row) => row.offsetParent !== null && !row.hasAttribute("disabled") && !row.closest("[inert]"),
 		);
 	}
 
@@ -537,7 +538,7 @@
 	<li role="none">
 		<ContextMenu>
 			{#snippet target(props)}
-				<div {...props} class="group/space relative">
+				<div {...props} class="relative">
 					<Disclosure
 						id={`space-${guild.id}`}
 						level={1}
@@ -547,7 +548,7 @@
 						onOpenChange={(next) => expandSpace(guild.id, next)}
 						tabindex={treeFocus.id === rowId ? 0 : -1}
 						onfocus={() => (treeFocus.id = rowId)}
-						class="hover:bg-duvet-sb-hover flex h-9 w-full items-center gap-[7px] rounded-[10px] pr-10 pl-1.5 text-left transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
+						class="hover:bg-duvet-sb-hover flex h-9 w-full items-center gap-[7px] rounded-[10px] pr-[38px] pl-1.5 text-left transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
 						data-jump
 						aria-current={isSelected ? "true" : undefined}
 						title={open ? t("shell_space_fold", { name: guild.name }) : t("shell_space_unfold", { name: guild.name })}
@@ -576,7 +577,8 @@
 									<span class="bg-duvet-alive size-[7px] rounded-full"></span>{formatNumber(news.inVoice)}
 								</span>
 							{/if}
-							{#if news?.mentions}
+							<!-- Folded, the Space says what its rooms have: open, the rooms say it themselves. -->
+							{#if news?.mentions && !open}
 								{@render mentionChip(news.mentions)}
 							{:else if news?.unread && !open}
 								<span class="bg-duvet-ink size-[7px] shrink-0 rounded-full" role="img" aria-label={t("shell_unread")}
@@ -584,14 +586,15 @@
 							{/if}
 						{/snippet}
 						{#snippet actions()}
+							<!-- Always shown, as the arrow is: at the row's end, 4 px in, under the Spaces' head's Join or
+							     create. The arrow stands under its Collapse all: its middle 44 px from the end (pr-[38px]
+							     and its 12 px). -->
 							<Menu align="start" label={t("shell_space_menu")}>
 								{#snippet trigger(menuProps)}
 									<button
 										{...menuProps}
 										type="button"
-										class="{iconButtonClass(
-											'sm',
-										)} opacity-0 group-focus-within/space:opacity-100 group-hover/space:opacity-100 data-[state=open]:opacity-100"
+										class="{iconButtonClass('sm')} mr-1"
 										aria-label={t("shell_space_options", { name: guild.name })}
 										title={t("shell_space_menu")}
 									>
@@ -837,7 +840,7 @@
 				<!-- Spaces (S-06): each a tree under its row. Pinned ones first, then those with news; the quiet ones under
 				     their own row, which folds them. -->
 				{#if sidebar.filter !== "chats"}
-					<section class="group/spaces flex flex-col" aria-label={t("shell_spaces")}>
+					<section class="flex flex-col" aria-label={t("shell_spaces")}>
 						<div class="flex h-[30px] items-end justify-between pr-1 pb-0.5 pl-2.5">
 							<h3 class="text-duvet-ink2 text-[11.5px] font-semibold select-none">{t("shell_spaces")}</h3>
 							<div class="flex items-center gap-px">
@@ -847,7 +850,7 @@
 											{...props}
 											size="sm"
 											label={t("shell_collapse_all")}
-											class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
+											class="-mb-1"
 											onclick={collapseEverything}
 										>
 											<CollapseAllIcon size={14} />
@@ -860,7 +863,7 @@
 											{...props}
 											size="sm"
 											label={t("shell_join_or_create_space")}
-											class="-mb-1 opacity-0 group-focus-within/spaces:opacity-100 group-hover/spaces:opacity-100"
+											class="-mb-1"
 											onclick={() => (showAddSpace = true)}
 										>
 											<PlusIcon size={14} />

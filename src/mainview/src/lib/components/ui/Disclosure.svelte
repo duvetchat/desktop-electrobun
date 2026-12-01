@@ -23,6 +23,7 @@
 		header,
 		children,
 		actions = undefined,
+		actionsClass = "",
 		id = uid,
 		tabindex = level === undefined ? 0 : -1,
 		...rest
@@ -46,6 +47,8 @@
 		children?: Snippet;
 		/** Controls that sit on the header's end without becoming part of its button (a Space's menu, say). */
 		actions?: Snippet;
+		/** More classes for what holds the actions: one that shows only under the pointer takes no press until then. */
+		actionsClass?: string;
 	} = $props();
 
 	let uncontrolledOpen = $state(untrack(() => defaultOpen));
@@ -82,8 +85,9 @@
 </script>
 
 <div class="relative">
-	<!-- The actions ride on the header row alone: the panel is a sibling, so an open tree doesn't stretch them over it. -->
-	<div class="relative flex items-center">
+	<!-- The actions ride on the header row alone: the panel is a sibling, so an open tree doesn't stretch them over it.
+	     The row is a group (`group/head`), so what shows only under the pointer shows for this row's, not its tree's. -->
+	<div class="group/head relative flex items-center">
 		<button
 			{...rest}
 			bind:this={button}
@@ -117,7 +121,7 @@
 			{/if}
 		</button>
 		{#if actions}
-			<div class="absolute inset-y-0 right-0 z-10 flex items-center">{@render actions()}</div>
+			<div class="absolute inset-y-0 right-0 z-10 flex items-center {actionsClass}">{@render actions()}</div>
 		{/if}
 	</div>
 	{#if open}
