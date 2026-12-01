@@ -37,7 +37,8 @@ const run = (cmd: string, args: string[]) => {
 	if (r.status !== 0) process.exit(r.status ?? 1);
 };
 
-// Notarization needs every Mach-O signed; Electrobun 1.15.1's signer only walks Contents/MacOS.
+// Notarization needs every Mach-O signed; Electrobun 1.15.1's signer only walks Contents/MacOS. The release's build is
+// given no Developer ID: scripts/notarize-macos.ts signs these in the app after it's built (#738).
 const identity = process.env.ELECTROBUN_DEVELOPER_ID;
 const sign = identity && process.env.ELECTROBUN_BUILD_ENV !== "dev";
 const signLibrary = (out: string) => {
