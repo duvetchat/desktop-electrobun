@@ -50,6 +50,9 @@ describe("the focus outline", () => {
 			"lib/components/MembersButton.svelte": 1,
 			"lib/components/MessageSearch.svelte": 1,
 			"lib/components/PinnedMessages.svelte": 1,
+			// The profile row's voice panel takes the focus itself as it opens (tabindex -1): on its first button, the
+			// button's tooltip would open over the panel.
+			"lib/components/ProfileControls.svelte": 1,
 			"lib/components/ui/Dialog.svelte": 1,
 			"lib/components/ui/Popover.svelte": 1,
 			"lib/components/ui/Sheet.svelte": 1,
