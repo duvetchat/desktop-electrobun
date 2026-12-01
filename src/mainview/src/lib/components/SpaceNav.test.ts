@@ -245,7 +245,7 @@ describe("the sidebar's filter", () => {
 	});
 
 	test("shows the picked option's words, and the others' icons, named", () => {
-		expect(filter).toContain("aria-label={option.label}");
+		expect(filter).toContain("aria-label={dot ? `${option.label}, ${dot}` : option.label}");
 		expect(filter).toContain("title={option.title}");
 		expect(filter).toContain('{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}');
 		expect(filter).toContain("<RadioGroup.Root");
@@ -254,7 +254,8 @@ describe("the sidebar's filter", () => {
 	test("marks the side that isn't listed while something there is unread", () => {
 		expect(nav).toContain('filter.value === "chats" && sidebar.filter === "spaces" && unreadChats');
 		expect(nav).toContain('filter.value === "spaces" && sidebar.filter === "chats" && unreadRooms');
-		expect(filter).toMatch(/\{#if option\.dot && !picked\}\s*<span[^>]*role="img"\s*aria-label=\{option\.dot\}/);
+		// Its words are in the option's name (SidebarFilterSwitch.test.ts): a radio's children are presentational.
+		expect(filter).toMatch(/\{#if dot\}\s*<span[^>]*aria-hidden="true"/);
 	});
 });
 

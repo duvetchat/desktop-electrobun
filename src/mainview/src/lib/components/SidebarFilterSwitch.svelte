@@ -38,9 +38,11 @@
 >
 	{#each options as option (option.value)}
 		{@const picked = option.value === value}
+		{@const dot = picked ? null : (option.dot ?? null)}
+		<!-- A radio's children are presentational: a screen reader reads its name alone, so the dot's words are in it. -->
 		<RadioGroup.Item
 			value={option.value}
-			aria-label={option.label}
+			aria-label={dot ? `${option.label}, ${dot}` : option.label}
 			title={option.title}
 			class="relative flex h-[26px] items-center rounded-lg text-[12.5px] leading-none font-semibold transition-colors duration-[120ms] motion-reduce:transition-none {FOCUS_RING_INSET} {picked
 				? 'bg-duvet-seg-thumb shadow-duvet-control text-duvet-ink min-w-0 gap-1.5 pr-2.5 pl-2'
@@ -48,11 +50,10 @@
 		>
 			<option.icon size={15} class="shrink-0" />
 			{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}
-			{#if option.dot && !picked}
+			{#if dot}
 				<span
 					class="bg-duvet-accent pointer-events-none absolute top-1 right-1 size-[5px] rounded-full"
-					role="img"
-					aria-label={option.dot}
+					aria-hidden="true"
 				></span>
 			{/if}
 		</RadioGroup.Item>
