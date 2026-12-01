@@ -181,3 +181,15 @@ describe("the split of the user's panel", () => {
 		expect(status).toContain("onclick={actions.openPlace}");
 	});
 });
+
+// The profile row and the message box's field stand side by side across the sidebar's edge: both are 48 px, the row's
+// avatar 36 px, the field one line of its text (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with 7.
+test("the profile row is 48 px, as tall as the message box's field with one line", () => {
+	expect(row).toMatch(/<StatusMenu\s+class="[^"]*\bh-12\b/);
+	expect(row).toContain("<Avatar size={36}");
+	const box = source("ChatInput");
+	expect(box).toMatch(/class="bg-duvet-card pointer-events-auto flex min-h-12 /);
+	expect(box).toMatch(/contenteditable="true"[^]*?\bpy-\[12\.4px\] text-\[16px\] leading-\[1\.45\]/);
+	expect(box.match(/my-\[7px\] grid size-\[34px\]/g)).toHaveLength(8);
+	expect(box).not.toContain("my-1 grid size-[34px]");
+});
