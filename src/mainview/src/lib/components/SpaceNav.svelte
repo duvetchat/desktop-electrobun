@@ -91,7 +91,7 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import Popover from "$lib/components/ui/Popover.svelte";
-	import Segmented from "$lib/components/ui/Segmented.svelte";
+	import SidebarFilterSwitch from "$lib/components/SidebarFilterSwitch.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
 	import {
@@ -489,9 +489,20 @@
 		{ value: "chats", label: "shell_chats", title: "shell_filter_chats_title", icon: MessageCircleIcon },
 		{ value: "spaces", label: "shell_spaces", title: "shell_filter_spaces_title", icon: LayoutGridIcon },
 	];
-	// The switch's choices in the language of the moment.
+	// The switch's choices in the language of the moment. A dot marks the side that isn't listed while something there
+	// is unread.
 	const filterOptions = $derived(
-		FILTERS.map((filter) => ({ ...filter, label: t(filter.label), title: t(filter.title) })),
+		FILTERS.map((filter) => ({
+			...filter,
+			label: t(filter.label),
+			title: t(filter.title),
+			dot:
+				filter.value === "chats" && sidebar.filter === "spaces" && unreadChats
+					? t("shell_unread_chats")
+					: filter.value === "spaces" && sidebar.filter === "chats" && unreadRooms
+						? t("shell_unread_rooms")
+						: null,
+		})),
 	);
 
 	const rowFocus = FOCUS_RING_INSET;
@@ -638,7 +649,7 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Hide sidebar. -->
+	     elsewhere; room that drags the window; then the All · Chats · Spaces switch and Hide sidebar. -->
 	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if shell.chrome === "mac"}
 			<WindowControls side="start" />
@@ -649,7 +660,9 @@
 			</span>
 		{/if}
 		<DragRegion class="h-full flex-1" />
-		<div class="titlebar-actions flex shrink-0 items-center gap-px">
+		<div class="titlebar-actions flex min-w-0 shrink items-center gap-1">
+			<!-- What the sidebar lists: Chats and Spaces, or one of them alone. -->
+			<SidebarFilterSwitch options={filterOptions} bind:value={sidebar.filter} label={t("shell_sidebar_filter")} />
 			{#if onHideSidebar}
 				<Tooltip text={t("shell_hide_sidebar")} keys={sidebarKeys}>
 					{#snippet trigger(props)}
@@ -960,9 +973,11 @@
 		</div>
 	</div>
 
-	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, the
-	     profile row with the user's own controls, and the All · Chats · Spaces switch. -->
-	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-1 pb-2.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
+	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, and the
+	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
+	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
+	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). -->
+	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
 		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
 		     nothing plays. -->
 		<VoiceNoteBar />
@@ -975,29 +990,6 @@
 			</div>
 		{/if}
 		<ProfileRow />
-		<div class="relative">
-			<Segmented
-				options={filterOptions}
-				bind:value={sidebar.filter}
-				label={t("shell_sidebar_filter")}
-				align="start"
-				class="w-full"
-			/>
-			<!-- A dot marks the side that isn't listed while something there is unread. -->
-			{#if sidebar.filter === "spaces" && unreadChats}
-				<span
-					class="bg-duvet-accent pointer-events-none absolute top-1.5 left-[calc(66.666%-12px)] size-[5px] rounded-full"
-					role="img"
-					aria-label={t("shell_unread_chats")}
-				></span>
-			{:else if sidebar.filter === "chats" && unreadRooms}
-				<span
-					class="bg-duvet-accent pointer-events-none absolute top-1.5 right-[9px] size-[5px] rounded-full"
-					role="img"
-					aria-label={t("shell_unread_rooms")}
-				></span>
-			{/if}
-		</div>
 	</div>
 </nav>
 

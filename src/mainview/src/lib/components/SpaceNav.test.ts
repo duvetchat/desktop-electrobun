@@ -222,3 +222,56 @@ test("New chat is a button over the search field, not an icon in the title line"
 	const titleLine = nav.slice(nav.indexOf("<!-- The sidebar's half of the window's title line"), at);
 	expect(titleLine).not.toContain("shell_new_chat");
 });
+
+// The All · Chats · Spaces switch stays, in the sidebar's half of the title line, where Call history and New chat were.
+// The line has little room: the picked option shows its words, the others their icon, named for a screen reader and
+// by their tooltip. The dot for an unread side that isn't listed goes with it.
+describe("the sidebar's filter", () => {
+	const filter = readFileSync(join(import.meta.dir, "SidebarFilterSwitch.svelte"), "utf8");
+
+	test("is in the title line, among its actions, before Hide sidebar", () => {
+		const titleLine = nav.slice(
+			nav.indexOf("<!-- The sidebar's half of the window's title line"),
+			nav.indexOf("data-new-chat"),
+		);
+		const actions = titleLine.slice(titleLine.indexOf('<div class="titlebar-actions'));
+		expect(actions).toMatch(
+			/<SidebarFilterSwitch options=\{filterOptions\} bind:value=\{sidebar\.filter\} label=\{t\("shell_sidebar_filter"\)\} \/>/,
+		);
+		expect(actions.indexOf("<SidebarFilterSwitch")).toBeLessThan(actions.indexOf('t("shell_hide_sidebar")'));
+		// Its room can shrink, so a narrow sidebar clips the picked option's words rather than the line.
+		expect(actions).toMatch(/^<div class="titlebar-actions flex min-w-0 shrink /);
+		expect(nav).not.toContain("<Segmented");
+	});
+
+	test("shows the picked option's words, and the others' icons, named", () => {
+		expect(filter).toContain("aria-label={option.label}");
+		expect(filter).toContain("title={option.title}");
+		expect(filter).toContain('{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}');
+		expect(filter).toContain("<RadioGroup.Root");
+	});
+
+	test("marks the side that isn't listed while something there is unread", () => {
+		expect(nav).toContain('filter.value === "chats" && sidebar.filter === "spaces" && unreadChats');
+		expect(nav).toContain('filter.value === "spaces" && sidebar.filter === "chats" && unreadRooms');
+		expect(filter).toMatch(/\{#if option\.dot && !picked\}\s*<span[^>]*role="img"\s*aria-label=\{option\.dot\}/);
+	});
+});
+
+// The profile row is the last of the sidebar's foot, and stands beside the message box across the column's edge as
+// its equal: the same line over each, the same room over and under (8 px and 14 px), and the same 48 px.
+test("the profile row is the foot's last row, level with the message box", () => {
+	const foot = nav.slice(nav.indexOf("<!-- The sidebar's bottom (S-07)"), nav.indexOf("</nav>"));
+	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
+	expect(order.every((at) => at !== -1)).toBe(true);
+	expect(order).toEqual([...order].sort((x, y) => x - y));
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*<\/div>$/);
+	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
+	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
+	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
+	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
+	for (const bar of [footBar, chatBar]) {
+		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
+		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
+	}
+});
