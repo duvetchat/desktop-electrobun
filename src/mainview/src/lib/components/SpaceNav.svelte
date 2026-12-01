@@ -524,6 +524,44 @@
 	<h3 class="text-duvet-ink2 flex h-[30px] items-end px-2.5 pb-0.5 text-[11.5px] font-semibold select-none">{title}</h3>
 {/snippet}
 
+<!-- Call history: the user's calls, in a panel beside the column. A row under Friends, where the title line had its
+     icon; under the Spaces filter, which leaves the Chats out, over the Spaces, so it opens under every filter. -->
+{#snippet callHistoryRow()}
+	<Popover bind:open={callsOpen} side="right" align="start" label={t("shell_call_history")} class="w-[360px]">
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
+				{callsOpen ? 'bg-duvet-sb-hover' : 'hover:bg-duvet-sb-hover'}"
+				data-jump
+				data-call-history
+			>
+				<span
+					class="bg-duvet-secondary-fill text-duvet-accent-text rounded-tile grid size-8 shrink-0 place-items-center"
+				>
+					<HistoryIcon class="size-4" />
+				</span>
+				<span class="min-w-0 flex-1 truncate">{t("shell_call_history")}</span>
+			</button>
+		{/snippet}
+		<div class="flex max-h-[min(70vh,560px)] flex-col">
+			<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
+				{t("shell_call_history")}
+			</h2>
+			<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
+			<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+				<CallHistory
+					onOpen={(link) => {
+						callsOpen = false;
+						if (onOpenMessage) onOpenMessage(link);
+					}}
+				/>
+			</div>
+		</div>
+	</Popover>
+{/snippet}
+
 <!-- A Space's menu, the same from its … button and from a right click on its row. -->
 {#snippet spaceMenuItems(guild: Guild)}
 	<!-- By place: a translation may give two of them the same words. -->
@@ -823,44 +861,12 @@
 								>
 							{/if}
 						</button>
-						<!-- Call history, a row under Friends where the title line had its icon: the user's calls, in a panel
-						     beside the column. -->
-						<Popover bind:open={callsOpen} side="right" align="start" label={t("shell_call_history")} class="w-[360px]">
-							{#snippet trigger(props)}
-								<button
-									{...props}
-									type="button"
-									class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
-									{callsOpen ? 'bg-duvet-sb-hover' : 'hover:bg-duvet-sb-hover'}"
-									data-jump
-									data-call-history
-								>
-									<span
-										class="bg-duvet-secondary-fill text-duvet-accent-text rounded-tile grid size-8 shrink-0 place-items-center"
-									>
-										<HistoryIcon class="size-4" />
-									</span>
-									<span class="min-w-0 flex-1 truncate">{t("shell_call_history")}</span>
-								</button>
-							{/snippet}
-							<div class="flex max-h-[min(70vh,560px)] flex-col">
-								<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
-									{t("shell_call_history")}
-								</h2>
-								<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
-								<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-									<CallHistory
-										onOpen={(link) => {
-											callsOpen = false;
-											if (onOpenMessage) onOpenMessage(link);
-										}}
-									/>
-								</div>
-							</div>
-						</Popover>
+						{@render callHistoryRow()}
 						<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded={sidebar.filter === "all"} {mac} />
 					</section>
 				{/if}
+
+				{#if sidebar.filter === "spaces"}{@render callHistoryRow()}{/if}
 
 				<!-- Spaces (S-06): each a tree under its row. Pinned ones first, then those with news; the quiet ones under
 				     their own row, which folds them. -->

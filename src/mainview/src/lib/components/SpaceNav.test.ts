@@ -15,6 +15,7 @@ Object.assign(globalThis, {
 	$effect: Object.assign(() => {}, { root: () => () => {} }),
 });
 const { currentUser, gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { sidebar } = await import("$lib/stores/sidebar.svelte");
 const { default: SpaceNav } = await import("./SpaceNav.svelte");
 
 const nav = readFileSync(join(import.meta.dir, "SpaceNav.svelte"), "utf8");
@@ -321,4 +322,33 @@ test("a hidden sidebar leaves its profile row to the folded edge", () => {
 	}
 	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
 	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
+});
+
+// Call history went from the title line, where it was under every filter, to a row under Friends, which the Spaces
+// filter leaves out with the rest of the Chats: nothing opened it there. Under that filter its row stands over the
+// Spaces; under All and Chats it stays under Friends, once.
+test("Call history has its row under every filter", () => {
+	const rows = (filter: "all" | "chats" | "spaces") => {
+		sidebar.filter = filter;
+		const { body } = render(SpaceNav, {
+			props: {
+				guilds: [],
+				onSpaceSelect: () => {},
+				onRoomSelect: () => {},
+				onFriendsSelect: () => {},
+				onConversationSelect: () => {},
+				onNewGroup: () => {},
+				onOpenSwitcher: () => {},
+				onFriend: () => {},
+			},
+		});
+		return body.match(/data-call-history/g)?.length ?? 0;
+	};
+	try {
+		expect(rows("all")).toBe(1);
+		expect(rows("chats")).toBe(1);
+		expect(rows("spaces")).toBe(1);
+	} finally {
+		sidebar.filter = "all";
+	}
 });
