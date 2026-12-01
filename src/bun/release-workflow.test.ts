@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { builtinModules } from "node:module";
 import { join } from "node:path";
 
 // .github/workflows/release.yml (#456, #590): each system's stable build, published on a tag, and the test channel, by
-// hand. Electrobun builds only for the system it runs on, so each system has a job of its own on its runner.
+// hand. Electrobun builds only for the system it runs on, so each system has a job of its own on its runner, and a job
+// after it on the same runner that signs and publishes what it built (#458).
 const workflow: unknown = Bun.YAML.parse(
 	await Bun.file(new URL("../../.github/workflows/release.yml", import.meta.url)).text(),
 );
@@ -38,6 +40,24 @@ const APPLE_SECRETS = [
 	"APPLE_APP_PASSWORD",
 	"APPLE_TEAM_ID",
 ];
+// Each stable build's job, and the job after it that signs and publishes what it built (#458).
+const SYSTEMS = ["windows", "linux", "macos"];
+
+/** What a file imports, itself and through this repository's files, from outside them but Node's and Bun's own
+ *  modules: what Bun, with no node_modules and its auto-install off, can't load. */
+async function packagesOf(file: string): Promise<string[]> {
+	const built = await Bun.build({
+		entrypoints: [join(import.meta.dir, "..", "..", file)],
+		target: "bun",
+		packages: "external",
+	});
+	if (!built.success) throw new AggregateError(built.logs, `${file} doesn't build`);
+	const [output] = built.outputs;
+	if (!output) throw new Error(`${file} built nothing`);
+	const imports = new Bun.Transpiler({ loader: "js" }).scanImports(await output.text());
+	// Bun lists its own (bun, bun:ffi) and Node's by their bare names (fs).
+	return imports.map((each) => each.path).filter((path) => !path.startsWith("node:") && !builtinModules.includes(path));
+}
 
 describe("the release workflow", () => {
 	test("Linux's stable job runs Windows' steps, on GitHub's Ubuntu runner, for a tag alone, once Linux is turned on", () => {
@@ -52,18 +72,26 @@ describe("the release workflow", () => {
 		expect(linuxIf).toBe("github.event_name == 'push' && vars.RELEASE_LINUX == 'true'");
 	});
 
-	test("the signing key and the releases' token reach the stable jobs alone, and Apple's the macOS one", () => {
-		const stable = ["secrets.DESKTOP_UPDATE_SIGNING_KEY", "secrets.RELEASES_TOKEN"];
-		expect(secrets(job("windows"))).toEqual(stable);
-		expect(secrets(job("linux"))).toEqual(stable);
-		expect(secrets(job("macos"))).toEqual([...stable, ...APPLE_SECRETS.map((name) => `secrets.${name}`)].sort());
+	test("the signing key and the releases' token reach the sign jobs alone, and Apple's the macOS build", () => {
+		// A build's `bun install` runs its dependencies' install scripts (#458).
+		expect(secrets(job("windows"))).toEqual([]);
+		expect(secrets(job("linux"))).toEqual([]);
+		expect(secrets(job("macos"))).toEqual(APPLE_SECRETS.map((name) => `secrets.${name}`).sort());
+		for (const system of SYSTEMS) {
+			expect(secrets(job(`${system}-sign`))).toEqual(["secrets.DESKTOP_UPDATE_SIGNING_KEY", "secrets.RELEASES_TOKEN"]);
+		}
 		// The test channel builds any branch it's given.
 		expect(secrets(job("test-channel"))).toEqual([]);
+		expect(secrets(job("test-channel-publish"))).toEqual([]);
 		expect(Object.keys(typeof jobs === "object" && jobs !== null ? jobs : {}).sort()).toEqual([
 			"linux",
+			"linux-sign",
 			"macos",
+			"macos-sign",
 			"test-channel",
+			"test-channel-publish",
 			"windows",
+			"windows-sign",
 		]);
 		// Each of Apple's in the steps that need it alone: the gate, the certificate's keychain, the build's notarization.
 		const holding = (secret: string) =>
@@ -76,6 +104,114 @@ describe("the release workflow", () => {
 			expect(holding(secret)).toEqual([GATE, "bun run build:stable"]);
 		}
 	});
+
+	// The key and the token are in a job that installs nothing (#458), on its build's runner, as the scripts name the files
+	// after the system they run on and the artifact is named after the runner's.
+	test("each stable build hands its artifacts to a job on its system that signs and publishes them, and installs nothing", () => {
+		const action = (of: string, name: string) =>
+			steps(of).find((each) => typeof each.uses === "string" && each.uses.startsWith(`${name}@`));
+		for (const system of SYSTEMS) {
+			expect(steps(system).at(-1)).toEqual({
+				name: "The build, to its sign job",
+				uses: expect.stringMatching(/^actions\/upload-artifact@/),
+				with: {
+					name: "stable-${{ runner.os }}",
+					path: "artifacts/",
+					"if-no-files-found": "error",
+					"retention-days": 1,
+				},
+			});
+			const { needs, "runs-on": runner, if: when, ...sign } = job(`${system}-sign`);
+			expect(needs).toBe(system);
+			expect(runner).toBe(job(system)["runs-on"]);
+			expect(when).toBe(job(system).if);
+			expect(sign).toEqual({
+				"timeout-minutes": 15,
+				steps: [
+					{ uses: action(system, "actions/checkout")?.uses },
+					// The Bun the build ran.
+					action(system, "oven-sh/setup-bun"),
+					{
+						name: "The build, from its job",
+						uses: expect.stringMatching(/^actions\/download-artifact@/),
+						with: { name: "stable-${{ runner.os }}", path: "artifacts" },
+					},
+					{
+						name: "Sign the update",
+						run: "bun --no-install scripts/sign-update.ts",
+						env: { DESKTOP_UPDATE_SIGNING_KEY: "${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}" },
+					},
+					{
+						name: "Publish to duvetchat/releases",
+						run: "bun --no-install scripts/publish-release.ts",
+						env: { GH_TOKEN: "${{ secrets.RELEASES_TOKEN }}" },
+					},
+				],
+			});
+		}
+	});
+
+	// The sign jobs run them with no node_modules and Bun's auto-install off, so a package one of them came to import
+	// would stop a release once it's built: CI stops it first.
+	test("the scripts the sign jobs run import no package", async () => {
+		expect(await packagesOf("scripts/sign-update.ts")).toEqual([]);
+		expect(await packagesOf("scripts/publish-release.ts")).toEqual([]);
+		// The check sees a package where there's one.
+		expect(await packagesOf("src/bun/native-library.ts")).toEqual(["electrobun/bun"]);
+	});
+
+	// What the release builds is signed: a tag moved upstream can't change what runs.
+	test("every action is pinned by commit", () => {
+		const uses = Object.keys(typeof jobs === "object" && jobs !== null ? jobs : {}).flatMap((name) =>
+			steps(name).flatMap((each) => (each.uses === undefined ? [] : [each.uses])),
+		);
+		expect(uses.length).toBeGreaterThan(0);
+		for (const each of uses) expect(each).toMatch(/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/);
+	});
+
+	// It builds any branch it's given, whose code, and its dependencies' install scripts, run in its build job alone
+	// (#458).
+	test("the test channel's build gets no token that writes, and the job that publishes it runs nothing of the branch", () => {
+		expect(field(workflow, "permissions")).toEqual({ contents: "read" });
+		expect(job("test-channel").permissions).toBeUndefined();
+		expect(steps("test-channel").at(-1)).toEqual({
+			name: "The build, to test-channel-publish",
+			uses: expect.stringMatching(/^actions\/upload-artifact@/),
+			with: { name: "canary", path: "artifacts/", "if-no-files-found": "error", "retention-days": 1 },
+		});
+		const { needs, permissions, "runs-on": runner } = job("test-channel-publish");
+		expect(needs).toBe("test-channel");
+		expect(permissions).toEqual({ contents: "write" });
+		expect(runner).toBe("ubuntu-24.04");
+		// The build it's handed, and gh: no checkout, no Bun.
+		const [download, publish, ...more] = steps("test-channel-publish");
+		expect(more).toEqual([]);
+		expect(download).toEqual({
+			name: "The build, from test-channel",
+			uses: expect.stringMatching(/^actions\/download-artifact@/),
+			with: { name: "canary", path: "artifacts" },
+		});
+		expect(publish?.name).toBe("Into a prerelease of this repository");
+	});
+
+	test.skipIf(process.platform === "win32")(
+		"test-channel-publish takes a commit's full SHA from test-channel, or publishes nothing",
+		() => {
+			const publish = step("test-channel-publish", "Into a prerelease of this repository");
+			expect(publish.env?.SHA).toBe("${{ needs.test-channel.outputs.sha }}");
+			// gh and ls as bash functions: the step stops before gh, or gets to the stand-in.
+			const run = (sha: string) =>
+				Bun.spawnSync(["bash", "-c", `gh() { exit 99; }; ls() { :; }; ${publish.run ?? ""}`], {
+					env: { PATH: process.env.PATH ?? "", SHA: sha },
+				});
+			expect(run("0de2e86e0de2e86e0de2e86e0de2e86e0de2e86e").exitCode).toBe(99);
+			for (const sha of ["", "dev", "0de2e86", `$(exit 99)${"a".repeat(40)}`, `${"a".repeat(40)}\n`]) {
+				const refused = run(sha);
+				expect(refused.exitCode).toBe(1);
+				expect(refused.stdout.toString()).toContain("test-channel named no commit");
+			}
+		},
+	);
 
 	// Only a signed and notarized build reaches desktop-stable (PLAN-E2E-PLATAFORMAS.md, «Restricciones globales»).
 	test("macOS's stable job runs Windows' steps with Apple's among them, on GitHub's macOS runner, for a tag alone, once macOS is turned on", () => {

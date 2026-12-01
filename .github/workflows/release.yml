@@ -3,17 +3,25 @@ name: Release
 # The desktop's builds, on GitHub's runners: Electrobun builds only for the system it runs on.
 #   - A tag v<package.json's version> on main publishes that version (#456): each system's stable build, signed and
 #     published to the rolling desktop-stable release of the public duvetchat/releases, where the app's updater and
-#     duvet.chat/download look. The windows job publishes stable-win-x64-*, the linux job stable-linux-x64-* (#590) and
+#     duvet.chat/download look. The windows job builds stable-win-x64-*, the linux job stable-linux-x64-* (#590) and
 #     the macos job stable-macos-arm64-* (#619), with the same steps, macOS's with Apple's signing and notarization among
-#     them; each signed manifest names its platform, so none serves another system, and one system's job failing leaves
-#     the others' releases as they go. Any other tag stops before the build.
+#     them, and each hands its build to a job of its own on the same system (windows-sign, linux-sign, macos-sign), which
+#     signs the update and publishes it (#458). Each signed manifest names its platform, so none serves another system,
+#     and one system's jobs failing leave the others' releases as they go. Any other tag stops before the build.
 #   - By hand (workflow_dispatch), the test channel (PLAN-E2E-CLIENTES.md, Task 34 and Ruling 9): the canary build of
 #     the branch it's given, on the system it's given (Windows, Linux or macOS, unsigned), pointed at the API it's given
 #     (lib/common/common.ts's targets; `local` is a stack on the same computer, at localhost:9876 and localhost:8765, as
-#     docs/e2e-on-windows.md, docs/e2e-on-linux.md and docs/e2e-on-macos.md bring it up), whose installer goes into a
-#     prerelease of this repository with the job's own token. It signs no update and never reaches desktop-stable: a
-#     canary doesn't update itself (src/bun/updates.ts).
+#     docs/e2e-on-windows.md, docs/e2e-on-linux.md and docs/e2e-on-macos.md bring it up), whose installer
+#     test-channel-publish puts into a prerelease of this repository with its job's own token. It signs no update and
+#     never reaches desktop-stable: a canary doesn't update itself (src/bun/updates.ts).
 # Before either builds, the core's library it ships is checked against native/core/SOURCE.json.
+#
+# A job that builds holds neither the update's signing key nor a token that writes (#458): its `bun install` runs every
+# dependency's install scripts, and a process one of them leaves behind could read what a later step of that job is
+# given. The jobs that sign and publish install nothing: they check out the scripts, set Bun up, take the build their
+# build job handed on as an artifact, and run the scripts with `bun --no-install`. The scripts import Node's modules and
+# this repository's files alone (src/bun/release-workflow.test.ts holds them to it), and with no node_modules Bun would
+# otherwise fetch from npm any package one of them came to import.
 on:
   push:
     tags: ["v*"]
@@ -48,7 +56,8 @@ jobs:
     if: github.event_name == 'push'
     runs-on: windows-latest
     timeout-minutes: 30
-    # The actions are pinned by commit, as this job signs: a tag moved upstream can't change what runs here.
+    # The actions are pinned by commit, as what this job builds is signed: a tag moved upstream can't change what runs
+    # here.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,20 +89,47 @@ jobs:
       - run: bun install --frozen-lockfile
         working-directory: src/mainview
       - run: bun run build:stable
-      # ponytail: the key's step runs in the job whose installs ran the dependencies' scripts; a job of its own, handed
-      # the build as an artifact, once the organisation's artifact storage takes one again (#458).
+      # Named after the runner's system, which the sign job runs on too, as the scripts name the files after the system
+      # they run on: so the three systems' builds keep the same steps.
+      - name: The build, to its sign job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The windows job's build, signed and published (#458): the signing key and the releases' token are in this job alone,
+  # which installs nothing.
+  windows-sign:
+    needs: windows
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - name: The build, from its job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts
+      # It first holds the tar's own Resources/version.json to update.json, package.json and the config.
       - name: Sign the update
-        run: bun scripts/sign-update.ts
+        run: bun --no-install scripts/sign-update.ts
         env:
           DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
       - name: Publish to duvetchat/releases
-        run: bun scripts/publish-release.ts
+        run: bun --no-install scripts/publish-release.ts
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
-  # The windows job's steps, on Linux x64 (#590): src/bun/release-workflow.test.ts holds the two jobs to the same ones.
-  # A Linux build carries the core, which no frame may reach before RM1 (#588), so a tag publishes one only once the
-  # repository's RELEASE_LINUX variable says Linux is on (PLAN-E2E-PLATAFORMAS.md's turning on).
+  # The windows job's steps, on Linux x64 (#590): src/bun/release-workflow.test.ts holds the two jobs to the same ones,
+  # and linux-sign to windows-sign. A Linux build carries the core, which no frame may reach before RM1 (#588), so a tag
+  # publishes one only once the repository's RELEASE_LINUX variable says Linux is on (PLAN-E2E-PLATAFORMAS.md's turning
+  # on).
   linux:
     if: github.event_name == 'push' && vars.RELEASE_LINUX == 'true'
     runs-on: ubuntu-24.04
@@ -128,23 +164,47 @@ jobs:
         working-directory: src/mainview
       # stable-linux-x64-Duvet.tar.zst (the update), -Duvet-Setup.tar.gz (the installer) and -update.json.
       - run: bun run build:stable
+      - name: The build, to its sign job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  linux-sign:
+    needs: linux
+    if: github.event_name == 'push' && vars.RELEASE_LINUX == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - name: The build, from its job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts
+      # It first holds the tar's own Resources/version.json to update.json, package.json and the config.
       - name: Sign the update
-        run: bun scripts/sign-update.ts
+        run: bun --no-install scripts/sign-update.ts
         env:
           DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
       - name: Publish to duvetchat/releases
-        run: bun scripts/publish-release.ts
+        run: bun --no-install scripts/publish-release.ts
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
   # The windows job's steps on macOS arm64 (#619), with Apple's among them: Duvet's Developer ID in a keychain of the
   # job's own, which the build signs every binary with, under the hardened runtime, before Apple notarizes the app, its
-  # self-extracting bundle and the .dmg, each stapled. It publishes stable-macos-arm64-*, the .dmg among them.
-  # src/bun/release-workflow.test.ts holds its other steps to the windows job's. Only a signed and notarized build
-  # reaches desktop-stable (PLAN-E2E-PLATAFORMAS.md): without Apple's secrets the job stops before it builds, and a
-  # notarization Apple refuses stops the build, before anything is published. Windows and Linux publish all the same.
-  # A macOS build carries the core, which no frame may reach before RM1 (#588), so a tag publishes one only once the
-  # repository's RELEASE_MACOS variable says macOS is on, as RELEASE_LINUX does for Linux.
+  # self-extracting bundle and the .dmg, each stapled. macos-sign publishes stable-macos-arm64-*, the .dmg among them.
+  # src/bun/release-workflow.test.ts holds its other steps to the windows job's, and macos-sign to windows-sign. Only a
+  # signed and notarized build reaches desktop-stable (PLAN-E2E-PLATAFORMAS.md): without Apple's secrets the job stops
+  # before it builds, and a notarization Apple refuses stops the build, before anything is published. Windows and Linux
+  # publish all the same. A macOS build carries the core, which no frame may reach before RM1 (#588), so a tag publishes
+  # one only once the repository's RELEASE_MACOS variable says macOS is on, as RELEASE_LINUX does for Linux.
   macos:
     if: github.event_name == 'push' && vars.RELEASE_MACOS == 'true'
     runs-on: macos-latest
@@ -230,22 +290,47 @@ jobs:
           ELECTROBUN_APPLEID: ${{ secrets.APPLE_ID }}
           ELECTROBUN_APPLEIDPASS: ${{ secrets.APPLE_APP_PASSWORD }}
           ELECTROBUN_TEAMID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: The build, to its sign job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  macos-sign:
+    needs: macos
+    if: github.event_name == 'push' && vars.RELEASE_MACOS == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.3
+      - name: The build, from its job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-${{ runner.os }}
+          path: artifacts
+      # It first holds the tar's own Resources/version.json to update.json, package.json and the config.
       - name: Sign the update
-        run: bun scripts/sign-update.ts
+        run: bun --no-install scripts/sign-update.ts
         env:
           DESKTOP_UPDATE_SIGNING_KEY: ${{ secrets.DESKTOP_UPDATE_SIGNING_KEY }}
       - name: Publish to duvetchat/releases
-        run: bun scripts/publish-release.ts
+        run: bun --no-install scripts/publish-release.ts
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
 
+  # It builds whatever branch it's given, so it holds the workflow's read-only token alone: test-channel-publish makes
+  # the prerelease (#458).
   test-channel:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ inputs.system == 'linux' && 'ubuntu-24.04' || inputs.system == 'macos' && 'macos-latest' || 'windows-latest' }}
     timeout-minutes: 30
-    # Its token makes this repository's prerelease, and nothing else: it gets no secret of the stable channel's.
-    permissions:
-      contents: write
+    outputs:
+      sha: ${{ steps.built.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -266,16 +351,48 @@ jobs:
       - run: bun run build:canary
         env:
           VITE_DOMAIN_TARGET_ENV: ${{ inputs.target }}
+      - name: The commit it built
+        id: built
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: The build, to test-channel-publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Its token makes this repository's prerelease, and nothing else: it gets no secret of the stable channel's, and runs
+  # nothing of the branch, which it doesn't check out.
+  test-channel-publish:
+    needs: test-channel
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: The build, from test-channel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canary
+          path: artifacts
       # The installer, and the build's update.json, whose hash the installed app's Resources/version.json has.
       - name: Into a prerelease of this repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          # From the job that ran the branch's code, so it's checked before it's used.
+          SHA: ${{ needs.test-channel.outputs.sha }}
           BUILT: ${{ inputs.ref || github.ref_name }}
           SYSTEM: ${{ inputs.system }}
           TARGET: ${{ inputs.target }}
         run: |
-          sha=$(git rev-parse HEAD)
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::test-channel named no commit"
+            exit 1
+          fi
           tag="test-$GITHUB_RUN_NUMBER"
           ls -l artifacts
           case "$SYSTEM" in
@@ -293,7 +410,7 @@ jobs:
               how="$how its data folder." ;;
           esac
           ls -l "${files[@]}"
-          notes="The canary build of $BUILT at $sha, unsigned, talking to the $TARGET target's API and gateway"
+          notes="The canary build of $BUILT at $SHA, unsigned, talking to the $TARGET target's API and gateway"
           notes="$notes (local: localhost:9876 and localhost:8765). $how It never updates itself."
-          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --prerelease --target "$sha" \
-            --title "Test build $GITHUB_RUN_NUMBER: $BUILT (${sha:0:7}, $SYSTEM, $TARGET)" --notes "$notes"
+          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --prerelease --target "$SHA" \
+            --title "Test build $GITHUB_RUN_NUMBER: $BUILT (${SHA:0:7}, $SYSTEM, $TARGET)" --notes "$notes"
