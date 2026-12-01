@@ -436,7 +436,9 @@
 						// Anyone drags a room into a pane; it's reordered here only with ManageChannels in it,
 						// which the API checks.
 						if (canManage) handleDragStartReorder(e, channel.id);
-						e.dataTransfer!.effectAllowed = "move";
+						// A move within the tree (its reorder), and a copy or a move wherever else it lands: the tab
+						// strip and a pane each take what they ask for.
+						e.dataTransfer!.effectAllowed = "copyMove";
 						e.dataTransfer!.setData(
 							"text/plain",
 							JSON.stringify({
