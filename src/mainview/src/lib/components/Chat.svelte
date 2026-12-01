@@ -33,10 +33,15 @@
 		AtSign as AtIcon,
 		Eye as EyeIcon,
 		EyeOff as EyeOffIcon,
+		MessageSquareShare as JumpIcon,
 		Reply as ReplyIcon,
 		Upload as UploadIcon,
 		X as CloseIcon,
 	} from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
+	import { withoutLongPress } from "$lib/default-menu";
 
 	import { onMount, onDestroy, tick, untrack, type Snippet } from "svelte";
 	import ChatInput from "$lib/components/ChatInput.svelte";
@@ -69,7 +74,14 @@
 		updateMessage,
 	} from "$lib/api/messages";
 	import { MessageType } from "$lib/types";
-	import { currentUser, gatewaySpaces, noteOwnTyping, spaceEmojis, spaceStickers } from "$lib/stores.svelte";
+	import {
+		currentUser,
+		gatewaySpaces,
+		jumpToMessageRequest,
+		noteOwnTyping,
+		spaceEmojis,
+		spaceStickers,
+	} from "$lib/stores.svelte";
 	import { navPrefs } from "$lib/nav-prefs.svelte";
 	import { pickerGroups } from "$lib/space-emojis";
 	import { toast } from "$lib/stores/toast.svelte";
@@ -92,7 +104,7 @@
 		type SentDraft,
 	} from "$lib/drafts";
 	import { CANCELLED, chatFileSize, sendFollowed, withoutSending } from "$lib/uploads";
-	import { knowMessage, newestKnownIn } from "$lib/jumps";
+	import { knowMessage, messageIn, newestKnownIn } from "$lib/jumps";
 	import { threadReplyTarget } from "$lib/threads";
 	import { chatRequest, keyboard, leaveMessageBox } from "$lib/keyboard.svelte";
 	import { keptIn } from "$lib/edit-box.svelte";
@@ -268,6 +280,16 @@
 		changeDraft(key, {
 			files: draftOf($chatDrafts, key).files.map((f, i) => (i === index ? withSpoiler(f, !isSpoiler(f.name)) : f)),
 		});
+	}
+
+	// The file of a draft's strip a right-click is on, for its menu (#445): its spoiler toggle and Remove, as its buttons.
+	let fileMenuFor = $state<{ key: string; index: number } | null>(null);
+	function pickFile(e: MouseEvent, key: string): boolean {
+		const at =
+			e.target instanceof Element ? e.target.closest<HTMLElement>("[data-draft-file]")?.dataset.draftFile : null;
+		if (at === undefined || at === null) return false;
+		fileMenuFor = { key, index: Number(at) };
+		return true;
 	}
 	let editingMessageId = $state<string | null>(null);
 	// The edit open here: the one the person opened, else the one this chat keeps from its first save on, whatever
@@ -962,85 +984,145 @@
 		</div>
 	{/if}
 	{#if pending.replyTo}
+		{@const replyTo = pending.replyTo}
 		{@const own = pending.replyTo.author_id === $currentUser?.id}
-		<div class="text-duvet-ink2 flex items-center gap-2 px-1.5 pb-2 text-[12.5px] leading-[1.2]">
-			<ReplyIcon size={14} class="shrink-0" />
-			<span class="shrink-0"
-				><Rich
-					key="chat_reply_to"
-					values={{ own: own ? "yes" : "no", name: authorLabel(pending.replyTo) }}
-					tags={{ b: replyAuthor }}
-				/></span
+		<!-- A right-click shows the message it replies to, and has the bar's @ and its Cancel (#445). As the bar's
+		     buttons, it gives the box the focus back. -->
+		<ContextMenu
+			onCloseAutoFocus={(e) => {
+				e.preventDefault();
+				focus();
+			}}
+		>
+			{#snippet target(props)}
+				<div {...props} class="text-duvet-ink2 flex items-center gap-2 px-1.5 pb-2 text-[12.5px] leading-[1.2]">
+					<ReplyIcon size={14} class="shrink-0" />
+					<span class="shrink-0"
+						><Rich
+							key="chat_reply_to"
+							values={{ own: own ? "yes" : "no", name: authorLabel(replyTo) }}
+							tags={{ b: replyAuthor }}
+						/></span
+					>
+					<span class="font-content min-w-0 flex-1 truncate">{replyTo.content ?? ""}</span>
+					{#if canMention(replyTo)}
+						<!-- Whether the reply mentions the author of the message it replies to -->
+						<button
+							type="button"
+							class="flex h-[26px] shrink-0 items-center gap-0.5 rounded-lg px-1.5 text-[11.5px] font-semibold transition-colors motion-reduce:transition-none {pending.replyMention
+								? 'bg-duvet-accent-tint text-duvet-accent-text'
+								: 'text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink'}"
+							onclick={() => {
+								changeDraft(key, { replyMention: !pending.replyMention });
+								focus();
+							}}
+							aria-pressed={pending.replyMention}
+							aria-label={t("chat_reply_mention_label", { name: authorLabel(replyTo) })}
+							title={pending.replyMention
+								? t("chat_reply_mention_on_hint", { name: authorLabel(replyTo) })
+								: t("chat_reply_mention_off_hint", { name: authorLabel(replyTo) })}
+							><AtIcon size={13} />{pending.replyMention
+								? t("chat_reply_mention_on")
+								: t("chat_reply_mention_off")}</button
+						>
+					{/if}
+					<IconButton
+						label={t("chat_reply_cancel")}
+						title={t("chat_reply_cancel")}
+						size="sm"
+						onclick={() => setReplyIn(key, null)}
+					>
+						<CloseIcon size={14} />
+					</IconButton>
+				</div>
+			{/snippet}
+			<MenuItem
+				icon={JumpIcon}
+				onSelect={() =>
+					jumpToMessageRequest.set({ id: crypto.randomUUID(), ...messageIn({ spaceId, channelId }, replyTo.id) })}
+				>{t("chat_jump_to_message")}</MenuItem
 			>
-			<span class="font-content min-w-0 flex-1 truncate">{pending.replyTo.content ?? ""}</span>
-			{#if canMention(pending.replyTo)}
-				<!-- Whether the reply mentions the author of the message it replies to -->
-				<button
-					type="button"
-					class="flex h-[26px] shrink-0 items-center gap-0.5 rounded-lg px-1.5 text-[11.5px] font-semibold transition-colors motion-reduce:transition-none {pending.replyMention
-						? 'bg-duvet-accent-tint text-duvet-accent-text'
-						: 'text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink'}"
-					onclick={() => {
-						changeDraft(key, { replyMention: !pending.replyMention });
-						focus();
-					}}
-					aria-pressed={pending.replyMention}
-					aria-label={t("chat_reply_mention_label", { name: authorLabel(pending.replyTo) })}
-					title={pending.replyMention
-						? t("chat_reply_mention_on_hint", { name: authorLabel(pending.replyTo) })
-						: t("chat_reply_mention_off_hint", { name: authorLabel(pending.replyTo) })}
-					><AtIcon size={13} />{pending.replyMention ? t("chat_reply_mention_on") : t("chat_reply_mention_off")}</button
+			{#if canMention(replyTo)}
+				<MenuItem
+					icon={AtIcon}
+					checked={pending.replyMention}
+					onSelect={() => changeDraft(key, { replyMention: !pending.replyMention })}
+					>{t("chat_reply_mention_label", { name: authorLabel(replyTo) })}</MenuItem
 				>
 			{/if}
-			<IconButton
-				label={t("chat_reply_cancel")}
-				title={t("chat_reply_cancel")}
-				size="sm"
-				onclick={() => setReplyIn(key, null)}
-			>
-				<CloseIcon size={14} />
-			</IconButton>
-		</div>
+			<MenuSeparator />
+			<MenuItem icon={CloseIcon} onSelect={() => setReplyIn(key, null)}>{t("chat_reply_cancel")}</MenuItem>
+		</ContextMenu>
 	{/if}
 	{#if pending.files.length > 0}
-		<div class="flex flex-wrap gap-1.5 px-0.5 pb-2">
-			{#each pending.files as file, i}
-				{@const name = displayName(file.name)}
-				{@const spoiler = isSpoiler(file.name)}
-				<div class="bg-duvet-card shadow-duvet-raised flex h-8 max-w-60 items-center gap-1.5 rounded-xl pr-1 pl-2.5">
-					<span class="text-duvet-ink truncate text-xs font-medium">{name}</span>
-					<span class="text-duvet-ink2 shrink-0 text-[11px] tabular-nums">{chatFileSize(file.size)}</span>
-					<button
-						class="grid size-6 shrink-0 place-items-center rounded-md transition-colors motion-reduce:transition-none {spoiler
-							? 'bg-duvet-accent-tint text-duvet-accent-text'
-							: 'text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink'}"
-						onclick={() => {
-							toggleSpoiler(key, i);
-							focus();
-						}}
-						aria-pressed={spoiler}
-						aria-label={t("chat_file_spoiler_label", { name })}
-						title={spoiler ? t("chat_file_spoiler_remove") : t("chat_file_spoiler_mark")}
-					>
-						{#if spoiler}
-							<EyeOffIcon class="size-3.5" />
-						{:else}
-							<EyeIcon class="size-3.5" />
-						{/if}
-					</button>
-					<button
-						class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink grid size-6 shrink-0 place-items-center rounded-md transition-colors motion-reduce:transition-none"
-						onclick={() => {
-							removePendingFile(key, i);
-							focus();
-						}}
-						aria-label={t("chat_file_remove", { name })}
-					>
-						<CloseIcon class="size-3.5" />
-					</button>
+		<!-- A right-click on a file has its spoiler toggle and Remove, as its buttons, which give the box the focus back. -->
+		<ContextMenu
+			onCloseAutoFocus={(e) => {
+				e.preventDefault();
+				focus();
+			}}
+		>
+			{#snippet target(props)}
+				<div
+					{...withoutLongPress(props)}
+					class="flex flex-wrap gap-1.5 px-0.5 pb-2"
+					oncontextmenu={(e) => {
+						if (pickFile(e, key)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+					}}
+				>
+					{#each pending.files as file, i}
+						{@const name = displayName(file.name)}
+						{@const spoiler = isSpoiler(file.name)}
+						<div
+							data-draft-file={i}
+							class="bg-duvet-card shadow-duvet-raised flex h-8 max-w-60 items-center gap-1.5 rounded-xl pr-1 pl-2.5"
+						>
+							<span class="text-duvet-ink truncate text-xs font-medium">{name}</span>
+							<span class="text-duvet-ink2 shrink-0 text-[11px] tabular-nums">{chatFileSize(file.size)}</span>
+							<button
+								class="grid size-6 shrink-0 place-items-center rounded-md transition-colors motion-reduce:transition-none {spoiler
+									? 'bg-duvet-accent-tint text-duvet-accent-text'
+									: 'text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink'}"
+								onclick={() => {
+									toggleSpoiler(key, i);
+									focus();
+								}}
+								aria-pressed={spoiler}
+								aria-label={t("chat_file_spoiler_label", { name })}
+								title={spoiler ? t("chat_file_spoiler_remove") : t("chat_file_spoiler_mark")}
+							>
+								{#if spoiler}
+									<EyeOffIcon class="size-3.5" />
+								{:else}
+									<EyeIcon class="size-3.5" />
+								{/if}
+							</button>
+							<button
+								class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink grid size-6 shrink-0 place-items-center rounded-md transition-colors motion-reduce:transition-none"
+								onclick={() => {
+									removePendingFile(key, i);
+									focus();
+								}}
+								aria-label={t("chat_file_remove", { name })}
+							>
+								<CloseIcon class="size-3.5" />
+							</button>
+						</div>
+					{/each}
 				</div>
-			{/each}
-		</div>
+			{/snippet}
+			{@const picked = fileMenuFor?.key === key ? pending.files[fileMenuFor.index] : undefined}
+			{#if picked && fileMenuFor}
+				{@const index = fileMenuFor.index}
+				{@const spoiler = isSpoiler(picked.name)}
+				<MenuItem icon={spoiler ? EyeOffIcon : EyeIcon} onSelect={() => toggleSpoiler(key, index)}>
+					{spoiler ? t("chat_file_spoiler_remove") : t("chat_file_spoiler_mark")}
+				</MenuItem>
+				<MenuItem icon={CloseIcon} onSelect={() => removePendingFile(key, index)}>
+					{t("chat_file_remove", { name: displayName(picked.name) })}
+				</MenuItem>
+			{/if}
+		</ContextMenu>
 	{/if}
 {/snippet}
 

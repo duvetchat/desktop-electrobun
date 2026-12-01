@@ -17,7 +17,7 @@
 
 	// The profile row at the sidebar's foot (#357, S-07): who the user is (their avatar with its status, their name
 	// and the status they chose, or their custom status in place of Online), which opens the status menu, with the
-	// microphone, deafen and Settings at its end (ProfileControls.svelte). Folded (`collapsed`), it is the edge's narrow
+	// voice's button and Settings at its end (ProfileControls.svelte). Folded (`collapsed`), it is the edge's narrow
 	// column instead, which still stacks the media controls (with the voice the user is in and its Leave) and Settings
 	// under the avatar: the edge has no room for them elsewhere. It was UserStatusBar until the redesign split it.
 	let { collapsed = false }: { collapsed?: boolean } = $props();
@@ -54,11 +54,11 @@
 {/if}
 
 <!-- The profile row: the avatar, the name and the chosen status open the status menu; the user's controls sit at its
-     end, in the same row. -->
+     end, in the same row. It is 48 px tall, as the message box's field it stands beside (ChatInput.svelte). -->
 {#if !collapsed && $currentUser}
 	<div class="flex w-full min-w-0 shrink-0 items-center gap-0.5">
 		<StatusMenu
-			class="group hover:bg-duvet-sb-hover focus-visible:outline-duvet-accent flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors duration-[120ms] focus-visible:outline-2 motion-reduce:transition-none"
+			class="group hover:bg-duvet-sb-hover focus-visible:outline-duvet-accent flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors duration-[120ms] focus-visible:outline-2 motion-reduce:transition-none"
 		>
 			<span
 				class="shrink-0 rounded-full transition-shadow duration-200 motion-reduce:transition-none {$speakingUsers.has(
@@ -67,16 +67,16 @@
 					? 'ring-duvet-alive ring-2'
 					: ''}"
 			>
-				<Avatar size={30} status={myStatus} mobileOnly={$ownMobileOnly} ring="var(--duvet-sb-ring)">
+				<Avatar size={36} status={myStatus} mobileOnly={$ownMobileOnly} ring="var(--duvet-sb-ring)">
 					<UserAvatar
 						src={getAvatarURL($currentUser.id, $currentUser.avatar)}
 						name={$currentUser.alias || $currentUser.username}
-						size={30}
+						size={36}
 					/>
 				</Avatar>
 			</span>
 			<span class="flex min-w-0 flex-1 flex-col">
-				<span class="text-duvet-ink truncate text-[13.5px] leading-tight font-semibold"
+				<span class="text-duvet-ink truncate text-[14.5px] leading-tight font-semibold"
 					>{$currentUser.alias || $currentUser.username}</span
 				>
 				<!-- Do not disturb, else the custom status they set, else Online. -->
@@ -84,10 +84,10 @@
 					<CustomStatus
 						text={$currentUser.status_text}
 						emoji={$currentUser.status_emoji}
-						class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]"
+						class="text-duvet-ink2 truncate text-[12px] leading-[1.3]"
 					/>
 				{:else}
-					<span class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]">{myStatusLabel}</span>
+					<span class="text-duvet-ink2 truncate text-[12px] leading-[1.3]">{myStatusLabel}</span>
 				{/if}
 			</span>
 			<ChevronsUpDownIcon class="text-duvet-ink2 size-3.5 shrink-0" aria-hidden="true" />

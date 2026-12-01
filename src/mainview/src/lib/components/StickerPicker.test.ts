@@ -3,6 +3,9 @@ import { render } from "svelte/server";
 import type { GatewaySpace } from "$lib/types";
 import { tags } from "./server-render";
 
+// The stores' module keeps the session token in a $state, which only Svelte's compiler knows: here it's the value itself.
+// The picker reads them for a sticker's menu (#445).
+Object.assign(globalThis, { $state: <T>(value: T) => value });
 const { default: StickerPicker } = await import("./StickerPicker.svelte");
 const sticker = (space_id: string, name: string) => ({
 	id: `${space_id}-${name}`,

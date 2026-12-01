@@ -6,8 +6,11 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import {
+		Copy as CopyIcon,
 		Hash as HashIcon,
+		Link as LinkIcon,
 		MessageCircle as MessageCircleIcon,
+		MessageSquareShare as JumpIcon,
 		Search as SearchIcon,
 		X as XIcon,
 	} from "@lucide/svelte";
@@ -17,7 +20,12 @@
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import MentionProfile from "$lib/components/MentionProfile.svelte";
 	import MessagePreview from "$lib/components/MessagePreview.svelte";
+	import MessagePartItems from "$lib/components/MessagePartItems.svelte";
 	import ImagePreview from "$lib/components/ImagePreview.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import { menuPart, type MessagePart } from "$lib/context-menus";
+	import { leftToDefault, withoutLongPress } from "$lib/default-menu";
 	import { searchSpaceMessages, type MessageSearch } from "$lib/api/messages";
 	import { getApiError } from "$lib/api/api";
 	import { friendUser } from "$lib/friends";
@@ -32,9 +40,9 @@
 		everyEmoji,
 		searchEverywhereRequest,
 	} from "$lib/stores.svelte";
-	import { gatewayMessageToMessage } from "$lib/types";
+	import { gatewayMessageToMessage, messageText } from "$lib/types";
 	import type { GatewaySpace, MemberOnSidebar, Message } from "$lib/types";
-	import type { MessageLink } from "$lib/urls";
+	import { duvetLinkUrl, type MessageLink } from "$lib/urls";
 	import { canViewRoom } from "$lib/permissions";
 	import { escapeHtml, mentionMapOf, mentionNamesIn, sameNames } from "$lib/markdown";
 	import { afterPress } from "$lib/press";
@@ -426,15 +434,41 @@
 	function jump(e: MouseEvent | KeyboardEvent, r: Result) {
 		// A link, a button (like Show more) or a file in the message is its own: a click on it doesn't jump.
 		if (e.target instanceof Element && e.target.closest("a, button, [data-attachments]")) return;
+		openResult(r);
+	}
+
+	// A result's message, in its room of its Space or in its conversation.
+	function linkOf(r: Result): MessageLink {
 		const spaceId = r.spaceId ?? space?.id;
+		return spaceId && r.roomId
+			? { spaceId, roomId: r.roomId, messageId: r.message.id }
+			: { spaceId: "", roomId: "", messageId: r.message.id, conversationId: r.conversationId ?? conversationId };
+	}
+
+	function openResult(r: Result) {
 		// The results are over the chat the message is in: they step aside for it.
 		hidden = true;
-		onJump(
-			spaceId && r.roomId
-				? { spaceId, roomId: r.roomId, messageId: r.message.id }
-				: { spaceId: "", roomId: "", messageId: r.message.id, conversationId: r.conversationId ?? conversationId },
-		);
+		onJump(linkOf(r));
 	}
+
+	// The results' menu (#445), one for all of them: a part of a result's text (a mention, a room's, a link's chip, an
+	// emoji, a code block), or the result's own: Jump to message, as its click, Copy message link and Copy text.
+	let menuFor = $state.raw<{ kind: "result"; result: Result } | { kind: "part"; part: MessagePart } | null>(null);
+	function pickMenu(e: MouseEvent): boolean {
+		const el = e.target instanceof Element ? e.target : null;
+		if (!el || e.defaultPrevented || leftToDefault(e)) return false;
+		const part = menuPart(el, { x: e.clientX, y: e.clientY }, $gatewaySpaces);
+		if (part) {
+			menuFor = { kind: "part", part };
+			return true;
+		}
+		const id = el.closest<HTMLElement>("[data-result]")?.dataset.result;
+		const result = id ? results.find((r) => r.message.id === id) : undefined;
+		if (!result) return false;
+		menuFor = { kind: "result", result };
+		return true;
+	}
+	const copy = (words: string) => void navigator.clipboard.writeText(words).catch(console.error);
 
 	// A result's room's name; "" for a room the app doesn't know, which MessagePreview names, and the voice note bar too,
 	// in the language of the moment.
@@ -667,59 +701,88 @@
 									<XIcon size={14} />
 								</button>
 							</div>
-							<div
-								bind:this={resultsEl}
-								class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 pb-2"
-								onclickcapture={(e) => mentionProfile.open(e)}
-							>
-								{#if shownFailure}
-									<p class="text-duvet-danger px-2 py-8 text-center text-xs">{shownFailure}</p>
-								{:else if !loading && results.length === 0}
-									<p class="text-duvet-ink2 px-2 py-8 text-center text-xs">{t("chat_search_no_results")}</p>
-								{/if}
-								{#each results as r (r.message.id)}
+							<ContextMenu label={menuFor?.kind === "result" ? t("chat_message_menu") : undefined}>
+								{#snippet target(props)}
 									<div
-										role="button"
-										tabindex="0"
-										class="hover:bg-duvet-hover focus-visible:bg-duvet-hover flex shrink-0 cursor-pointer flex-col gap-1 rounded-xl p-2 text-left transition-colors motion-reduce:transition-none"
-										onclick={(e) => jump(e, r)}
-										onkeydown={(e) => {
-											if (e.key === "Enter") jump(e, r);
+										{...withoutLongPress(props)}
+										bind:this={resultsEl}
+										class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 pb-2"
+										onclickcapture={(e) => mentionProfile.open(e)}
+										oncontextmenu={(e) => {
+											if (pickMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
 										}}
 									>
-										{#if everywhere}
-											<!-- As a room's result names its room: here its Space too, or its conversation -->
-											<div class="text-duvet-ink2 flex items-center gap-0.5 text-[11.5px] font-semibold">
-												{#if r.conversationId}
-													<MessageCircleIcon size={12} />
-												{:else}
-													<HashIcon size={12} />
-												{/if}
-												{whereOf(r)}
-											</div>
+										{#if shownFailure}
+											<p class="text-duvet-danger px-2 py-8 text-center text-xs">{shownFailure}</p>
+										{:else if !loading && results.length === 0}
+											<p class="text-duvet-ink2 px-2 py-8 text-center text-xs">{t("chat_search_no_results")}</p>
 										{/if}
-										<MessagePreview
-											message={r.message}
-											spaceId={r.spaceId ?? space?.id ?? ""}
-											channelId={r.roomId ?? r.conversationId ?? conversationId}
-											roomName={!everywhere && r.roomId ? roomName(r.roomId) : null}
-											members={everywhere ? [] : members}
-											mentionMap={everywhere ? mentionNamesIn(r.message.content ?? "", everyone) : mentionMap}
-											customEmojiMap={$everyEmoji}
-											onPreview={openPreview}
-										/>
+										{#each results as r (r.message.id)}
+											<div
+												role="button"
+												tabindex="0"
+												data-result={r.message.id}
+												class="hover:bg-duvet-hover focus-visible:bg-duvet-hover flex shrink-0 cursor-pointer flex-col gap-1 rounded-xl p-2 text-left transition-colors motion-reduce:transition-none"
+												onclick={(e) => jump(e, r)}
+												onkeydown={(e) => {
+													if (e.key === "Enter") jump(e, r);
+												}}
+											>
+												{#if everywhere}
+													<!-- As a room's result names its room: here its Space too, or its conversation -->
+													<div class="text-duvet-ink2 flex items-center gap-0.5 text-[11.5px] font-semibold">
+														{#if r.conversationId}
+															<MessageCircleIcon size={12} />
+														{:else}
+															<HashIcon size={12} />
+														{/if}
+														{whereOf(r)}
+													</div>
+												{/if}
+												<MessagePreview
+													message={r.message}
+													spaceId={r.spaceId ?? space?.id ?? ""}
+													channelId={r.roomId ?? r.conversationId ?? conversationId}
+													roomName={!everywhere && r.roomId ? roomName(r.roomId) : null}
+													members={everywhere ? [] : members}
+													mentionMap={everywhere ? mentionNamesIn(r.message.content ?? "", everyone) : mentionMap}
+													customEmojiMap={$everyEmoji}
+													onPreview={openPreview}
+												/>
+											</div>
+										{/each}
+										{#if !everywhere && !shownFailure && results.length > 0 && (space ? results.length < total : !!next)}
+											<button
+												class="text-duvet-accent-text hover:bg-duvet-hover shrink-0 rounded-xl py-2 text-xs font-medium disabled:opacity-45"
+												disabled={loading}
+												onclick={() => run(true)}
+											>
+												{loading ? t("chat_search_loading") : t("chat_search_more")}
+											</button>
+										{/if}
 									</div>
-								{/each}
-								{#if !everywhere && !shownFailure && results.length > 0 && (space ? results.length < total : !!next)}
-									<button
-										class="text-duvet-accent-text hover:bg-duvet-hover shrink-0 rounded-xl py-2 text-xs font-medium disabled:opacity-45"
-										disabled={loading}
-										onclick={() => run(true)}
+								{/snippet}
+								{#if menuFor?.kind === "part"}
+									<MessagePartItems
+										part={menuFor.part}
+										members={everywhere ? [] : members}
+										space={everywhere ? null : space}
+										conversationId={conversationId || null}
+										profiles={() => mentionProfile}
+									/>
+								{:else if menuFor}
+									{@const result = menuFor.result}
+									<MenuItem icon={JumpIcon} onSelect={() => openResult(result)}>{t("chat_jump_to_message")}</MenuItem>
+									<MenuItem icon={LinkIcon} onSelect={() => copy(duvetLinkUrl({ message: linkOf(result) }))}
+										>{t("chat_copy_link")}</MenuItem
 									>
-										{loading ? t("chat_search_loading") : t("chat_search_more")}
-									</button>
+									{#if messageText(result.message)}
+										<MenuItem icon={CopyIcon} onSelect={() => copy(messageText(result.message))}
+											>{t("chat_copy_text")}</MenuItem
+										>
+									{/if}
 								{/if}
-							</div>
+							</ContextMenu>
 						{/if}
 					</div>
 				</Popover.Content>

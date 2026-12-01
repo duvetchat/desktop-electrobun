@@ -13,6 +13,7 @@ import {
 	leafWithTab,
 	leavesOf,
 	mentionsLabel,
+	dropEffectOf,
 	movedTabs,
 	mergedLeaf,
 	moreChatsLabel,
@@ -455,6 +456,26 @@ describe("a drop on the tab strip", () => {
 		expect(tabDropTarget(rects, 90)).toEqual({ index: 1, joinId: null });
 		expect(tabDropTarget(rects, 104 + 50)).toEqual({ index: 1, joinId: "b" });
 		expect(tabDropTarget(rects, 208 + 90)).toEqual({ index: 3, joinId: null });
+	});
+
+	// A room dragged from the Spaces' tree allowed a move alone, and the strip asked for a copy: no drop came.
+	test("takes a move of a drag that allows one, and a copy of any other", () => {
+		for (const allowed of ["move", "copyMove", "linkMove", "all"]) expect(dropEffectOf(allowed)).toBe("move");
+		for (const allowed of ["copy", "copyLink", "link", "uninitialized", "none"])
+			expect(dropEffectOf(allowed)).toBe("copy");
+	});
+
+	// A tab of the strip dragged along it only moves, as a browser's does: half of every tab was a join, so a tab
+	// dragged to another place split the pane more often than it moved.
+	test("without a join, lands before a tab from its left half and after it from its right", () => {
+		expect(tabDropTarget(rects, 10, false)).toEqual({ index: 0, joinId: null });
+		expect(tabDropTarget(rects, 49, false)).toEqual({ index: 0, joinId: null });
+		expect(tabDropTarget(rects, 51, false)).toEqual({ index: 1, joinId: null });
+		expect(tabDropTarget(rects, 104 + 50 - 1, false)).toEqual({ index: 1, joinId: null });
+		expect(tabDropTarget(rects, 104 + 50 + 1, false)).toEqual({ index: 2, joinId: null });
+		expect(tabDropTarget(rects, 102, false)).toEqual({ index: 1, joinId: null });
+		expect(tabDropTarget(rects, 900, false)).toEqual({ index: 3, joinId: null });
+		expect(tabDropTarget([null, rects[1]!, rects[2]!], 104 + 10, false)).toEqual({ index: 1, joinId: null });
 	});
 
 	test("lands before the next tab from the gap between two, and at the end past the last", () => {

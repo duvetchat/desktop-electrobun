@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { ApplicationMenuItemConfig } from "electrobun/bun";
 import { roleLabelMap } from "../../node_modules/electrobun/dist/api/bun/core/menuRoles";
 import { shortcutCommand } from "../mainview/src/lib/keyboard";
+import { formatKey } from "../mainview/src/lib/message-box";
 import { voiceKey } from "../mainview/src/lib/voice-keys";
 import { appMenu, DOCS_URL, menuAction, runMenuAction } from "./app-menu";
 import { setLanguage } from "./i18n";
@@ -161,10 +162,11 @@ describe("the menu's keys", () => {
 		expect(presses).toHaveLength(7);
 	});
 
-	test("are none of the page's shortcuts: ⌘1–9, ⌘/, the chats', mute and deafen", () => {
+	test("are none of the page's shortcuts: ⌘1–9, ⌘/, the chats', mute and deafen, a message's formatting", () => {
 		for (const press of presses) {
 			expect(shortcutCommand(press, true)).toBeNull();
 			expect(voiceKey(press, true)).toBeNull();
+			expect(formatKey(press, true)).toBeNull();
 		}
 	});
 

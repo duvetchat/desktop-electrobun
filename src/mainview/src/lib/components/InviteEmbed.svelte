@@ -8,6 +8,10 @@
 	import { signInUrl } from "$lib/urls";
 	import { t } from "$lib/i18n";
 	import { MESSAGE_INVITE_CARD } from "$lib/message-styles";
+	import { duvetLinkUrl } from "$lib/urls";
+	import { Link as LinkIcon, LogIn as JoinIcon } from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 
 	let { code }: { code: string } = $props();
 
@@ -63,49 +67,63 @@
 		<div class="bg-duvet-ink/10 h-9 w-full animate-pulse rounded-md"></div>
 	</div>
 {:else if !error && invite}
-	<div class={MESSAGE_INVITE_CARD}>
-		<p class="text-duvet-ink2 mb-3 text-[13px] font-bold">{t("media_invite_title")}</p>
-		<div class="mb-4 flex items-center gap-3">
-			<!-- Server icon -->
-			<div
-				class="bg-duvet-chosen text-duvet-chosen-ink shadow-duvet-raised flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-bold select-none"
-			>
-				{invite.space_name.charAt(0).toUpperCase()}
-			</div>
-			<div class="min-w-0">
-				<p class="text-duvet-ink truncate text-sm font-semibold">
-					{invite.space_name}
-				</p>
-				{#if invite.description}
-					<p class="text-duvet-ink2 line-clamp-2 text-xs wrap-break-word">
-						{invite.description}
-					</p>
-				{/if}
-				<div class="mt-0.5 flex items-center gap-1.5">
-					<span class="bg-duvet-alive inline-block h-2 w-2 shrink-0 rounded-full"></span>
-					<span class="text-duvet-ink2 text-xs">
-						{t("media_invite_members", { count: invite.member_count })}
-					</span>
+	{@const info = invite}
+	<!-- A right-click joins, as its button does while it offers to, and copies the invite's link (#445). -->
+	<ContextMenu>
+		{#snippet target(props)}
+			<div {...props} class={MESSAGE_INVITE_CARD}>
+				<p class="text-duvet-ink2 mb-3 text-[13px] font-bold">{t("media_invite_title")}</p>
+				<div class="mb-4 flex items-center gap-3">
+					<!-- Server icon -->
+					<div
+						class="bg-duvet-chosen text-duvet-chosen-ink shadow-duvet-raised flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-lg font-bold select-none"
+					>
+						{info.space_name.charAt(0).toUpperCase()}
+					</div>
+					<div class="min-w-0">
+						<p class="text-duvet-ink truncate text-sm font-semibold">
+							{info.space_name}
+						</p>
+						{#if info.description}
+							<p class="text-duvet-ink2 line-clamp-2 text-xs wrap-break-word">
+								{info.description}
+							</p>
+						{/if}
+						<div class="mt-0.5 flex items-center gap-1.5">
+							<span class="bg-duvet-alive inline-block h-2 w-2 shrink-0 rounded-full"></span>
+							<span class="text-duvet-ink2 text-xs">
+								{t("media_invite_members", { count: info.member_count })}
+							</span>
+						</div>
+					</div>
 				</div>
-			</div>
-		</div>
 
-		{#if joinError}
-			<p class="text-duvet-danger mb-2 text-xs">{joinError}</p>
-		{/if}
+				{#if joinError}
+					<p class="text-duvet-danger mb-2 text-xs">{joinError}</p>
+				{/if}
 
-		{#if joined}
-			<div class="bg-duvet-chosen text-duvet-chosen-ink w-full rounded-xl py-2 text-center text-sm font-bold">
-				{t("media_invite_joined")}
+				{#if joined}
+					<div class="bg-duvet-chosen text-duvet-chosen-ink w-full rounded-xl py-2 text-center text-sm font-bold">
+						{t("media_invite_joined")}
+					</div>
+				{:else}
+					<button
+						class="bg-duvet-accent text-duvet-on-accent shadow-duvet-raised w-full rounded-xl py-2 text-sm font-bold transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+						onclick={handleJoin}
+						disabled={joining}
+					>
+						{joining ? t("media_invite_joining") : t("media_invite_join")}
+					</button>
+				{/if}
 			</div>
-		{:else}
-			<button
-				class="bg-duvet-accent text-duvet-on-accent shadow-duvet-raised w-full rounded-xl py-2 text-sm font-bold transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
-				onclick={handleJoin}
-				disabled={joining}
-			>
-				{joining ? t("media_invite_joining") : t("media_invite_join")}
-			</button>
+		{/snippet}
+		{#if !joined && !joining}
+			<MenuItem icon={JoinIcon} onSelect={() => void handleJoin()}>{t("media_invite_join")}</MenuItem>
 		{/if}
-	</div>
+		<MenuItem
+			icon={LinkIcon}
+			onSelect={() => void navigator.clipboard.writeText(duvetLinkUrl({ code })).catch(console.error)}
+			>{t("shell_menu_copy_invite_link")}</MenuItem
+		>
+	</ContextMenu>
 {/if}

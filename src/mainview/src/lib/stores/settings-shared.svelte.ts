@@ -82,7 +82,6 @@ function setVolumes(value: unknown) {
 
 function setLayout(value: unknown) {
 	const prefs = parseLayoutPrefs(JSON.stringify(value ?? null));
-	layoutPrefs.spacesColumn = prefs.spacesColumn;
 	layoutPrefs.openChats = prefs.openChats;
 	layoutPrefs.keyboardNavigation = prefs.keyboardNavigation;
 }
@@ -107,7 +106,6 @@ export function sharedSettings(): Record<string, Shared> {
 		// Only what Settings shows: the sidebar's own visibility stays each window's.
 		layout: runes(
 			() => ({
-				spacesColumn: layoutPrefs.spacesColumn,
 				openChats: layoutPrefs.openChats,
 				keyboardNavigation: layoutPrefs.keyboardNavigation,
 			}),

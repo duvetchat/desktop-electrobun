@@ -115,7 +115,22 @@
 		takeList,
 		withPresent,
 	} from "$lib/jumps";
-	import { ChevronDown, Ellipsis, LogOut, MessageSquare, Pencil, Phone, UserPlus, Video } from "@lucide/svelte";
+	import {
+		ArrowUpRight,
+		ChevronDown,
+		Ellipsis,
+		LogOut,
+		MessageSquare,
+		Pencil,
+		Phone,
+		UserPlus,
+		Video,
+	} from "@lucide/svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MemberMenu from "$lib/components/MemberMenu.svelte";
+	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
+	import { personOf } from "$lib/member-menu";
+	import { openPlaceRequest } from "$lib/stores.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import Chat from "$lib/components/Chat.svelte";
 	import MessageSearch from "$lib/components/MessageSearch.svelte";
@@ -1074,6 +1089,9 @@
 	// The conversation's chat, whose message box a member's Mention writes in, from its members or its authors.
 	let chatView = $state<{ mention: (userId: string) => void } | null>(null);
 	const mentionHere = (userId: string) => chatView?.mention(userId);
+	// The intro picture's profile, which its member menu's Profile shows beside it (#445).
+	let introPicture = $state<HTMLElement | null>(null);
+	let introProfileOpen = $state(false);
 
 	function startCall() {
 		startConversationCall(conversation);
@@ -1339,7 +1357,32 @@
 	<ChatIntro title={conversationTitle()}>
 		{#snippet icon()}
 			{#if other}
-				<UserAvatar src={getAvatarURL(other.user_id, other.user?.avatar)} name={conversationTitle()} size={64} />
+				{@const person = convMembers.find((m) => m.id === other.user_id)}
+				<!-- Their picture has their member menu, as in the members list, its Profile beside it (#445). -->
+				<ContextMenu label={t("shell_member_menu")} disabled={!person}>
+					{#snippet target(props)}
+						<div {...props} bind:this={introPicture} class="rounded-full">
+							<UserAvatar src={getAvatarURL(other.user_id, other.user?.avatar)} name={conversationTitle()} size={64} />
+						</div>
+					{/snippet}
+					{#if person}
+						<MemberMenu
+							person={personOf(person, null)}
+							conversationId={conversation.id}
+							onMention={mentionHere}
+							onProfile={() => (introProfileOpen = true)}
+						/>
+					{/if}
+				</ContextMenu>
+				{#if person && introProfileOpen}
+					<MemberProfilePopover
+						member={person}
+						side="right"
+						open
+						anchor={introPicture}
+						onOpenChange={(isOpen) => (introProfileOpen = isOpen)}
+					/>
+				{/if}
 			{:else}
 				<div class="flex justify-center -space-x-3">
 					{#each convMembers.filter((m) => m.id !== me?.id).slice(0, 4) as member (member.id)}
@@ -1377,10 +1420,20 @@
 		{/if}
 		<div class="mt-2 flex flex-wrap items-center justify-center gap-2">
 			{#each shared as space (space.id)}
-				<span class="{pillClass()} pl-1">
-					<SpaceIcon src={space.icon ? getAvatarURL(space.id, space.icon) : null} name={space.name} size={20} />
-					{space.name}
-				</span>
+				<!-- A right-click opens the Space (#445). -->
+				<ContextMenu>
+					{#snippet target(props)}
+						<span {...props} class="{pillClass()} pl-1">
+							<SpaceIcon src={space.icon ? getAvatarURL(space.id, space.icon) : null} name={space.name} size={20} />
+							{space.name}
+						</span>
+					{/snippet}
+					<MenuItem
+						icon={ArrowUpRight}
+						onSelect={() => openPlaceRequest.set({ id: crypto.randomUUID(), spaceId: space.id, how: "here" })}
+						>{t("shell_menu_open_space", { name: space.name })}</MenuItem
+					>
+				</ContextMenu>
 			{/each}
 			{#if conversation.type === 2 && isOwner}
 				<button type="button" class={buttonClass("secondary")} onclick={openAddMemberModal}>
@@ -1457,8 +1510,14 @@
 			{t("people_group_bar_add")}
 		</button>
 	{/if}
-	<!-- The chat's members, from their faces, as a room's: a group's open and close its column beside the chat (#409), in
-	     a pane with room for it; a DM's, and a group's in a narrow pane, open in a popover. -->
+	{#key conversation.id}
+		<PinnedMessages channelId={conversation.id} conversation members={convMembers} toDirectMessage={toMessage} />
+		<MessageSearch conversationId={conversation.id} members={convMembers} />
+	{/key}
+	<!-- The chat's members, as a room's: a group's button opens and closes its column beside the chat (#409), in a pane
+	     with room for it; a DM's, and a group's in a narrow pane, opens them in a popover. It is the last of the chat's
+	     actions, right before the More menu (the view's own, below, or the pane's, which follows these in its bar), where
+	     a room's is (PaneView.svelte): one place in every chat. -->
 	<MembersButton
 		members={convMembers}
 		channelId={conversation.id}
@@ -1466,10 +1525,6 @@
 		onRemoveMember={removeMember}
 		onMention={mentionHere}
 	/>
-	{#key conversation.id}
-		<PinnedMessages channelId={conversation.id} conversation members={convMembers} toDirectMessage={toMessage} />
-		<MessageSearch conversationId={conversation.id} members={convMembers} />
-	{/key}
 	<!-- The group's own menu, only in the view's own header: a pane's bar has one More, the pane's, which holds these
 	     too (#368). -->
 	{#if actionsOnGroup.leave && !onBarActions}
@@ -1547,8 +1602,9 @@
 				channelId={conversation.id}
 				channelName={conversationTitle()}
 				callMode
-				callMembers={callVoiceMembers}
+				callMembers={convMembers}
 				onHangUp={hangUpCall}
+				onMention={mentionHere}
 			/>
 		</div>
 	{/if}

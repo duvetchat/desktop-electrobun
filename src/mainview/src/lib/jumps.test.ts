@@ -11,6 +11,7 @@ import {
 	leaving,
 	listSession,
 	loadedTo,
+	messageIn,
 	newestKnownIn,
 	quoteJump,
 	readWhenLeft,
@@ -23,6 +24,22 @@ const QUOTED = "01920000-0000-7000-8000-0000000000aa";
 const CONVERSATION = "01920000-0000-7000-8000-0000000c0c0c";
 const SPACE = "01920000-0000-7000-8000-00000005ace0";
 const ROOM = "01920000-0000-7000-8000-0000000003a0";
+
+describe("messageIn", () => {
+	test("a room's message names its space and room; a conversation's, the conversation", () => {
+		expect(messageIn({ spaceId: SPACE, channelId: ROOM }, QUOTED)).toStrictEqual({
+			spaceId: SPACE,
+			roomId: ROOM,
+			messageId: QUOTED,
+		});
+		expect(messageIn({ spaceId: "", channelId: CONVERSATION }, QUOTED)).toStrictEqual({
+			spaceId: "",
+			roomId: "",
+			messageId: QUOTED,
+			conversationId: CONVERSATION,
+		});
+	});
+});
 
 describe("quoteJump", () => {
 	test("a conversation's quote jumps in the conversation, which its view handles", () => {

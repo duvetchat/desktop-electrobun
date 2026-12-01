@@ -3,6 +3,7 @@ import type { Component, Embed } from "$lib/types";
 import { duvetLinksIn } from "$lib/markdown";
 import {
 	cardLink,
+	duvetLinkUrl,
 	frameSandbox,
 	isUuid,
 	localUrl,
@@ -551,6 +552,33 @@ describe("parseDuvetLink", () => {
 			const path = decodeURIComponent(new URL(`https://api.test/api/invites/${segment}/join`).pathname);
 			expect({ url, path: path.split("/") }).toEqual({ url, path: ["", "api", "invites", card.code, "join"] });
 		}
+	});
+});
+
+// A menu's Copy link (#445) writes one of Duvet's own links back as a link: the same one, read again.
+describe("duvetLinkUrl", () => {
+	const SPACE = "0190a3b2-0000-7000-8000-000000000001";
+	const ROOM = "0190a3b2-0000-7000-8000-000000000002";
+	const MESSAGE = "0190a3b2-0000-7000-8000-000000000003";
+	const own = "https://duvet.chat";
+
+	test("is read back as what it was made from", () => {
+		for (const link of [
+			{ message: { spaceId: SPACE, roomId: ROOM, messageId: MESSAGE } },
+			{ message: { spaceId: "", roomId: "", messageId: MESSAGE, conversationId: ROOM } },
+			{ bot: SPACE },
+			{ code: "abc" },
+			{ code: "a b&c=d" },
+		]) {
+			expect(parseDuvetLink(duvetLinkUrl(link), own)).toEqual(link);
+		}
+	});
+
+	test("is on duvet.chat", () => {
+		expect(duvetLinkUrl({ message: { spaceId: SPACE, roomId: ROOM, messageId: MESSAGE } })).toBe(
+			`https://duvet.chat/channels/${SPACE}/${ROOM}/${MESSAGE}`,
+		);
+		expect(duvetLinkUrl({ code: "abc" })).toBe("https://duvet.chat/invite?code=abc");
 	});
 });
 

@@ -41,8 +41,8 @@ test("the column is a complementary region named Members, with the list's head a
 	const regions = all.filter((tag) => tag.name === "aside");
 	expect(regions).toHaveLength(1);
 	expect(regions[0]?.attributes["aria-label"]).toBe("Members");
-	// 240 px, at the pane's right, past the chat's hairline.
-	expect(regions[0]?.attributes.class).toMatch(/(^|\s)w-60(\s|$)/);
+	// 260 px, at the pane's right, past the chat's hairline.
+	expect(regions[0]?.attributes.class).toMatch(/(^|\s)w-65(\s|$)/);
 	expect(regions[0]?.attributes.class).toMatch(/(^|\s)shrink-0(\s|$)/);
 	expect(regions[0]?.attributes.class).toMatch(/(^|\s)border-l(\s|$)/);
 

@@ -6,19 +6,19 @@
 	import type { GatewaySpace, MemberOnSidebar } from "$lib/types";
 	import type { MembersKind } from "$lib/layout-prefs";
 	import { layoutPrefs } from "$lib/layout-prefs.svelte";
-	import { memberFaces, membersLabel, onlineCount } from "$lib/members";
+	import { membersLabel, onlineCount } from "$lib/members";
 	import { onOpenElsewhere } from "$lib/stores.svelte";
 	import { ensureMembers } from "$lib/stores/member-pages.svelte";
-	import FaceStack from "$lib/components/FaceStack.svelte";
 	import { spaceMembers } from "$lib/components/MemberList.svelte";
 	import MembersPanel from "$lib/components/MembersPanel.svelte";
 	import { GLASS } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 
-	// The members of a room, or of a group, in a pane's bar: a few faces, the online ones first. Beside a Space's text
-	// room or a group, in a pane with room for it, they open and close the members column at the pane's right (#409);
-	// anywhere else (a voice room, a DM, a narrow pane) they open the member list in a popover. Either way the button
-	// loads the Space's first page of members as soon as it shows, for its faces.
+	// The members of a room, or of a group, in a pane's bar: the members' icon and the word, where a few of their faces
+	// were, which read as people to press rather than as the list's button. Beside a Space's text room or a group, in a
+	// pane with room for it, it opens and closes the members column at the pane's right (#409); anywhere else (a voice
+	// room, a DM, a narrow pane) it opens the member list in a popover. Either way the button loads the Space's first
+	// page of members as soon as it shows, for the count its name says and the list it opens.
 	let {
 		space = null,
 		channelId,
@@ -49,7 +49,6 @@
 
 	const members = $derived(given ?? spaceMembers(space));
 	const online = $derived(onlineCount(members));
-	const stack = $derived(memberFaces(members));
 	const pagedSpaceId = $derived(given === undefined ? (space?.id ?? null) : null);
 	const heading = $derived(title ?? t("people_members_title"));
 	// Whether the column of its kind of chat is open, as the layout prefs keep it across chats and reloads.
@@ -92,21 +91,9 @@
 		"hover:bg-duvet-hover text-duvet-ink2 flex h-[30px] shrink-0 items-center gap-1.5 rounded-tile pr-[9px] pl-[7px] text-[12.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none";
 </script>
 
-{#snippet faces()}
-	{#if stack.faces.length > 0}
-		<FaceStack
-			faces={stack.faces.map((m) => ({
-				id: m.id,
-				src: m.avatar_url,
-				name: m.username,
-				dim: m.status === "offline",
-			}))}
-			more={stack.more}
-			size={18}
-		/>
-	{:else}
-		<Users size={16} />
-	{/if}
+{#snippet mark()}
+	<Users size={16} />
+	<span>{t("people_members_title")}</span>
 {/snippet}
 
 {#if column}
@@ -119,7 +106,7 @@
 		title={columnOpen ? t("people_members_hide") : t("people_members_show")}
 		onclick={toggleColumn}
 	>
-		{@render faces()}
+		{@render mark()}
 	</button>
 {:else}
 	<Popover.Root bind:open>
@@ -128,7 +115,7 @@
 			aria-label={membersLabel(online)}
 			title={t("people_members_title")}
 		>
-			{@render faces()}
+			{@render mark()}
 		</Popover.Trigger>
 		<Popover.Portal>
 			{#if layer}

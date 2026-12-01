@@ -19,6 +19,16 @@ export function quoteJump(
 }
 
 /**
+ * A message of a list, as a jump to it or its link names it: a room's, of its space, or, in a list without a space, a
+ * conversation's, the list's channel being the conversation.
+ */
+export function messageIn(list: { spaceId: string; channelId: string }, messageId: string): MessageLink {
+	return list.spaceId
+		? { spaceId: list.spaceId, roomId: list.channelId, messageId }
+		: { spaceId: "", roomId: "", messageId, conversationId: list.channelId };
+}
+
+/**
  * Whether a conversation counts as read once the user leaves it: the newest message its list has is read (the view
  * acked it, or the read position is there already, as a call notice of a call the user saw moves it), and is the
  * conversation's newest. After a jump, while newer messages are still to load below the jump's pages (moreBelow), the

@@ -64,6 +64,7 @@
 		allSpacesReady,
 		directChatRequest,
 		searchEverywhereRequest,
+		openPlaceRequest,
 	} from "$lib/stores.svelte";
 	import { startConversationCall } from "$lib/voice";
 	import UserFlagsSheet from "$lib/components/UserFlagsSheet.svelte";
@@ -434,11 +435,10 @@
 		onReorder: reorderTabs,
 	});
 
-	// ── The spaces column: fixed, or folded to an edge it shows from on hover ──
-	// Collapsing it (the panes' toggle) folds it to the edge too.
-	const navDocked = $derived(layoutPrefs.spacesColumn === "fixed" && layoutPrefs.showChannelsSidebar);
-	// Hide sidebar and Show sidebar: only while the column is Fixed. One set to Auto-hide stays folded to its edge.
-	const canToggleSidebar = $derived(layoutPrefs.spacesColumn === "fixed");
+	// ── The spaces column: there, or hidden by its toggle (Hide sidebar, Show sidebar, ⌃⌘S) to an edge ──
+	// The edge has the Spaces' icons and the user's controls; the column doesn't show over the chat on hover, as its
+	// auto-hide did: it is there or it isn't.
+	const navDocked = $derived(layoutPrefs.showChannelsSidebar);
 	function toggleSidebar() {
 		layoutPrefs.showChannelsSidebar = !layoutPrefs.showChannelsSidebar;
 	}
@@ -473,42 +473,6 @@
 		e.preventDefault();
 		sidebar.width = clampSidebarWidth(sidebar.width + (e.key === "ArrowRight" ? 16 : -16));
 	}
-	let navRevealed = $state(false);
-	let navHovered = false;
-	let navWrapEl = $state<HTMLElement | null>(null);
-	let navHideTimer: ReturnType<typeof setTimeout> | undefined;
-
-	function revealNav() {
-		clearTimeout(navHideTimer);
-		navRevealed = true;
-	}
-
-	function scheduleNavHide() {
-		clearTimeout(navHideTimer);
-		navHideTimer = setTimeout(hideNavUnlessHeld, 350);
-	}
-
-	// It stays while the pointer is on it, the keyboard's focus is in it, or a menu or dialog opened from it is open
-	// (those are outside it, in portals): it checks again shortly until none is.
-	function hideNavUnlessHeld() {
-		if (navHovered) return;
-		const held =
-			!!navWrapEl?.querySelector(":focus-visible") ||
-			!!document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]');
-		if (held) {
-			scheduleNavHide();
-			return;
-		}
-		navRevealed = false;
-	}
-
-	$effect(() => {
-		if (navDocked) {
-			clearTimeout(navHideTimer);
-			navRevealed = false;
-		}
-	});
-	onDestroy(() => clearTimeout(navHideTimer));
 
 	// ── Quick switcher: Cmd+K on macOS, Ctrl+K elsewhere ─────────────────────
 	let switcherOpen = $state(false);
@@ -540,7 +504,7 @@
 		if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return false;
 		e.preventDefault();
 		if (command === "toggle-sidebar") {
-			if (canToggleSidebar) toggleSidebar();
+			toggleSidebar();
 		} else if (command === "new-tab") {
 			openSwitcher("tab");
 		} else if (command === "close-tab") {
@@ -629,6 +593,16 @@
 		if (!request || request.id === lastSearchRequest) return;
 		lastSearchRequest = request.id;
 		untrack(() => handleFriendsSelect());
+	});
+
+	// A room or a Space a right-click menu opens (#445), as a click on it in the spaces column does.
+	let lastPlaceRequest: string | null = null;
+	$effect(() => {
+		const request = $openPlaceRequest;
+		if (!request || request.id === lastPlaceRequest) return;
+		lastPlaceRequest = request.id;
+		const { spaceId, roomId, how } = request;
+		untrack(() => (roomId ? onSidebarSelect(roomId, spaceId, how) : handleGuildSelect(spaceId, how)));
 	});
 
 	// ── Sidebar space tracking (imperative to avoid reactive cycles) ─────────
@@ -940,33 +914,19 @@
 	</div>
 {:else}
 	<!-- The shell (#357): one grid. Its top row is the window's title line, shared by the sidebar's header and the tab
-	     strip; the sidebar takes the first column, top to bottom, and the chat the rest. With the sidebar folded, the
-	     strip is the whole title line and the folded edge sits under it; the column then shows over the chat, so the
-	     chat doesn't move. The same column is kept either way, with what's open in it. -->
+	     strip; the sidebar takes the first column, top to bottom, and the chat the rest. With the sidebar hidden, the
+	     strip is the whole title line and the folded edge sits under it. The same column is kept either way, with what's
+	     open in it. -->
 	<div
 		class="text-duvet-ink grid h-full grid-rows-[52px_minmax(0,1fr)] overflow-hidden {glass
 			? ''
 			: 'bg-duvet-bg'} {dragWidth !== null ? 'cursor-col-resize select-none' : ''}"
 		style="grid-template-columns: {navDocked ? sidebarWidth : SIDEBAR_EDGE}px minmax(0, 1fr)"
 	>
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
-			bind:this={navWrapEl}
 			class="relative z-40 col-start-1 flex min-h-0 min-w-0 {navDocked
 				? 'row-span-2 row-start-1'
 				: 'row-start-2'} {glass ? VIBRANT_SIDEBAR : ''}"
-			onpointerenter={() => {
-				if (navDocked) return;
-				navHovered = true;
-				revealNav();
-			}}
-			onpointerleave={() => {
-				if (navDocked) return;
-				navHovered = false;
-				scheduleNavHide();
-			}}
-			onfocusin={() => !navDocked && revealNav()}
-			onfocusout={() => !navDocked && scheduleNavHide()}
 		>
 			{#if !navDocked}
 				<SpaceEdge
@@ -978,16 +938,8 @@
 					onFriendsSelect={handleFriendsSelect}
 				/>
 			{/if}
-			<!-- Folded, the column slides out from under the edge (which stays on top) and back under it, fading as it
-				 goes; its visibility flips at the start of the reveal and the end of the hide. Over the chat it blurs what
-				 it covers where the sidebar is glass (--duvet-sb-filter: none elsewhere). -->
-			<div
-				class={navDocked
-					? "h-full w-full min-w-0"
-					: `shadow-duvet-float absolute top-0 left-full h-full overflow-hidden rounded-r-[18px] backdrop-filter-(--duvet-sb-filter) transition-[opacity,translate,visibility] duration-200 motion-reduce:transition-none ${navRevealed ? "visible translate-x-0 opacity-100 ease-out" : "invisible -translate-x-full opacity-0 ease-in"}`}
-				style={navDocked ? undefined : `width: ${sidebar.width}px`}
-				inert={!navDocked && !navRevealed}
-			>
+			<!-- Hidden, the column stays mounted, with what's open in it, and isn't drawn. -->
+			<div class={navDocked ? "h-full w-full min-w-0" : "hidden"}>
 				<SpaceNav
 					{guilds}
 					selectedSpaceId={sidebarGuild?.id ?? null}
@@ -997,7 +949,7 @@
 					openChats={layoutPrefs.openChats === "vertical" ? focusedChats : null}
 					shortcutLabel={switcherShortcut}
 					showUser={navDocked}
-					onHideSidebar={navDocked && canToggleSidebar ? toggleSidebar : null}
+					onHideSidebar={toggleSidebar}
 					sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
 					onOpenMessage={openMentioned}
 					onSpaceSelect={handleGuildSelect}
@@ -1038,7 +990,7 @@
 		<TitleStrip
 			class="row-start-1 {navDocked ? 'border-duvet-line col-start-2 border-l' : 'col-span-2 col-start-1'}"
 			lead={!navDocked}
-			onShowSidebar={!navDocked && canToggleSidebar ? toggleSidebar : null}
+			onShowSidebar={navDocked ? null : toggleSidebar}
 			sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
 			tabBar={stripTabs}
 			onNewTab={() => openSwitcher("tab")}
@@ -1076,7 +1028,7 @@
 				</div>
 			</div>
 			<!-- Nothing is docked beside the panes: each pane has its chat's members (#409), in a column at its right
-			     (MembersColumn) or from the faces in its bar (MembersButton), which load the Space's first page of members
+			     (MembersColumn) or from the button in its bar (MembersButton), which load the Space's first page of members
 			     themselves; a conversation's from its own view. -->
 		</main>
 	</div>
@@ -1123,10 +1075,10 @@
 <!-- Its pick opens in the current tab; from the strip's New tab in a new one, from Split with a chat beside. -->
 <QuickSwitcher
 	bind:open={switcherOpen}
-	onSpace={(spaceId) => handleGuildSelect(spaceId, switcherHow)}
-	onRoom={(spaceId, roomId) => onSidebarSelect(roomId, spaceId, switcherHow)}
-	onConversation={(conversationId) => openConversationTab(conversationId, switcherHow)}
-	onFriend={(userId) => void openFriendDM(userId, switcherHow)}
+	onSpace={(spaceId, how) => handleGuildSelect(spaceId, how ?? switcherHow)}
+	onRoom={(spaceId, roomId, how) => onSidebarSelect(roomId, spaceId, how ?? switcherHow)}
+	onConversation={(conversationId, how) => openConversationTab(conversationId, how ?? switcherHow)}
+	onFriend={(userId, how) => void openFriendDM(userId, how ?? switcherHow)}
 />
 
 <BotInviteModal bind:open={botInviteOpen} bind:botUserId={botInviteId} />

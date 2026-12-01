@@ -39,7 +39,7 @@
 		onOpenChange?: (open: boolean) => void;
 		onRemoveMember?: (userId: string) => void;
 		triggerClass?: string;
-		/** The row's size: the members column's 30 px avatar (`sm`), or the friends page's 40 px one (`lg`). */
+		/** The row's size: the members column's 35 px avatar (`sm`), or the friends page's 40 px one (`lg`). */
 		size?: "sm" | "lg";
 		/** The member's banner behind the row. */
 		banner?: boolean;
@@ -60,7 +60,7 @@
 		subtitle?: Snippet;
 	} = $props();
 
-	const avatarSize = $derived(size === "lg" ? 40 : 30);
+	const avatarSize = $derived(size === "lg" ? 40 : 35);
 	const offline = $derived(member.status === "offline");
 </script>
 

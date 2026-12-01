@@ -12,6 +12,7 @@
 		onCloseAutoFocus = undefined,
 		disabled = false,
 		label = undefined,
+		above = 0,
 		class: className = "",
 		target,
 		children,
@@ -23,6 +24,8 @@
 		/** Leaves the right-click to the system's own menu. */
 		disabled?: boolean;
 		label?: string;
+		/** A z-index the menu goes above, for what floats over every overlay (the call card, the notices: 9990 and up). */
+		above?: number;
 		class?: string;
 		target: Snippet<[Record<string, unknown>]>;
 		children: Snippet;
@@ -42,10 +45,12 @@
 			{@render target(props)}
 		{/snippet}
 	</ContextMenu.Trigger>
-	<ContextMenu.Portal>
-		{#if layer}
+	<!-- The portal only while open: bits-ui's Portal mounts what it holds as it's created, open or not, and a menu of
+	     each message's part (a reaction, a card, a player) would leave one in the page's body for every row (#319). -->
+	{#if layer}
+		<ContextMenu.Portal>
 			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<div class="fixed top-0 left-0" style={layerStyle(Math.max(layer, above + 1))}>
 				<ContextMenu.Content
 					collisionPadding={10}
 					{onCloseAutoFocus}
@@ -55,6 +60,6 @@
 					{@render children()}
 				</ContextMenu.Content>
 			</div>
-		{/if}
-	</ContextMenu.Portal>
+		</ContextMenu.Portal>
+	{/if}
 </ContextMenu.Root>

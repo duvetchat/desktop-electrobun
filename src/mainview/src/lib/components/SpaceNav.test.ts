@@ -14,7 +14,8 @@ Object.assign(globalThis, {
 	$state: <T>(value: T) => value,
 	$effect: Object.assign(() => {}, { root: () => () => {} }),
 });
-const { gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { currentUser, gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { sidebar } = await import("$lib/stores/sidebar.svelte");
 const { default: SpaceNav } = await import("./SpaceNav.svelte");
 
 const nav = readFileSync(join(import.meta.dir, "SpaceNav.svelte"), "utf8");
@@ -146,4 +147,208 @@ describe("a Space's categories", () => {
 		expect(group).toBeGreaterThan(body.indexOf("Project"));
 		expect(body.indexOf(">general<")).toBeGreaterThan(group);
 	});
+});
+
+// A Space's arrow and its menu's button show at rest, as its row is a fold and a menu whatever the pointer does: hidden
+// until the pointer came, the … read as missing. Each stands in the column of the Spaces' head's button over it: the
+// arrow under Collapse all, the … under Join or create. The head's buttons show at rest too.
+test("a Space's arrow and menu button always show, in the columns of the head's Collapse all and Join or create", () => {
+	const start = nav.indexOf('<Menu align="start" label={t("shell_space_menu")}>');
+	const trigger = nav.slice(start, nav.indexOf('aria-label={t("shell_space_options"', start));
+	expect(trigger).toContain(`class="{iconButtonClass('sm')} mr-1"`);
+	expect(trigger).not.toContain("opacity-0");
+	expect(nav).not.toMatch(/group-hover\/spaces?:|group-focus-within\/spaces?:/);
+	// The head: 4 px in from the end, Join or create (26 px) and, 1 px before it, Collapse all (26 px). Its middle is
+	// 44 px from the end, and so is the arrow's: the row's 38 px of padding and the arrow's 12.
+	const head =
+		/<div class="([^"]*)">\s*<h3[^>]*>\{t\("shell_spaces"\)\}<\/h3>\s*<div class="flex items-center gap-px">/.exec(
+			nav,
+		)?.[1];
+	expect(head?.split(/\s+/)).toContain("pr-1");
+	expect(nav).toMatch(/flex h-9 w-full items-center gap-\[7px\] rounded-\[10px\] pr-\[38px\] pl-1\.5/);
+	const disclosure = readFileSync(join(import.meta.dir, "ui/Disclosure.svelte"), "utf8");
+	expect(disclosure.match(/class="size-3 shrink-0 transition-transform/g)).toHaveLength(2);
+	expect(disclosure).toContain('<div class="absolute inset-y-0 right-0 z-10 flex items-center {actionsClass}">');
+});
+
+// Folded, a Space's row says how many mentions its rooms hold; open, its rooms say it themselves, and the row's chip was
+// one more count over the same news.
+test("a Space's mention chip shows only while the Space is folded", () => {
+	expect(nav).toMatch(/\{#if news\?\.mentions && !open\}\s*\{@render mentionChip\(news\.mentions\)\}/);
+	expect(nav).not.toMatch(/\{#if news\?\.mentions\}\s*\{@render mentionChip/);
+});
+
+// Who may manage a room or a category has its settings under the pointer, at the row's end, where the row's marks
+// are at rest. The keyboard has the row's menu, which holds the same, so the buttons take no stop in the tree.
+test("a room's settings and a category's edit and new room show under the pointer, for who may manage them", () => {
+	const tree = readFileSync(join(import.meta.dir, "ChannelsSidebar.svelte"), "utf8");
+	const room = /\{#if canManage\}\s*<!--[^]*?-->\s*<span\s+class="([^"]*)"\s*>\s*<button([^]*?)<GearSixIcon/.exec(tree);
+	expect(room?.[1]?.split(/\s+/)).toEqual(
+		expect.arrayContaining([
+			"pointer-events-none",
+			"opacity-0",
+			"group-hover/row:pointer-events-auto",
+			"group-hover/row:opacity-100",
+		]),
+	);
+	// The pointer's alone: no stop in the tree, no focus on a press, and not read out.
+	expect(room?.[2]).toContain("tabindex={-1}");
+	expect(room?.[2]).toContain('aria-hidden="true"');
+	expect(room?.[2]).toContain("onmousedown={(e) => e.preventDefault()}");
+	expect(room?.[2]).toContain("onclick={() => openChannelSettings(channel)}");
+	const category = tree.slice(tree.indexOf("{#snippet actions()}"), tree.indexOf("{#snippet children()}"));
+	expect(category).toContain("{#if canManageCategory}");
+	for (const each of ["opacity-0", "group-hover/head:opacity-100"]) expect(category).toContain(each);
+	// What holds them takes no press either, until the pointer is on the row.
+	expect(tree).toContain('actionsClass="pointer-events-none group-hover/head:pointer-events-auto"');
+	expect(category.match(/aria-hidden="true"/g)).toHaveLength(2);
+	expect(category).toContain("onclick={() => openChannelSettings(row.channel)}");
+	// Its +: the create room dialog, with the category picked.
+	expect(category).toContain('title={t("shell_room_create")}');
+	expect(category).toContain("onclick={() => openCreateChannel(categoryId)}");
+	expect(tree).toMatch(
+		/export function openCreateChannel\(categoryId: string \| null = null\) \{\s*newChannelCategory = categoryId;/,
+	);
+});
+
+// New chat is a button of its own over the search field, with its words, where the title line had its icon among
+// others: the title line's room goes to the sidebar's filter.
+test("New chat is a button over the search field, not an icon in the title line", () => {
+	const at = nav.indexOf("data-new-chat");
+	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
+	expect(button).toContain("onclick={onNewGroup}");
+	expect(button).toContain('{t("shell_new_chat")}</span>');
+	expect(button).toContain("<SquarePenIcon");
+	expect(at).toBeLessThan(nav.indexOf('{t("shell_search_or_jump")}'));
+	const titleLine = nav.slice(nav.indexOf("<!-- The sidebar's half of the window's title line"), at);
+	expect(titleLine).not.toContain("shell_new_chat");
+});
+
+// The All · Chats · Spaces switch stays, in the sidebar's half of the title line, where Call history and New chat were.
+// The line has little room: the picked option shows its words, the others their icon, named for a screen reader and
+// by their tooltip. The dot for an unread side that isn't listed goes with it.
+describe("the sidebar's filter", () => {
+	const filter = readFileSync(join(import.meta.dir, "SidebarFilterSwitch.svelte"), "utf8");
+
+	test("is in the title line, among its actions, before Hide sidebar", () => {
+		const titleLine = nav.slice(
+			nav.indexOf("<!-- The sidebar's half of the window's title line"),
+			nav.indexOf("data-new-chat"),
+		);
+		const actions = titleLine.slice(titleLine.indexOf('<div class="titlebar-actions'));
+		expect(actions).toMatch(
+			/<SidebarFilterSwitch options=\{filterOptions\} bind:value=\{sidebar\.filter\} label=\{t\("shell_sidebar_filter"\)\} \/>/,
+		);
+		expect(actions.indexOf("<SidebarFilterSwitch")).toBeLessThan(actions.indexOf('t("shell_hide_sidebar")'));
+		// Its room can shrink, so a narrow sidebar clips the picked option's words rather than the line.
+		expect(actions).toMatch(/^<div class="titlebar-actions flex min-w-0 shrink /);
+		expect(nav).not.toContain("<Segmented");
+	});
+
+	test("shows the picked option's words, and the others' icons, named", () => {
+		expect(filter).toContain("aria-label={dot ? `${option.label}, ${dot}` : option.label}");
+		expect(filter).toContain("title={option.title}");
+		expect(filter).toContain('{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}');
+		expect(filter).toContain("<RadioGroup.Root");
+	});
+
+	test("marks the side that isn't listed while something there is unread", () => {
+		expect(nav).toContain('filter.value === "chats" && sidebar.filter === "spaces" && unreadChats');
+		expect(nav).toContain('filter.value === "spaces" && sidebar.filter === "chats" && unreadRooms');
+		// Its words are in the option's name (SidebarFilterSwitch.test.ts): a radio's children are presentational.
+		expect(filter).toMatch(/\{#if dot\}\s*<span[^>]*aria-hidden="true"/);
+	});
+});
+
+// The profile row is the last of the sidebar's foot, and stands beside the message box across the column's edge as
+// its equal: the same line over each, the same room over and under (8 px and 14 px), and the same 48 px.
+test("the profile row is the foot's last row, level with the message box", () => {
+	const foot = nav.slice(nav.indexOf("<!-- The sidebar's bottom (S-07)"), nav.indexOf("</nav>"));
+	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
+	expect(order.every((at) => at !== -1)).toBe(true);
+	expect(order).toEqual([...order].sort((x, y) => x - y));
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*\{\/if\}\s*<\/div>$/);
+	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
+	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
+	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
+	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
+	for (const bar of [footBar, chatBar]) {
+		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
+		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
+	}
+});
+
+// Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
+// second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
+// over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
+// Settings… did nothing from then on. The column's foot leaves the user out while the edge shows them.
+test("a hidden sidebar leaves its profile row to the folded edge", () => {
+	currentUser.set({
+		id: "me",
+		username: "ana",
+		alias: "Ana",
+		avatar: null,
+		banner: null,
+		email_verified: true,
+		bio: null,
+		flags: 0,
+		badges: 0,
+		is_bot: false,
+		created_at: "",
+		updated_at: "",
+	});
+	try {
+		const body = (showUser?: boolean) =>
+			render(SpaceNav, {
+				props: {
+					guilds: [],
+					...(showUser === undefined ? {} : { showUser }),
+					onSpaceSelect: () => {},
+					onRoomSelect: () => {},
+					onFriendsSelect: () => {},
+					onConversationSelect: () => {},
+					onNewGroup: () => {},
+					onOpenSwitcher: () => {},
+					onFriend: () => {},
+				},
+			}).body;
+		// The profile row's own controls: the voice's button and Settings.
+		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) {
+			expect(body()).toContain(label);
+			expect(body(false)).not.toContain(label);
+		}
+	} finally {
+		currentUser.set(null);
+	}
+	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
+	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
+});
+
+// Call history went from the title line, where it was under every filter, to a row under Friends, which the Spaces
+// filter leaves out with the rest of the Chats: nothing opened it there. Under that filter its row stands over the
+// Spaces; under All and Chats it stays under Friends, once.
+test("Call history has its row under every filter", () => {
+	const rows = (filter: "all" | "chats" | "spaces") => {
+		sidebar.filter = filter;
+		const { body } = render(SpaceNav, {
+			props: {
+				guilds: [],
+				onSpaceSelect: () => {},
+				onRoomSelect: () => {},
+				onFriendsSelect: () => {},
+				onConversationSelect: () => {},
+				onNewGroup: () => {},
+				onOpenSwitcher: () => {},
+				onFriend: () => {},
+			},
+		});
+		return body.match(/data-call-history/g)?.length ?? 0;
+	};
+	try {
+		expect(rows("all")).toBe(1);
+		expect(rows("chats")).toBe(1);
+		expect(rows("spaces")).toBe(1);
+	} finally {
+		sidebar.filter = "all";
+	}
 });

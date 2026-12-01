@@ -17,6 +17,7 @@
 		Headphones as HeadphonesIcon,
 		Video as VideoIcon,
 		Pencil as PencilIcon,
+		Plus as PlusIcon,
 	} from "@lucide/svelte";
 
 	import { categoryDropPosition, topLevelEnd, type Guild, type Channel, type RoomType } from "$lib/types";
@@ -38,7 +39,7 @@
 	import { FIELD_LABEL, fieldClass } from "$lib/overlay-forms";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
-	import { countBadgeClass, MENU_PANEL, menuItemClass, OVERLINE } from "$lib/components/ui/recipes";
+	import { countBadgeClass, iconButtonClass, MENU_PANEL, menuItemClass, OVERLINE } from "$lib/components/ui/recipes";
 	import { chipCount, keysFor, mentionsLabel, openHow, SHELL_KEYS, type OpenHow } from "$lib/shell-layout";
 	import { speakingUsers, activeVoiceRoomId, gatewaySpaces, typingNow } from "$lib/stores.svelte";
 	import { shownMentionCounts, shownUnreadRooms } from "$lib/notification-marks";
@@ -139,7 +140,10 @@
 		if (showServerSettings && guild.id !== settingsSpaceId) showServerSettings = false;
 	});
 
-	export function openCreateChannel() {
+	// From the Space's menu with no category picked; from a category's + with that one, so the room is made in it.
+	export function openCreateChannel(categoryId: string | null = null) {
+		newChannelCategory = categoryId;
+		if (categoryId && newChannelType === 3) newChannelType = 1;
 		showCreateModal = true;
 	}
 
@@ -409,130 +413,164 @@
 	<!-- The voice room the user is in reads as live. -->
 	{@const connected = channel.type === "voice" && $activeVoiceRoomId === channel.id}
 	<div role="none" class="group/channel {roomDropIndicatorClass(itemIdx)}">
-		<ContextMenu>
-			{#snippet target(props)}
-				<button
-					{...props}
-					class="focus-visible:outline-duvet-accent rounded-tile flex h-9 w-full items-center gap-[7px] pr-2 pl-3 text-left text-[13.5px] transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none
+		<!-- The row and, for who may manage the room, its settings' button, which shows under the pointer in place of
+		     the row's marks. The keyboard has the row's menu, which holds the same. -->
+		<div role="none" class="group/row relative">
+			<ContextMenu>
+				{#snippet target(props)}
+					<button
+						{...props}
+						class="focus-visible:outline-duvet-accent rounded-tile flex h-9 w-full items-center gap-[7px] pr-2 pl-3 text-left text-[13.5px] transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none
+						{canManage ? 'group-hover/row:pr-8' : ''}
 						{isActive ? 'bg-duvet-accent-tint text-duvet-ink' : 'hover:bg-duvet-sb-hover'}
 						{connected
-						? 'text-duvet-alive-text font-semibold'
-						: isUnread
-							? 'text-duvet-ink font-semibold'
-							: isActive
-								? 'font-medium'
-								: 'text-duvet-ink2 hover:text-duvet-ink font-medium'}
+							? 'text-duvet-alive-text font-semibold'
+							: isUnread
+								? 'text-duvet-ink font-semibold'
+								: isActive
+									? 'font-medium'
+									: 'text-duvet-ink2 hover:text-duvet-ink font-medium'}
 						{!canJoin ? 'cursor-not-allowed opacity-50' : ''}"
-					role="treeitem"
-					aria-level={3}
-					aria-selected={isActive ? "true" : undefined}
-					tabindex={treeFocus.id === channelRow ? 0 : -1}
-					onfocus={() => (treeFocus.id = channelRow)}
-					data-tree-id={channelRow}
-					data-tree-channel={channel.id}
-					title={typing ? `${channel.name} · ${typing}` : channel.name}
-					draggable="true"
-					ondragstart={(e) => {
-						// Anyone drags a room into a pane; it's reordered here only with ManageChannels in it,
-						// which the API checks.
-						if (canManage) handleDragStartReorder(e, channel.id);
-						e.dataTransfer!.effectAllowed = "move";
-						e.dataTransfer!.setData(
-							"text/plain",
-							JSON.stringify({
-								type: "channel",
-								channelId: channel.id,
-								channelName: channel.name,
-								channelType: channel.type,
-								spaceId: guild.id,
-							}),
-						);
-					}}
-					ondragover={(e) => handleDragOver(e, itemIdx)}
-					ondrop={(e) => handleDrop(e, itemIdx)}
-					ondragend={handleDragEnd}
-					data-jump
-					onclick={(e) => canJoin && selectChannel(channel, openHow(e, mac))}
-					onauxclick={(e) => e.button === 1 && canJoin && selectChannel(channel, "tab")}
-					ondblclick={() => canJoin && channel.type === "voice" && joinVoiceChannel(channel)}
-				>
-					<span
-						class="relative shrink-0 {channel.type === 'voice' && voiceCount > 0
-							? 'text-duvet-alive-text'
-							: isUnread || isActive || connected
-								? ''
-								: 'opacity-75'}"
+						role="treeitem"
+						aria-level={3}
+						aria-selected={isActive ? "true" : undefined}
+						tabindex={treeFocus.id === channelRow ? 0 : -1}
+						onfocus={() => (treeFocus.id = channelRow)}
+						data-tree-id={channelRow}
+						data-tree-channel={channel.id}
+						title={typing ? `${channel.name} · ${typing}` : channel.name}
+						draggable="true"
+						ondragstart={(e) => {
+							// Anyone drags a room into a pane; it's reordered here only with ManageChannels in it,
+							// which the API checks.
+							if (canManage) handleDragStartReorder(e, channel.id);
+							// A move within the tree (its reorder), and a copy or a move wherever else it lands: the tab
+							// strip and a pane each take what they ask for.
+							e.dataTransfer!.effectAllowed = "copyMove";
+							e.dataTransfer!.setData(
+								"text/plain",
+								JSON.stringify({
+									type: "channel",
+									channelId: channel.id,
+									channelName: channel.name,
+									channelType: channel.type,
+									spaceId: guild.id,
+								}),
+							);
+						}}
+						ondragover={(e) => handleDragOver(e, itemIdx)}
+						ondrop={(e) => handleDrop(e, itemIdx)}
+						ondragend={handleDragEnd}
+						data-jump
+						onclick={(e) => canJoin && selectChannel(channel, openHow(e, mac))}
+						onauxclick={(e) => e.button === 1 && canJoin && selectChannel(channel, "tab")}
+						ondblclick={() => canJoin && channel.type === "voice" && joinVoiceChannel(channel)}
 					>
-						{#if typers}
-							<TypingMark users={typers} />
-						{:else if channel.type === "text"}
-							<HashIcon class="size-[15px]" />
-						{:else if channel.type === "voice"}
-							<SpeakerSimpleHighIcon class="size-[15px]" />
-							{#if !canJoin}
-								<LockSimpleIcon
-									class="bg-duvet-sb-ring text-duvet-danger absolute -right-2 -bottom-1 size-3.5 rounded-full"
-								/>
-							{/if}
-						{/if}
-					</span>
-					<span class="min-w-0 flex-1 truncate">{channel.name}</span>
-					{#if typing}<span class="sr-only">{typing}</span>{/if}
-					{#if channel.type === "text" && $shownMentionCounts[channel.id]}
 						<span
-							class="{countBadgeClass()} ml-1"
-							role="img"
-							aria-label={mentionsLabel($shownMentionCounts[channel.id] ?? 0)}
-							>{chipCount($shownMentionCounts[channel.id] ?? 0)}</span
+							class="relative shrink-0 {channel.type === 'voice' && voiceCount > 0
+								? 'text-duvet-alive-text'
+								: isUnread || isActive || connected
+									? ''
+									: 'opacity-75'}"
 						>
-					{:else if isUnread && !isActive && channel.type === "text"}
-						<span class="bg-duvet-ink ml-1 size-[6px] shrink-0 rounded-full" role="img" aria-label={t("shell_unread")}
-						></span>
-					{:else if voiceCount > 0}
-						<span class="text-duvet-ink2 ml-1 shrink-0 text-[11.5px] font-normal"
-							>{t("shell_in_voice", { count: voiceCount })}</span
-						>
-					{/if}
-				</button>
-			{/snippet}
-			<MenuItem
-				icon={AppWindowIcon}
-				keys={keysFor(mac, SHELL_KEYS.openInTab)}
-				disabled={!canJoin}
-				onSelect={() => selectChannel(channel, "tab")}>{t("shell_open_in_new_tab")}</MenuItem
-			>
-			<MenuItem
-				icon={ColumnsIcon}
-				keys={keysFor(mac, SHELL_KEYS.openBeside)}
-				disabled={!canJoin}
-				onSelect={() => selectChannel(channel, "beside")}>{t("shell_open_beside")}</MenuItem
-			>
-			<MenuSeparator />
-			<MenuItem icon={CopySimpleIcon} onSelect={() => navigator.clipboard.writeText(channel.id)}>
-				{t("shell_room_copy_id")}
-			</MenuItem>
-			<!-- The API creates an invite for CreateInvites in the room, overwrites included -->
-			{#if channel.type !== "category" && space && room && hasPermission(space, room, Permission.CreateInvites)}
-				<MenuItem icon={LinkSimpleIcon} onSelect={() => openInviteModal(channel)}>{t("shell_invite_people")}</MenuItem>
-			{/if}
-			<!-- Only text rooms hold messages to notify of; their default is their space's level. -->
-			{#if channel.type === "text"}
-				<NotificationSubmenu
-					targetId={channel.id}
-					target={1}
-					inherited={spaceLevel($notificationLevels, guild.id, space?.default_notifications)}
-					itemClass={menuItemClass()}
-					contentClass={MENU_PANEL}
-				/>
-			{/if}
-			{#if canManage}
+							{#if typers}
+								<TypingMark users={typers} />
+							{:else if channel.type === "text"}
+								<HashIcon class="size-[15px]" />
+							{:else if channel.type === "voice"}
+								<SpeakerSimpleHighIcon class="size-[15px]" />
+								{#if !canJoin}
+									<LockSimpleIcon
+										class="bg-duvet-sb-ring text-duvet-danger absolute -right-2 -bottom-1 size-3.5 rounded-full"
+									/>
+								{/if}
+							{/if}
+						</span>
+						<span class="min-w-0 flex-1 truncate">{channel.name}</span>
+						{#if typing}<span class="sr-only">{typing}</span>{/if}
+						{#if channel.type === "text" && $shownMentionCounts[channel.id]}
+							<span
+								class="{countBadgeClass()} ml-1 {canManage ? 'group-hover/row:hidden' : ''}"
+								role="img"
+								aria-label={mentionsLabel($shownMentionCounts[channel.id] ?? 0)}
+								>{chipCount($shownMentionCounts[channel.id] ?? 0)}</span
+							>
+						{:else if isUnread && !isActive && channel.type === "text"}
+							<span
+								class="bg-duvet-ink ml-1 size-[6px] shrink-0 rounded-full {canManage ? 'group-hover/row:hidden' : ''}"
+								role="img"
+								aria-label={t("shell_unread")}
+							></span>
+						{:else if voiceCount > 0}
+							<span
+								class="text-duvet-ink2 ml-1 shrink-0 text-[11.5px] font-normal {canManage
+									? 'group-hover/row:hidden'
+									: ''}">{t("shell_in_voice", { count: voiceCount })}</span
+							>
+						{/if}
+					</button>
+				{/snippet}
+				<MenuItem
+					icon={AppWindowIcon}
+					keys={keysFor(mac, SHELL_KEYS.openInTab)}
+					disabled={!canJoin}
+					onSelect={() => selectChannel(channel, "tab")}>{t("shell_open_in_new_tab")}</MenuItem
+				>
+				<MenuItem
+					icon={ColumnsIcon}
+					keys={keysFor(mac, SHELL_KEYS.openBeside)}
+					disabled={!canJoin}
+					onSelect={() => selectChannel(channel, "beside")}>{t("shell_open_beside")}</MenuItem
+				>
 				<MenuSeparator />
-				<MenuItem icon={GearSixIcon} onSelect={() => openChannelSettings(channel)}>{t("shell_room_settings")}</MenuItem>
-				<MenuItem icon={TrashSimpleIcon} danger onSelect={() => (confirmDeleteChannel = channel)}>
-					{t("shell_room_delete")}
+				<MenuItem icon={CopySimpleIcon} onSelect={() => navigator.clipboard.writeText(channel.id)}>
+					{t("shell_room_copy_id")}
 				</MenuItem>
+				<!-- The API creates an invite for CreateInvites in the room, overwrites included -->
+				{#if channel.type !== "category" && space && room && hasPermission(space, room, Permission.CreateInvites)}
+					<MenuItem icon={LinkSimpleIcon} onSelect={() => openInviteModal(channel)}>{t("shell_invite_people")}</MenuItem
+					>
+				{/if}
+				<!-- Only text rooms hold messages to notify of; their default is their space's level. -->
+				{#if channel.type === "text"}
+					<NotificationSubmenu
+						targetId={channel.id}
+						target={1}
+						inherited={spaceLevel($notificationLevels, guild.id, space?.default_notifications)}
+						itemClass={menuItemClass()}
+						contentClass={MENU_PANEL}
+					/>
+				{/if}
+				{#if canManage}
+					<MenuSeparator />
+					<MenuItem icon={GearSixIcon} onSelect={() => openChannelSettings(channel)}
+						>{t("shell_room_settings")}</MenuItem
+					>
+					<MenuItem icon={TrashSimpleIcon} danger onSelect={() => (confirmDeleteChannel = channel)}>
+						{t("shell_room_delete")}
+					</MenuItem>
+				{/if}
+			</ContextMenu>
+			{#if canManage}
+				<!-- The pointer's alone: it takes no press while it isn't shown (a drag over the row's end, a touch), no
+				     focus (which stays in the tree, where the keys work), and isn't read out, as the row's menu has it. -->
+				<span
+					class="pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100"
+				>
+					<button
+						type="button"
+						class={iconButtonClass("sm")}
+						tabindex={-1}
+						aria-hidden="true"
+						title={t("shell_room_settings")}
+						onmousedown={(e) => e.preventDefault()}
+						onclick={() => openChannelSettings(channel)}
+					>
+						<GearSixIcon size={14} />
+					</button>
+				</span>
 			{/if}
-		</ContextMenu>
+		</div>
 		<!-- Who's in the voice room, under its row, each with their member menu on a right-click -->
 		{#if channel.type === "voice" && channel.voiceUsers && channel.voiceUsers.length > 0}
 			{@const people = channel.voiceUsers}
@@ -587,9 +625,12 @@
 							forceOpen={forceExpand}
 							onOpenChange={(open) => expandCategory(categoryId, open)}
 							chevron="start"
+							actionsClass="pointer-events-none group-hover/head:pointer-events-auto"
 							tabindex={treeFocus.id === categoryRow ? 0 : -1}
 							onfocus={() => (treeFocus.id = categoryRow)}
-							class="{OVERLINE} hover:text-duvet-ink focus-visible:outline-duvet-accent flex h-9 w-full shrink-0 items-center gap-1 rounded-md border-0 bg-transparent pr-2 pl-3 text-left leading-[18px] focus-visible:outline-2 focus-visible:-outline-offset-2"
+							class="{OVERLINE} hover:text-duvet-ink focus-visible:outline-duvet-accent flex h-9 w-full shrink-0 items-center gap-1 rounded-md border-0 bg-transparent pr-2 pl-3 text-left leading-[18px] focus-visible:outline-2 focus-visible:-outline-offset-2 {canManageCategory
+								? 'group-hover/head:pr-16'
+								: ''}"
 							draggable={canManageCategory}
 							ondragstart={(e) => handleDragStartReorder(e, categoryId)}
 							ondragover={(e) => handleDragOver(e, row.idx)}
@@ -599,15 +640,49 @@
 							{#snippet header()}
 								<span class="min-w-0 flex-1 truncate">{row.channel.name}</span>
 								{#if news.mentions && !categoryOpen}
-									<span class="{countBadgeClass()} ml-1" role="img" aria-label={mentionsLabel(news.mentions)}
-										>{chipCount(news.mentions)}</span
+									<span
+										class="{countBadgeClass()} ml-1 {canManageCategory ? 'group-hover/head:hidden' : ''}"
+										role="img"
+										aria-label={mentionsLabel(news.mentions)}>{chipCount(news.mentions)}</span
 									>
 								{:else if news.unread && !categoryOpen}
 									<span
-										class="bg-duvet-ink ml-1 size-[6px] shrink-0 rounded-full"
+										class="bg-duvet-ink ml-1 size-[6px] shrink-0 rounded-full {canManageCategory
+											? 'group-hover/head:hidden'
+											: ''}"
 										role="img"
 										aria-label={t("shell_unread")}
 									></span>
+								{/if}
+							{/snippet}
+							<!-- For who may manage the category, under the pointer: its edit, as a room's settings, and a new
+							     room in it, the create room dialog with the category already picked. -->
+							{#snippet actions()}
+								{#if canManageCategory}
+									<span class="mr-1 flex items-center gap-px opacity-0 group-hover/head:opacity-100">
+										<button
+											type="button"
+											class={iconButtonClass("sm")}
+											tabindex={-1}
+											aria-hidden="true"
+											title={t("shell_category_edit")}
+											onmousedown={(e) => e.preventDefault()}
+											onclick={() => openChannelSettings(row.channel)}
+										>
+											<PencilIcon size={13} />
+										</button>
+										<button
+											type="button"
+											class={iconButtonClass("sm")}
+											tabindex={-1}
+											aria-hidden="true"
+											title={t("shell_room_create")}
+											onmousedown={(e) => e.preventDefault()}
+											onclick={() => openCreateChannel(categoryId)}
+										>
+											<PlusIcon size={14} />
+										</button>
+									</span>
 								{/if}
 							{/snippet}
 							{#snippet children()}

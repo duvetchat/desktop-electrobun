@@ -61,10 +61,12 @@
 		{t("chat_sticker_alt")}
 	</div>
 {:else if light && dark}
+	<!-- Its name is what its right-click menu copies (#445, the default menu's). -->
 	<img
 		src={light}
 		alt={name}
 		title={name}
+		data-menu-sticker={found?.name || undefined}
 		class="hidden object-contain in-[.duvet-light]:block {className}"
 		draggable="false"
 	/>
@@ -72,6 +74,7 @@
 		src={dark}
 		alt={name}
 		title={name}
+		data-menu-sticker={found?.name || undefined}
 		class="object-contain in-[.duvet-light]:hidden {className}"
 		draggable="false"
 	/>

@@ -259,6 +259,8 @@
 	{/if}
 {/snippet}
 
+<!-- An emoji of a button or an option: emoji-img, so a right-click on it is the button's, as on the rest of it, and not
+     a picture's (#445). -->
 {#snippet emoji(e: ComponentEmoji | undefined)}
 	{#if e?.id}
 		{@const custom = customEmojiMap[e.id]}
@@ -268,7 +270,7 @@
 				src="{host}/attachments/{custom.attachment_id}"
 				alt=":{custom.name}:"
 				title=":{custom.name}:"
-				class="size-5 shrink-0 object-contain"
+				class="emoji-img size-5 shrink-0 object-contain"
 				draggable="false"
 			/>
 		{:else if elsewhere}
@@ -278,7 +280,7 @@
 				alt=":{e.name ?? t('chat_emoji_unknown')}:"
 				title=":{e.name ?? t('chat_emoji_unknown')}:"
 				data-emoji-unnamed={e.name === undefined ? "" : undefined}
-				class="size-5 shrink-0 object-contain {CUSTOM_EMOJI_CLASS}"
+				class="emoji-img size-5 shrink-0 object-contain {CUSTOM_EMOJI_CLASS}"
 				draggable="false"
 			/>
 		{/if}

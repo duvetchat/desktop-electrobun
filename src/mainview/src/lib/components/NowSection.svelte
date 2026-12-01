@@ -67,8 +67,9 @@
 
 	// What's going on now, in the sidebar between its rows and its bottom block (#357): what asks the user something
 	// (a call they can join, a friend request, a team invite), the files they're moving, the voice rooms with people in
-	// them, and their online friends with what they're doing. Nothing when there's none of those. It is drawn with the
-	// sidebar's own rows, headings and cards, on its tokens, so it reads as part of the column.
+	// them, and their online friends with what they're doing (off for now: SHOW_ONLINE_FRIENDS). Nothing when there's
+	// none of those. It is drawn with the sidebar's own rows, headings and cards, on its tokens, so it reads as part of
+	// the column.
 	// Nothing here repeats a control in sight: the voice the user is in is the call panel's (MediaControls, which took
 	// the place of this section's voice dock: DECISIONS.md, "The prototype's unanswered questions", 3), a call the pane
 	// shows has its banner's Join, and the friends view has its own requests.
@@ -195,8 +196,11 @@
 	const moreRooms = $derived(liveRooms.length - NOW_ROOMS);
 
 	// ── The user's friends who are online (idle and do not disturb are there too), with what they're doing ──
+	// Off for now: the group isn't drawn, and it doesn't make the section show by itself. Everything of it stays (its
+	// heading, its faces, its fold in the nav prefs), as it may come back: true here brings it back as it was.
+	const SHOW_ONLINE_FRIENDS: boolean = false;
 	const onlineFriends = $derived(
-		$friends.flatMap((f) => {
+		(SHOW_ONLINE_FRIENDS ? $friends : []).flatMap((f) => {
 			const other = friendUser(f, me?.id);
 			const status = userStatusToString(getUserOnlineStatus(other.id));
 			if (status === "offline") return [];
