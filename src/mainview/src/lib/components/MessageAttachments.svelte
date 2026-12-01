@@ -1,14 +1,26 @@
 <script lang="ts">
 	import { SvelteSet } from "svelte/reactivity";
-	import { Download as DownloadIcon, FileText as FileIcon, Trash2 as TrashIcon } from "@lucide/svelte";
+	import {
+		Download as DownloadIcon,
+		ExternalLink as OpenIcon,
+		FileText as FileIcon,
+		Link as LinkIcon,
+		Trash2 as TrashIcon,
+	} from "@lucide/svelte";
 	import AudioFilePlayer from "$lib/components/AudioFilePlayer.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import DefaultStickerImage from "$lib/components/DefaultStickerImage.svelte";
 	import SealedFile from "$lib/components/e2e/SealedFile.svelte";
 	import SpoilerCover from "$lib/components/SpoilerCover.svelte";
 	import VoiceNotePlayer from "$lib/components/VoiceNotePlayer.svelte";
 	import { isImageAttachment } from "$lib/attachment-preview";
 	import { getHostURL } from "$lib/common/common";
+	import { stickerOf } from "$lib/context-menus";
+	import { openLink } from "$lib/external-links";
 	import { t } from "$lib/i18n";
+	import { spaceStickers } from "$lib/stores.svelte";
+	import type { MessageLink } from "$lib/urls";
 	import { displayName, isSpoiler } from "$lib/spoilers";
 	import { MessageType, type Message } from "$lib/types";
 	import { allUp, cancelUpload, chatFileSize, fileShare, messageUploadNote, messageUploads } from "$lib/uploads";
@@ -28,9 +40,12 @@
 	// file can be told from a click on its message. A spoiler file (lib/spoilers) is blurred under a cover
 	// until a click reveals it, for as long as this view shows the message, and its name shows without the
 	// prefix. A conversation's file (its `sealed`) is drawn by SealedFile alone, from what this device decrypted of it.
+	// A right-click on a picture or a sticker offers View first (data-menu-lead, the default menu's), a sticker its name
+	// and Space, and a file its Open and Copy link (#445).
 	let {
 		message,
 		channelName,
+		link = null,
 		onPreview,
 		maxWidth = 360,
 		maxHeight = 380,
@@ -40,6 +55,8 @@
 		/** The room's name for the players' "now playing": "" where there's none (a conversation), null for a room the
 		 * app doesn't know, which the bar names in the language of the moment. */
 		channelName: string | null;
+		/** The message, as the players' bar jumps to it (#445). */
+		link?: MessageLink | null;
 		onPreview: (src: string, alt?: string) => void;
 		maxWidth?: number;
 		maxHeight?: number;
@@ -120,13 +137,14 @@
 				</div>
 			</div>
 		{:else if voiceAtt?.sealed}
-			<SealedFile {preview} att={voiceAtt} kind="voice" authorName={message.author_name} {channelName} />
+			<SealedFile {preview} att={voiceAtt} kind="voice" authorName={message.author_name} {channelName} {link} />
 		{:else if voiceAtt && !voiceAtt.deleted_at}
 			<VoiceNotePlayer
 				src="{attachmentHost}{voiceAtt.url ?? `/attachments/${voiceAtt.id}`}"
 				attachmentId={voiceAtt.id}
 				authorName={message.author_name}
 				{channelName}
+				{link}
 			/>
 		{:else}
 			<div
@@ -141,6 +159,7 @@
 		<DefaultStickerImage id={message.default_sticker_id} />
 	{:else if message.sticker_attachment_id}
 		{@const stickerId = message.sticker_attachment_id}
+		{@const sticker = stickerOf(stickerId, $spaceStickers)}
 		{#if failedSticker === stickerId}
 			<div
 				class="border-duvet-line rounded-card flex size-[136px] flex-col items-center justify-center gap-1 border border-dashed"
@@ -152,6 +171,9 @@
 			<button
 				type="button"
 				class="size-[136px] cursor-zoom-in"
+				data-menu-lead="view"
+				data-menu-sticker={sticker?.name}
+				data-menu-space={sticker?.spaceId}
 				onclick={() => onPreview(`${attachmentHost}/attachments/${stickerId}`)}
 			>
 				<img
@@ -269,7 +291,7 @@
 					<div class="rounded-card relative max-w-87.5 {hidden ? 'overflow-hidden' : ''}">
 						<div class={hidden ? "blur-md" : ""} inert={hidden}>
 							{#if att.sealed}
-								<SealedFile {preview} {att} kind="audio" authorName={message.author_name} {channelName} />
+								<SealedFile {preview} {att} kind="audio" authorName={message.author_name} {channelName} {link} />
 							{:else}
 								<AudioFilePlayer
 									src="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
@@ -278,6 +300,7 @@
 									sizeBytes={att.size_bytes}
 									authorName={message.author_name}
 									{channelName}
+									{link}
 								/>
 							{/if}
 						</div>
@@ -287,41 +310,52 @@
 					</div>
 				{:else}
 					{@const kind = fileKind(name)}
-					<div class="rounded-card relative w-[300px] max-w-full overflow-hidden">
-						{#if att.sealed}
-							<div class={hidden ? "blur-md" : ""} inert={hidden}>
-								<SealedFile {preview} {att} kind="file" />
-							</div>
-						{:else}
-							<a
-								href="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
-								target="_blank"
-								rel="noopener noreferrer"
-								class="{MESSAGE_CARD_ACTION} text-duvet-ink flex items-center gap-2.5 p-2.5 no-underline {hidden
-									? 'blur-md'
-									: ''}"
-								inert={hidden}
-							>
-								<span
-									class="bg-duvet-secondary-fill text-duvet-accent-text rounded-row grid size-10 shrink-0 place-items-center"
-								>
-									<FileIcon size={20} />
-								</span>
-								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-									<span class="truncate text-[13.5px] leading-tight font-semibold">{name}</span>
-									<span class="text-duvet-ink2 text-[11.5px] leading-tight"
-										>{kind
-											? t("chat_file_size_kind", { size: chatFileSize(att.size_bytes), kind })
-											: chatFileSize(att.size_bytes)}</span
+					{@const url = `${attachmentHost}${att.url ?? `/attachments/${att.id}`}`}
+					<!-- Its menu opens it and copies its link, as its card's link does (#445); a conversation's file, saved as
+					     bytes and never opened (Review Focus 6), has none. -->
+					<ContextMenu disabled={!!att.sealed}>
+						{#snippet target(props)}
+							<div {...props} class="rounded-card relative w-[300px] max-w-full overflow-hidden">
+								{#if att.sealed}
+									<div class={hidden ? "blur-md" : ""} inert={hidden}>
+										<SealedFile {preview} {att} kind="file" />
+									</div>
+								{:else}
+									<a
+										href={url}
+										target="_blank"
+										rel="noopener noreferrer"
+										class="{MESSAGE_CARD_ACTION} text-duvet-ink flex items-center gap-2.5 p-2.5 no-underline {hidden
+											? 'blur-md'
+											: ''}"
+										inert={hidden}
 									>
-								</span>
-								<DownloadIcon size={16} class="text-duvet-ink2 mr-1 shrink-0" />
-							</a>
-						{/if}
-						{#if hidden}
-							<SpoilerCover onReveal={() => revealed.add(att.id)} />
-						{/if}
-					</div>
+										<span
+											class="bg-duvet-secondary-fill text-duvet-accent-text rounded-row grid size-10 shrink-0 place-items-center"
+										>
+											<FileIcon size={20} />
+										</span>
+										<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+											<span class="truncate text-[13.5px] leading-tight font-semibold">{name}</span>
+											<span class="text-duvet-ink2 text-[11.5px] leading-tight"
+												>{kind
+													? t("chat_file_size_kind", { size: chatFileSize(att.size_bytes), kind })
+													: chatFileSize(att.size_bytes)}</span
+											>
+										</span>
+										<DownloadIcon size={16} class="text-duvet-ink2 mr-1 shrink-0" />
+									</a>
+								{/if}
+								{#if hidden}
+									<SpoilerCover onReveal={() => revealed.add(att.id)} />
+								{/if}
+							</div>
+						{/snippet}
+						<MenuItem icon={OpenIcon} onSelect={() => openLink(url)}>{t("shell_menu_open")}</MenuItem>
+						<MenuItem icon={LinkIcon} onSelect={() => void navigator.clipboard.writeText(url).catch(console.error)}
+							>{t("shell_menu_copy_link")}</MenuItem
+						>
+					</ContextMenu>
 				{/if}
 			{/each}
 			{#if upload && message.attachments.some((a) => a.pending)}
@@ -362,6 +396,7 @@
 		<button
 			type="button"
 			class="group/tile relative block size-full cursor-zoom-in overflow-hidden"
+			data-menu-lead="view"
 			inert={hidden}
 			onclick={() => onPreview(`${attachmentHost}${att.url ?? `/attachments/${att.id}`}`, name)}
 		>

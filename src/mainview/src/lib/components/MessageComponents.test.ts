@@ -29,3 +29,18 @@ test("a button's custom emoji the map doesn't have shows from /emojis, named as 
 	expect(img?.attributes.title).toBe(":party:");
 	expect(img?.attributes.class?.split(" ")).toContain("custom-emoji");
 });
+
+// #445: a custom emoji in a bot's button is an emoji (emoji-img), whose right-click is the button's, not a picture's,
+// whether the user's Spaces have it or not.
+test("a button's custom emoji is an emoji, not a picture", async () => {
+	const emoji = { id: X, name: "party" };
+	const button: Component = { type: ComponentType.Button, style: 1, custom_id: "a", label: "A", emoji };
+	const components: Component[] = [{ type: ComponentType.ActionRow, components: [button] }];
+	const known = { [X]: { name: "party", attachment_id: X } };
+	for (const customEmojiMap of [{}, known]) {
+		const [img] = (await tags(MessageComponents, { components, customEmojiMap, onPreview: () => {} })).filter(
+			(t) => t.name === "img",
+		);
+		expect(img?.attributes.class?.split(" ")).toContain("emoji-img");
+	}
+});

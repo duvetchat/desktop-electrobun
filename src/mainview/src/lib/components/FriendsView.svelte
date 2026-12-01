@@ -36,9 +36,16 @@
 		Gamepad2 as GameIcon,
 		Music as MusicIcon,
 		Search,
+		User as UserIcon,
 		X as XIcon,
 	} from "@lucide/svelte";
 	import MascotPeek from "$lib/components/MascotPeek.svelte";
+	import MemberMenu from "$lib/components/MemberMenu.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
+	import { withoutLongPress } from "$lib/default-menu";
+	import { personOf } from "$lib/member-menu";
 	import DuvetCode from "$lib/components/people/DuvetCode.svelte";
 	import { activityLine, shownActivities } from "$lib/activity";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
@@ -305,6 +312,27 @@
 	// to send the request again, which the API refuses while it waits.
 	let profileOpenFor = $state<string | null>(null);
 
+	// The row a right-click is on, for its menu (#445): a friend's member menu, which holds the row's Message and Remove; a
+	// request received, its Accept and Decline, Profile and Copy user ID; a request sent, its Cancel and Copy user ID.
+	type RowMenu =
+		| { kind: "friend"; friend: Friend; member: MemberOnSidebar }
+		| { kind: "received"; request: FriendRequest }
+		| { kind: "sent"; request: FriendRequest };
+	let rowMenu = $state.raw<RowMenu | null>(null);
+	function pickRow(e: MouseEvent): boolean {
+		const row = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-friend-row]") : null;
+		const [kind, id] = row?.dataset.friendRow?.split(":") ?? [];
+		if (kind === "friend") {
+			const found = friendGroups.flatMap((g) => g.friends).find((r) => r.friend.id === id);
+			rowMenu = found ? { kind, friend: found.friend, member: found.member } : null;
+		} else if (kind === "received" || kind === "sent") {
+			const request = (kind === "received" ? $pendingFriendRequests : $sentFriendRequests).find((r) => r.id === id);
+			rowMenu = request ? { kind, request } : null;
+		} else rowMenu = null;
+		return rowMenu !== null;
+	}
+	const copyId = (id: string) => void navigator.clipboard.writeText(id).catch(console.error);
+
 	// A friend's banner shows faintly behind their row, and one that fails to load is tried again, as in the member list.
 	const MAX_BANNER_RETRIES = 3;
 	const BANNER_RETRY_DELAY = 2000;
@@ -493,277 +521,326 @@
 		</div>
 
 		<div class="flex-1 overflow-y-auto">
-			<div class="mx-auto w-full max-w-3xl px-4 py-4">
-				{#if activeTab === "friends"}
-					{#if $friends.length === 0}
-						{@render empty("awake", t("people_friends_empty_title"), t("people_friends_empty_line"), {
-							label: t("people_friends_empty_action"),
-							run: () => (activeTab = "add"),
-						})}
-					{:else}
-						<label
-							class="bg-duvet-sunk shadow-duvet-press text-duvet-ink2 focus-within:outline-duvet-accent mb-4 flex h-10 items-center gap-2.5 rounded-xl px-3 focus-within:outline-2"
-						>
-							<Search class="size-4 shrink-0" />
-							<input
-								type="text"
-								class="focus-override text-duvet-ink placeholder:text-duvet-ink2 min-w-0 flex-1 bg-transparent text-sm outline-none"
-								placeholder={t("people_friends_search")}
-								aria-label={t("people_friends_search")}
-								bind:value={query}
-							/>
-						</label>
-						{#each friendGroups as group (group.id)}
-							{#if group.friends.length > 0}
-								<h3 class="text-duvet-ink2 mx-2 mt-2 mb-1 text-[13px] font-bold">
-									<Rich
-										key="people_friends_group_heading"
-										values={{ group: group.title, count: group.friends.length }}
-										tags={{ num: tabular }}
+			<ContextMenu label={rowMenu?.kind === "friend" ? t("shell_member_menu") : undefined}>
+				{#snippet target(props)}
+					<div
+						{...withoutLongPress(props)}
+						class="mx-auto w-full max-w-3xl px-4 py-4"
+						oncontextmenu={(e) => {
+							if (pickRow(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+						}}
+					>
+						{#if activeTab === "friends"}
+							{#if $friends.length === 0}
+								{@render empty("awake", t("people_friends_empty_title"), t("people_friends_empty_line"), {
+									label: t("people_friends_empty_action"),
+									run: () => (activeTab = "add"),
+								})}
+							{:else}
+								<label
+									class="bg-duvet-sunk shadow-duvet-press text-duvet-ink2 focus-within:outline-duvet-accent mb-4 flex h-10 items-center gap-2.5 rounded-xl px-3 focus-within:outline-2"
+								>
+									<Search class="size-4 shrink-0" />
+									<input
+										type="text"
+										class="focus-override text-duvet-ink placeholder:text-duvet-ink2 min-w-0 flex-1 bg-transparent text-sm outline-none"
+										placeholder={t("people_friends_search")}
+										aria-label={t("people_friends_search")}
+										bind:value={query}
 									/>
-								</h3>
-								<ul class="mb-3 flex flex-col gap-px">
-									{#each group.friends as { friend, member, activity } (friend.id)}
-										<li
-											class="group rounded-row hover:bg-duvet-card/70 relative flex items-center gap-3 overflow-hidden px-2 py-3 transition-colors motion-reduce:transition-none"
-										>
-											{#if member.banner_url && !bannerErrors.has(member.id)}
-												<div
-													class="pointer-events-none absolute inset-y-1.5 right-1.5 left-6 overflow-hidden rounded-lg"
+								</label>
+								{#each friendGroups as group (group.id)}
+									{#if group.friends.length > 0}
+										<h3 class="text-duvet-ink2 mx-2 mt-2 mb-1 text-[13px] font-bold">
+											<Rich
+												key="people_friends_group_heading"
+												values={{ group: group.title, count: group.friends.length }}
+												tags={{ num: tabular }}
+											/>
+										</h3>
+										<ul class="mb-3 flex flex-col gap-px">
+											{#each group.friends as { friend, member, activity } (friend.id)}
+												<li
+													data-friend-row="friend:{friend.id}"
+													class="group rounded-row hover:bg-duvet-card/70 relative flex items-center gap-3 overflow-hidden px-2 py-3 transition-colors motion-reduce:transition-none"
 												>
-													<img
-														src="{member.banner_url}{bannerRetryCounts.get(member.id)
-															? `?r=${bannerRetryCounts.get(member.id)}`
-															: ''}"
-														alt=""
-														class="h-full w-full object-cover object-right {member.status === 'offline'
-															? 'opacity-25'
-															: 'opacity-40'}"
-														onerror={() => handleBannerError(member.id)}
-														draggable="false"
-													/>
-												</div>
-											{/if}
-											<PersonButton
-												{member}
+													{#if member.banner_url && !bannerErrors.has(member.id)}
+														<div
+															class="pointer-events-none absolute inset-y-1.5 right-1.5 left-6 overflow-hidden rounded-lg"
+														>
+															<img
+																src="{member.banner_url}{bannerRetryCounts.get(member.id)
+																	? `?r=${bannerRetryCounts.get(member.id)}`
+																	: ''}"
+																alt=""
+																class="h-full w-full object-cover object-right {member.status === 'offline'
+																	? 'opacity-25'
+																	: 'opacity-40'}"
+																onerror={() => handleBannerError(member.id)}
+																draggable="false"
+															/>
+														</div>
+													{/if}
+													<PersonButton
+														{member}
+														side="bottom"
+														open={profileOpenFor === friend.id}
+														onOpenChange={(o) => (profileOpenFor = o ? friend.id : null)}
+														triggerClass={FRIEND_ROW_TRIGGER}
+														size="lg"
+														statusClass="text-duvet-bg"
+													>
+														{#snippet subtitle()}
+															<span class="text-duvet-ink2 flex min-w-0 items-center gap-1 text-xs">
+																{#if activity}
+																	{#if activity.kind === "playing"}<GameIcon
+																			class="size-3 shrink-0"
+																			aria-hidden="true"
+																		/>{:else}<MusicIcon class="size-3 shrink-0" aria-hidden="true" />{/if}
+																	<span class="truncate">{activity.text}</span>
+																{:else}
+																	<span class="truncate">@{member.raw_username}</span>
+																{/if}
+															</span>
+														{/snippet}
+													</PersonButton>
+													<button
+														type="button"
+														class={cardIconButtonClass()}
+														aria-label={t("people_friends_message_label", { name: member.username })}
+														title={t("people_friends_message")}
+														onclick={() => handleOpenDM(friend)}
+													>
+														<MessageSquare class="size-4" />
+													</button>
+													<button
+														type="button"
+														class={cardIconButtonClass(true)}
+														aria-label={t("people_friends_remove_label", { name: member.username })}
+														title={t("people_friends_remove")}
+														onclick={() => confirmUnfriend(friend)}
+													>
+														<UserX class="size-4" />
+													</button>
+												</li>
+											{/each}
+										</ul>
+									{/if}
+								{:else}
+									<p class="text-duvet-ink2 px-2 py-8 text-center text-sm">{t("people_friends_no_match", { query })}</p>
+								{/each}
+							{/if}
+						{:else if activeTab === "pending"}
+							{#if $pendingFriendRequests.length === 0}
+								{@render empty("shy", t("people_requests_empty_title"), t("people_requests_empty_line"))}
+							{:else}
+								<ul class="flex flex-col gap-2">
+									{#each $pendingFriendRequests as req (req.id)}
+										{@const other = friendUser(req, $currentUser?.id)}
+										<li
+											data-friend-row="received:{req.id}"
+											class="rounded-card bg-duvet-card shadow-duvet-raised flex items-center gap-3 p-3"
+										>
+											<!-- Its card offers to accept the request, as the row's button does. -->
+											<MemberProfilePopover
+												member={friendMember(
+													req,
+													$currentUser?.id,
+													userStatusToString(getUserOnlineStatus(other.id)),
+													getUserMobileOnly(other.id),
+												)}
 												side="bottom"
-												open={profileOpenFor === friend.id}
-												onOpenChange={(o) => (profileOpenFor = o ? friend.id : null)}
+												open={profileOpenFor === req.id}
+												onOpenChange={(o) => (profileOpenFor = o ? req.id : null)}
 												triggerClass={FRIEND_ROW_TRIGGER}
-												size="lg"
-												statusClass="text-duvet-bg"
 											>
-												{#snippet subtitle()}
-													<span class="text-duvet-ink2 flex min-w-0 items-center gap-1 text-xs">
-														{#if activity}
-															{#if activity.kind === "playing"}<GameIcon
-																	class="size-3 shrink-0"
-																	aria-hidden="true"
-																/>{:else}<MusicIcon class="size-3 shrink-0" aria-hidden="true" />{/if}
-															<span class="truncate">{activity.text}</span>
-														{:else}
-															<span class="truncate">@{member.raw_username}</span>
-														{/if}
-													</span>
+												{#snippet children()}
+													{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
 												{/snippet}
-											</PersonButton>
+											</MemberProfilePopover>
+											{#if !Number.isNaN(Date.parse(req.created_at))}
+												<span class="text-duvet-ink2 hidden text-xs sm:block"
+													>{formatDate(new Date(req.created_at))}</span
+												>
+											{/if}
 											<button
 												type="button"
-												class={cardIconButtonClass()}
-												aria-label={t("people_friends_message_label", { name: member.username })}
-												title={t("people_friends_message")}
-												onclick={() => handleOpenDM(friend)}
+												class="bg-duvet-accent text-duvet-on-accent shadow-duvet-raised flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition hover:brightness-110 motion-reduce:transition-none {focusRing}"
+												onclick={() => handleAccept(req)}
 											>
-												<MessageSquare class="size-4" />
+												<UserCheck class="size-4" />
+												{t("people_requests_accept")}
 											</button>
 											<button
 												type="button"
-												class={cardIconButtonClass(true)}
-												aria-label={t("people_friends_remove_label", { name: member.username })}
-												title={t("people_friends_remove")}
-												onclick={() => confirmUnfriend(friend)}
+												class="text-duvet-ink2 hover:bg-duvet-bg hover:text-duvet-danger flex size-9 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none {focusRing}"
+												aria-label={t("people_requests_decline_label", { name: other.alias ?? other.username })}
+												title={t("people_requests_decline")}
+												onclick={() => handleReject(req)}
 											>
-												<UserX class="size-4" />
+												<XIcon class="size-4" />
 											</button>
 										</li>
 									{/each}
 								</ul>
 							{/if}
-						{:else}
-							<p class="text-duvet-ink2 px-2 py-8 text-center text-sm">{t("people_friends_no_match", { query })}</p>
-						{/each}
-					{/if}
-				{:else if activeTab === "pending"}
-					{#if $pendingFriendRequests.length === 0}
-						{@render empty("shy", t("people_requests_empty_title"), t("people_requests_empty_line"))}
-					{:else}
-						<ul class="flex flex-col gap-2">
-							{#each $pendingFriendRequests as req (req.id)}
-								{@const other = friendUser(req, $currentUser?.id)}
-								<li class="rounded-card bg-duvet-card shadow-duvet-raised flex items-center gap-3 p-3">
-									<!-- Its card offers to accept the request, as the row's button does. -->
-									<MemberProfilePopover
-										member={friendMember(
-											req,
-											$currentUser?.id,
-											userStatusToString(getUserOnlineStatus(other.id)),
-											getUserMobileOnly(other.id),
-										)}
-										side="bottom"
-										open={profileOpenFor === req.id}
-										onOpenChange={(o) => (profileOpenFor = o ? req.id : null)}
-										triggerClass={FRIEND_ROW_TRIGGER}
-									>
-										{#snippet children()}
+						{:else if activeTab === "sent"}
+							{#if $sentFriendRequests.length === 0}
+								{@render empty("peek", t("people_sent_empty_title"), t("people_sent_empty_line"), {
+									label: t("people_friends_empty_action"),
+									run: () => (activeTab = "add"),
+								})}
+							{:else}
+								<ul class="flex flex-col gap-2">
+									{#each $sentFriendRequests as req (req.id)}
+										{@const other = friendUser(req, $currentUser?.id)}
+										<li
+											data-friend-row="sent:{req.id}"
+											class="rounded-card bg-duvet-card shadow-duvet-raised flex items-center gap-3 p-3"
+										>
 											{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
-										{/snippet}
-									</MemberProfilePopover>
-									{#if !Number.isNaN(Date.parse(req.created_at))}
-										<span class="text-duvet-ink2 hidden text-xs sm:block">{formatDate(new Date(req.created_at))}</span>
-									{/if}
-									<button
-										type="button"
-										class="bg-duvet-accent text-duvet-on-accent shadow-duvet-raised flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold transition hover:brightness-110 motion-reduce:transition-none {focusRing}"
-										onclick={() => handleAccept(req)}
-									>
-										<UserCheck class="size-4" />
-										{t("people_requests_accept")}
-									</button>
-									<button
-										type="button"
-										class="text-duvet-ink2 hover:bg-duvet-bg hover:text-duvet-danger flex size-9 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none {focusRing}"
-										aria-label={t("people_requests_decline_label", { name: other.alias ?? other.username })}
-										title={t("people_requests_decline")}
-										onclick={() => handleReject(req)}
-									>
-										<XIcon class="size-4" />
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				{:else if activeTab === "sent"}
-					{#if $sentFriendRequests.length === 0}
-						{@render empty("peek", t("people_sent_empty_title"), t("people_sent_empty_line"), {
-							label: t("people_friends_empty_action"),
-							run: () => (activeTab = "add"),
-						})}
-					{:else}
-						<ul class="flex flex-col gap-2">
-							{#each $sentFriendRequests as req (req.id)}
-								{@const other = friendUser(req, $currentUser?.id)}
-								<li class="rounded-card bg-duvet-card shadow-duvet-raised flex items-center gap-3 p-3">
-									{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
-									<span class="text-duvet-ink2 flex items-center gap-1.5 text-xs"
-										><Clock class="size-3.5" />{t("people_sent_waiting")}</span
-									>
-									<button
-										type="button"
-										class="text-duvet-ink2 hover:bg-duvet-bg hover:text-duvet-danger flex h-9 items-center rounded-xl px-3 text-[13px] font-semibold transition-colors motion-reduce:transition-none {focusRing}"
-										onclick={() => handleCancelSent(req)}
-									>
-										{t("dialog_cancel")}
-									</button>
-								</li>
-							{/each}
-						</ul>
-					{/if}
-				{:else if activeTab === "add"}
-					<div class="rounded-card bg-duvet-card shadow-duvet-raised relative mx-auto mt-10 max-w-lg px-6 pt-14 pb-6">
-						<MascotPeek
-							class="absolute -top-12 left-1/2 w-24 -translate-x-1/2"
-							mood={addUserId ? "awake" : "peek"}
-							look={0}
-						/>
-						<h3 class="text-center text-lg font-bold">{t("people_friends_add_title")}</h3>
-						<p class="text-duvet-ink2 mt-1 text-center text-sm">{t("people_friends_add_line")}</p>
-						<form
-							class="mt-5 flex gap-2"
-							onsubmit={(e) => {
-								e.preventDefault();
-								void handleSendRequest();
-							}}
-						>
-							<input
-								class="{fieldClass()} min-w-0 flex-1"
-								type="text"
-								placeholder={t("people_friends_user_id")}
-								aria-label={t("people_friends_user_id")}
-								bind:value={addUserId}
-							/>
-							<button
-								type="submit"
-								class="bg-duvet-accent text-duvet-on-accent shadow-duvet-raised flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition hover:brightness-110 disabled:opacity-60 motion-reduce:transition-none {focusRing}"
-								disabled={loading}
+											<span class="text-duvet-ink2 flex items-center gap-1.5 text-xs"
+												><Clock class="size-3.5" />{t("people_sent_waiting")}</span
+											>
+											<button
+												type="button"
+												class="text-duvet-ink2 hover:bg-duvet-bg hover:text-duvet-danger flex h-9 items-center rounded-xl px-3 text-[13px] font-semibold transition-colors motion-reduce:transition-none {focusRing}"
+												onclick={() => handleCancelSent(req)}
+											>
+												{t("dialog_cancel")}
+											</button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						{:else if activeTab === "add"}
+							<div
+								class="rounded-card bg-duvet-card shadow-duvet-raised relative mx-auto mt-10 max-w-lg px-6 pt-14 pb-6"
 							>
-								{#if loading}
-									{t("people_friends_sending")}
-								{:else}
-									<Send class="size-4" />
-									{t("people_friends_send_request")}
+								<MascotPeek
+									class="absolute -top-12 left-1/2 w-24 -translate-x-1/2"
+									mood={addUserId ? "awake" : "peek"}
+									look={0}
+								/>
+								<h3 class="text-center text-lg font-bold">{t("people_friends_add_title")}</h3>
+								<p class="text-duvet-ink2 mt-1 text-center text-sm">{t("people_friends_add_line")}</p>
+								<form
+									class="mt-5 flex gap-2"
+									onsubmit={(e) => {
+										e.preventDefault();
+										void handleSendRequest();
+									}}
+								>
+									<input
+										class="{fieldClass()} min-w-0 flex-1"
+										type="text"
+										placeholder={t("people_friends_user_id")}
+										aria-label={t("people_friends_user_id")}
+										bind:value={addUserId}
+									/>
+									<button
+										type="submit"
+										class="bg-duvet-accent text-duvet-on-accent shadow-duvet-raised flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition hover:brightness-110 disabled:opacity-60 motion-reduce:transition-none {focusRing}"
+										disabled={loading}
+									>
+										{#if loading}
+											{t("people_friends_sending")}
+										{:else}
+											<Send class="size-4" />
+											{t("people_friends_send_request")}
+										{/if}
+									</button>
+								</form>
+								{#if addMissingId || addError}
+									<p class="text-duvet-danger mt-3 text-sm" role="alert">
+										{addMissingId ? t("people_friends_enter_id") : addError}
+									</p>
 								{/if}
-							</button>
-						</form>
-						{#if addMissingId || addError}
-							<p class="text-duvet-danger mt-3 text-sm" role="alert">
-								{addMissingId ? t("people_friends_enter_id") : addError}
-							</p>
-						{/if}
-						{#if addSent}
-							<p class="text-duvet-alive-text mt-3 text-sm font-semibold" role="status">
-								{t("people_friend_request_sent")}
-							</p>
+								{#if addSent}
+									<p class="text-duvet-alive-text mt-3 text-sm font-semibold" role="status">
+										{t("people_friend_request_sent")}
+									</p>
+								{/if}
+							</div>
+							<!-- The user's own Duvet code: their ID as a QR, which a friend scans with Duvet on their phone. -->
+							{#if $currentUser}
+								{@const me = $currentUser}
+								{@const shownName = me.alias || me.username}
+								<!-- Side by side where the pane leaves the words room, one over the other in a narrow one. -->
+								<section
+									class="rounded-card bg-duvet-card shadow-duvet-raised @container mx-auto mt-4 max-w-lg p-6"
+									aria-labelledby="friends-code-title"
+								>
+									<div class="flex flex-col items-center gap-6 @md:flex-row">
+										<DuvetCode
+											id={me.id}
+											name={shownName}
+											avatar={getAvatarURL(me.id, me.avatar)}
+											label={t("people_code_image")}
+										/>
+										<div class="flex w-full min-w-0 flex-1 flex-col text-center @md:text-left">
+											<h3 id="friends-code-title" class="text-lg font-bold">{t("people_code_title")}</h3>
+											<p class="text-duvet-ink2 mt-1 text-sm">{t("people_code_line")}</p>
+											<p class="text-duvet-ink mt-4 truncate text-sm font-semibold">{shownName}</p>
+											<p class="text-duvet-ink2 truncate text-xs">@{me.username}</p>
+											<p class="text-duvet-ink2 mt-2 font-mono text-[11px] leading-snug break-all select-all">
+												{me.id}
+											</p>
+											<button
+												type="button"
+												class="{buttonClass('secondary', 'sm')} {focusRing} mt-3 self-center @md:self-start"
+												onclick={() => void copyMyId(me.id)}
+											>
+												{#if idCopy === "copied"}
+													<Check class="size-3.5" />
+													{t("people_invite_copied")}
+												{:else}
+													<Copy class="size-3.5" />
+													{t("people_menu_copy_id")}
+												{/if}
+											</button>
+											<!-- Said to a screen reader as it changes: Copied, which the button shows too, or the failure, shown here. -->
+											<p class={idCopy === "failed" ? "text-duvet-danger mt-2 text-xs" : "sr-only"} role="status">
+												{#if idCopy === "copied"}
+													{t("people_invite_copied")}
+												{:else if idCopy === "failed"}
+													{t("people_code_copy_failed")}
+												{/if}
+											</p>
+										</div>
+									</div>
+								</section>
+							{/if}
 						{/if}
 					</div>
-					<!-- The user's own Duvet code: their ID as a QR, which a friend scans with Duvet on their phone. -->
-					{#if $currentUser}
-						{@const me = $currentUser}
-						{@const shownName = me.alias || me.username}
-						<!-- Side by side where the pane leaves the words room, one over the other in a narrow one. -->
-						<section
-							class="rounded-card bg-duvet-card shadow-duvet-raised @container mx-auto mt-4 max-w-lg p-6"
-							aria-labelledby="friends-code-title"
-						>
-							<div class="flex flex-col items-center gap-6 @md:flex-row">
-								<DuvetCode
-									id={me.id}
-									name={shownName}
-									avatar={getAvatarURL(me.id, me.avatar)}
-									label={t("people_code_image")}
-								/>
-								<div class="flex w-full min-w-0 flex-1 flex-col text-center @md:text-left">
-									<h3 id="friends-code-title" class="text-lg font-bold">{t("people_code_title")}</h3>
-									<p class="text-duvet-ink2 mt-1 text-sm">{t("people_code_line")}</p>
-									<p class="text-duvet-ink mt-4 truncate text-sm font-semibold">{shownName}</p>
-									<p class="text-duvet-ink2 truncate text-xs">@{me.username}</p>
-									<p class="text-duvet-ink2 mt-2 font-mono text-[11px] leading-snug break-all select-all">{me.id}</p>
-									<button
-										type="button"
-										class="{buttonClass('secondary', 'sm')} {focusRing} mt-3 self-center @md:self-start"
-										onclick={() => void copyMyId(me.id)}
-									>
-										{#if idCopy === "copied"}
-											<Check class="size-3.5" />
-											{t("people_invite_copied")}
-										{:else}
-											<Copy class="size-3.5" />
-											{t("people_menu_copy_id")}
-										{/if}
-									</button>
-									<!-- Said to a screen reader as it changes: Copied, which the button shows too, or the failure, shown here. -->
-									<p class={idCopy === "failed" ? "text-duvet-danger mt-2 text-xs" : "sr-only"} role="status">
-										{#if idCopy === "copied"}
-											{t("people_invite_copied")}
-										{:else if idCopy === "failed"}
-											{t("people_code_copy_failed")}
-										{/if}
-									</p>
-								</div>
-							</div>
-						</section>
-					{/if}
+				{/snippet}
+				{#if rowMenu?.kind === "friend"}
+					{@const { friend, member } = rowMenu}
+					<MemberMenu person={personOf(member, null)} onProfile={() => (profileOpenFor = friend.id)} />
+				{:else if rowMenu?.kind === "received"}
+					{@const request = rowMenu.request}
+					<MenuItem icon={UserCheck} onSelect={() => void handleAccept(request)}>{t("people_requests_accept")}</MenuItem
+					>
+					<MenuItem icon={UserX} danger onSelect={() => void handleReject(request)}
+						>{t("people_requests_decline")}</MenuItem
+					>
+					<MenuSeparator />
+					<!-- Once the menu has handed the focus back: the card's popover takes it then. -->
+					<MenuItem icon={UserIcon} onSelect={() => setTimeout(() => (profileOpenFor = request.id), 0)}
+						>{t("people_menu_profile")}</MenuItem
+					>
+					<MenuItem icon={Copy} onSelect={() => copyId(friendUser(request, $currentUser?.id).id)}
+						>{t("people_menu_copy_id")}</MenuItem
+					>
+				{:else if rowMenu?.kind === "sent"}
+					{@const request = rowMenu.request}
+					<MenuItem icon={XIcon} onSelect={() => void handleCancelSent(request)}>{t("people_requests_cancel")}</MenuItem
+					>
+					<MenuItem icon={Copy} onSelect={() => copyId(friendUser(request, $currentUser?.id).id)}
+						>{t("people_menu_copy_id")}</MenuItem
+					>
 				{/if}
-			</div>
+			</ContextMenu>
 		</div>
 	{/if}
 </div>
