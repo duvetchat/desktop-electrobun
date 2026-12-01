@@ -14,7 +14,7 @@ Object.assign(globalThis, {
 	$state: <T>(value: T) => value,
 	$effect: Object.assign(() => {}, { root: () => () => {} }),
 });
-const { gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
+const { currentUser, gatewaySpaces, unreadChannels } = await import("$lib/stores.svelte");
 const { default: SpaceNav } = await import("./SpaceNav.svelte");
 
 const nav = readFileSync(join(import.meta.dir, "SpaceNav.svelte"), "utf8");
@@ -208,4 +208,50 @@ test("a room's settings and a category's edit and new room show under the pointe
 	expect(tree).toMatch(
 		/export function openCreateChannel\(categoryId: string \| null = null\) \{\s*newChannelCategory = categoryId;/,
 	);
+});
+
+// Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
+// second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
+// over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
+// Settings… did nothing from then on. The column's foot leaves the user out while the edge shows them.
+test("a hidden sidebar leaves its profile row to the folded edge", () => {
+	currentUser.set({
+		id: "me",
+		username: "ana",
+		alias: "Ana",
+		avatar: null,
+		banner: null,
+		email_verified: true,
+		bio: null,
+		flags: 0,
+		badges: 0,
+		is_bot: false,
+		created_at: "",
+		updated_at: "",
+	});
+	try {
+		const body = (showUser?: boolean) =>
+			render(SpaceNav, {
+				props: {
+					guilds: [],
+					...(showUser === undefined ? {} : { showUser }),
+					onSpaceSelect: () => {},
+					onRoomSelect: () => {},
+					onFriendsSelect: () => {},
+					onConversationSelect: () => {},
+					onNewGroup: () => {},
+					onOpenSwitcher: () => {},
+					onFriend: () => {},
+				},
+			}).body;
+		// The profile row's own controls: the voice's button and Settings.
+		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) {
+			expect(body()).toContain(label);
+			expect(body(false)).not.toContain(label);
+		}
+	} finally {
+		currentUser.set(null);
+	}
+	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
+	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
 });

@@ -115,6 +115,7 @@
 		activeConversationId = null,
 		openChats = null,
 		shortcutLabel = undefined,
+		showUser = true,
 		onHideSidebar = null,
 		sidebarKeys = undefined,
 		onOpenMessage = undefined,
@@ -136,6 +137,10 @@
 		activeConversationId?: string | null;
 		openChats?: OpenChats | null;
 		shortcutLabel?: string;
+		/** Off while the sidebar is hidden: the folded edge has the user's own profile row then, and a second one here,
+		 * mounted but not drawn, would answer Settings' shortcut and the menu bar's Settings… too, the edge's taking the
+		 * menu's from it for good (lib/window-commands.ts keeps one per channel). */
+		showUser?: boolean;
 		/** Hides the sidebar (its header's button), to the folded edge. */
 		onHideSidebar?: (() => void) | null;
 		sidebarKeys?: string;
@@ -944,18 +949,20 @@
 	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, the
 	     profile row with the user's own controls, and the All · Chats · Spaces switch. -->
 	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-1 pb-2.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
-		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
-		     nothing plays. -->
-		<VoiceNoteBar />
-		<!-- The media controls, Calls & media's (#357): outside a call, the row of the microphone (with its picker),
-		     deafen and noise suppression; in a call they grow into the call panel, whose first row says where the user
-		     is, with the ping and Disconnect. One block, above the user's bar. -->
-		{#if $liveMedia.place || (mediaPopOut.available && mediaPopOut.out)}
-			<div class="shrink-0" data-mount="media-controls">
-				<MediaControls />
-			</div>
+		{#if showUser}
+			<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
+			     nothing plays. -->
+			<VoiceNoteBar />
+			<!-- The media controls, Calls & media's (#357): outside a call, the row of the microphone (with its picker),
+			     deafen and noise suppression; in a call they grow into the call panel, whose first row says where the user
+			     is, with the ping and Disconnect. One block, above the user's bar. -->
+			{#if $liveMedia.place || (mediaPopOut.available && mediaPopOut.out)}
+				<div class="shrink-0" data-mount="media-controls">
+					<MediaControls />
+				</div>
+			{/if}
+			<ProfileRow />
 		{/if}
-		<ProfileRow />
 		<div class="relative">
 			<Segmented
 				options={filterOptions}
