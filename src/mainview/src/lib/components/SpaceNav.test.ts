@@ -211,9 +211,9 @@ test("a room's settings and a category's edit and new room show under the pointe
 	);
 });
 
-// New chat is a button of its own over the search field, with its words, where the title line had its icon among
+// New group is a button of its own over the search field, with its words, where the title line had its icon among
 // others: the title line's room goes to the sidebar's filter.
-test("New chat is a button over the search field, not an icon in the title line", () => {
+test("New group is a button over the search field, not an icon in the title line", () => {
 	const at = nav.indexOf("data-new-chat");
 	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
 	expect(button).toContain("onclick={onNewGroup}");

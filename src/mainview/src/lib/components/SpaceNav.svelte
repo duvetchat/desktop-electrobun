@@ -631,7 +631,7 @@
 		</div>
 	</div>
 
-	<!-- New chat, a button of its own above the search field: a direct message or a group (the new group dialog). Then
+	<!-- New group, a button of its own above the search field: a direct message or a group (the new group dialog). Then
 	     the search field (S-04), which opens the quick switcher. -->
 	<div class="flex shrink-0 flex-col gap-2 px-2.5 pb-2">
 		<button
