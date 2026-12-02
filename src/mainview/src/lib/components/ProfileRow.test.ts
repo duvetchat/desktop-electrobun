@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 // The redesign (#357) split UserStatusBar into the profile row (the shell's), the user's own bar (the microphone,
 // deafen and Settings) and the media controls (calls and media's), which grow into the call panel in voice. These keep
@@ -11,19 +11,27 @@ const bar = source("ProfileControls");
 const controls = source("MediaControls");
 const status = source("VoiceStatus");
 const script = (component: string) => /<script lang="ts">([\s\S]*?)<\/script>/.exec(component)?.[1] ?? "";
+const svelteFiles = (dir: string): string[] =>
+	readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory()) return svelteFiles(path);
+		return entry.name.endsWith(".svelte") ? [path] : [];
+	});
 
 describe("the split of the user's panel", () => {
 	// The redesigned sidebar (#357, S-07) stacks its bottom itself: the playback bar, the media controls with the voice
-	// status, and the profile row with the user's own controls at its end. The folded edge keeps the row's narrow
-	// column, which stacks them around the avatar. The stand-alone rooms and chats columns that also mounted the row are
-	// gone.
+	// status, and the profile row with the user's own controls at its end. Hidden, the sidebar draws nothing, not even
+	// an edge, so its row is the only one. The stand-alone rooms and chats columns that also mounted the row are gone.
 	test("UserStatusBar is gone, and the sidebar mounts its parts, in order", () => {
 		expect(existsSync(join(import.meta.dir, "UserStatusBar.svelte"))).toBe(false);
 		const mounts = (name: string) => [...source(name).matchAll(/<ProfileRow\b[^>]*\/>/g)].map((m) => m[0]);
 		expect(mounts("DMSidebar")).toEqual([]);
 		expect(mounts("ChannelsSidebar")).toEqual([]);
-		// The folded edge of the sidebar.
-		expect(mounts("SpaceEdge")).toEqual(["<ProfileRow collapsed />"]);
+		const src = join(import.meta.dir, "../..");
+		const mounting = svelteFiles(src)
+			.filter((file) => /<ProfileRow\b/.test(readFileSync(file, "utf8")))
+			.map((file) => relative(src, file).split(sep).join("/"));
+		expect(mounting).toEqual(["lib/components/SpaceNav.svelte"]);
 		const nav = source("SpaceNav");
 		expect(mounts("SpaceNav")).toEqual(["<ProfileRow />"]);
 		// What plays, then the media controls (the call panel is theirs in voice, so no voice status is mounted beside
@@ -33,25 +41,23 @@ describe("the split of the user's panel", () => {
 		expect(order).toEqual([...order].sort((x, y) => x - y));
 	});
 
-	test("the profile row is who the user is, with the controls at its end; folded, it stacks the media controls", () => {
+	test("the profile row is who the user is, with the controls at its end", () => {
 		for (const part of [
 			"<StatusMenu",
 			"<UserAvatar",
-			"<StatusDot",
+			"status={myStatus}",
 			"myStatusLabel",
 			"$speakingUsers.has(",
 			"<ProfileControls />",
-			"<ProfileControls collapsed />",
 		])
 			expect(row).toContain(part);
-		// Docked, the media controls are the sidebar's to mount, as one block above the row (BRIEF.md "Media controls");
-		// only the folded column has them here. The call panel is theirs in voice, so the row mounts no voice status.
+		// The media controls are the sidebar's to mount, as one block above the row (BRIEF.md "Media controls"). The
+		// call panel is theirs in voice, so the row mounts no voice status.
 		expect(row).not.toContain('aria-label={t("shell_settings")}');
 		expect(row).not.toContain("<UserSettings");
 		expect(row).not.toContain('aria-label="Settings"');
-		expect(row).not.toContain("<MediaControls />");
+		expect(row).not.toContain("<MediaControls");
 		expect(row).not.toContain("VoiceNoteBar");
-		expect(row).toContain("<MediaControls collapsed />");
 		expect(row).not.toContain("<VoiceStatus");
 	});
 

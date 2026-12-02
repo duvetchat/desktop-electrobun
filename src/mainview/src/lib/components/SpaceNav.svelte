@@ -98,7 +98,6 @@
 		activeConversationId = null,
 		openChats = null,
 		shortcutLabel = undefined,
-		showUser = true,
 		onHideSidebar = null,
 		sidebarKeys = undefined,
 		onOpenMessage = undefined,
@@ -121,11 +120,7 @@
 		activeConversationId?: string | null;
 		openChats?: OpenChats | null;
 		shortcutLabel?: string;
-		/** Off while the sidebar is hidden: the folded edge has the user's own profile row then, and a second one here,
-		 * mounted but not drawn, would answer Settings' shortcut and the menu bar's Settings… too, the edge's taking the
-		 * menu's from it for good (lib/window-commands.ts keeps one per channel). */
-		showUser?: boolean;
-		/** Hides the sidebar (its header's button), to the folded edge. */
+		/** Hides the sidebar (its header's button), the whole of it: the title line's Show sidebar brings it back. */
 		onHideSidebar?: (() => void) | null;
 		sidebarKeys?: string;
 		/** Opens a call's notice in its conversation, from the call history. */
@@ -373,8 +368,8 @@
 		onSpaceSelect(id, "here");
 	}
 
-	// ── The space's dialogs: its menu's (SpaceMenuItems.svelte), from its row here or its icon on the folded edge, and a
-	// room's settings, from a pane's title (#753) ──────
+	// ── The space's dialogs: its menu's (SpaceMenuItems.svelte), from its row here, and a room's settings, from a pane's
+	// title (#753) ──────
 	let trees = $state<Record<string, ReturnType<typeof ChannelsSidebar> | null>>({});
 	let showAddSpace = $state(false);
 	// How tall the rows are, all of them: the Now section below takes the rest of the column.
@@ -916,27 +911,26 @@
 	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, and the
 	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
 	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
-	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). -->
+	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). While the sidebar is
+	     hidden it stays mounted, unseen: its Settings still answers Settings' shortcut and the menu bar's Settings…. -->
 	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
-		{#if showUser}
-			<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
-			     nothing plays. -->
-			<VoiceNoteBar />
-			<!-- The media controls, Calls & media's (#357): outside a call, the row of the microphone (with its picker),
-			     deafen and noise suppression; in a call they grow into the call panel, whose first row says where the user
-			     is, with the ping and Disconnect. One block, above the user's bar. -->
-			{#if $liveMedia.place || (mediaPopOut.available && mediaPopOut.out)}
-				<div class="shrink-0" data-mount="media-controls">
-					<MediaControls />
-				</div>
-			{/if}
-			<ProfileRow />
+		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
+		     nothing plays. -->
+		<VoiceNoteBar />
+		<!-- The media controls, Calls & media's (#357): outside a call, the row of the microphone (with its picker),
+		     deafen and noise suppression; in a call they grow into the call panel, whose first row says where the user
+		     is, with the ping and Disconnect. One block, above the user's bar. -->
+		{#if $liveMedia.place || (mediaPopOut.available && mediaPopOut.out)}
+			<div class="shrink-0" data-mount="media-controls">
+				<MediaControls />
+			</div>
 		{/if}
+		<ProfileRow />
 	</div>
 </nav>
 
-<!-- Under the Chats filter no Space's tree is drawn, nor its dialogs with it: a Space's settings or Create room asked for
-     from its icon on the folded edge, or a room's settings from a pane's title, open from its tree here, unseen. -->
+<!-- Under the Chats filter no Space's tree is drawn, nor its dialogs with it: a room's settings, asked for from a
+     pane's title, open from its tree here, unseen. -->
 {#if unseenTreeOf && sidebar.filter === "chats"}
 	{@const unseen = guildById.get(unseenTreeOf)}
 	{#if unseen}

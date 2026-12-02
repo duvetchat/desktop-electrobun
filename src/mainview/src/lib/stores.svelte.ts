@@ -467,9 +467,9 @@ export const openPlaceRequest = writable<
 >(null);
 
 /**
- * Asks the spaces column for a Space's dialog from elsewhere (#753): its settings or Create room, from its icon on the
- * folded edge, and a room's settings, from a pane's title, as their menus in the column open them. They belong to the
- * Space's tree in the column (SpaceNav.svelte: withTreeOf).
+ * Asks the spaces column for a Space's dialog (#753): its settings or Create room, from the Space's menu
+ * (SpaceMenuItems.svelte), and a room's settings, from a pane's title. They belong to the Space's tree in the column
+ * (SpaceNav.svelte: withTreeOf).
  */
 export const spaceDialogRequest = writable<
 	| { id: string; spaceId: string; dialog: "settings" | "create-room" }

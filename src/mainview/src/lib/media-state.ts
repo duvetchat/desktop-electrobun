@@ -199,14 +199,6 @@ export function openPlaceLabel(state: Pick<MediaState, "place" | "faces" | "more
 	return people ? t("call_open_place_with_people", { place, people }) : t("call_open_place", { place });
 }
 
-/** The folded edge's one line for the voice the user is in, as a tooltip: how the connection is, where, and what is
- * live there. The edge has no room for the call panel's first row. */
-export function placeTip(state: Pick<MediaState, "place" | "phase" | "live">): string {
-	const parts = [mediaTitle(state), state.place?.where ?? ""];
-	if (state.live) parts.push(liveLabel(state.live));
-	return parts.filter(Boolean).join(" · ");
-}
-
 /** The live mark's words, its tooltip and what a screen reader hears. */
 export function liveLabel(live: "screen" | "camera"): string {
 	return live === "screen" ? t("call_live_screen") : t("call_live_camera");
