@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { BunCoreHost, nativeCoreLibrary } from "./host-bun";
 
 const host = new BunCoreHost();
@@ -26,7 +26,8 @@ test("a test loads native/core's library: Windows' and Linux's on x64, macOS's o
 		["darwin", "arm64", "native/core/macos-arm64/libduvet_e2e_ffi.dylib"],
 	] as const) {
 		const library = nativeCoreLibrary(platform, arch);
-		expect(library === null ? null : relative(root, library)).toBe(file);
+		// In the repository's form, whatever the system's separator.
+		expect(library === null ? null : relative(root, library).replaceAll(sep, "/")).toBe(file);
 		expect(existsSync(library!)).toBe(true);
 		expect(pinned).toContain(file);
 	}

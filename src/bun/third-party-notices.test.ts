@@ -10,9 +10,13 @@ import { noticeProblems } from "../mainview/third-party-notices";
 const root = join(import.meta.dir, "..", "..");
 const electrobun = join(root, "node_modules", "electrobun");
 
+/** Notices whose texts end their lines as the repository keeps them: a Windows checkout may give its texts CRLF. */
+const lf = (notices: { text: string }[]) =>
+	notices.map((notice) => ({ ...notice, text: notice.text.replaceAll("\r\n", "\n") }));
+
 describe("the Bun process's packages", () => {
 	test("are those its bundle ships, built as Electrobun builds it: `bun scripts/third-party-notices.ts` writes them", async () => {
-		expect(await Bun.file(BUN_NOTICES).json()).toEqual(await bunBundleNotices());
+		expect(lf(await Bun.file(BUN_NOTICES).json())).toEqual(lf(await bunBundleNotices()));
 	}, 60_000);
 
 	test("each may ship: a licence text, under an accepted licence", async () => {

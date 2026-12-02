@@ -212,7 +212,11 @@ describe("the app's own updates (#456)", () => {
 		expect(updateBatCanName("C:/Users/a^b/AppData/Local/com.duvet.desktop/stable")).toBe(false);
 	});
 
-	test("a Linux data folder a shell would misread gets Download update", async () => {
+	// The rules of Linux and macOS below read real folders, whose paths a shell quotes: on Windows each has its \, which a
+	// shell's double quotes don't keep, and no folder's name has a ".
+	const shellPaths = process.platform !== "win32";
+
+	test.skipIf(!shellPaths)("a Linux data folder a shell would misread gets Download update", async () => {
 		// Electrobun puts the new build in <appData>/app, runs `chmod +x "<launcher>"` there, and opens it with
 		// sh -c "\"<launcher>\" &": between a shell's double quotes, $ ` \ and " don't stand for themselves.
 		const { checker, did, offers } = await setUp({ folder: "duvet-$HOME-", platform: "linux" });
@@ -236,7 +240,7 @@ describe("the app's own updates (#456)", () => {
 
 	// Electrobun deletes the running .app, moves the new one into its place from the app's data folder, and opens it with
 	// sh -c '… open "<bundle>"' (#619): where any of it can't be done, the app would be left half deleted, or gone.
-	test("a translocated or unwritable bundle gets Download update", async () => {
+	test.skipIf(!shellPaths)("a translocated or unwritable bundle gets Download update", async () => {
 		const DOWNLOAD: UpdateOffer[] = [{ version: "1.2.0", how: "download" }];
 		const root = mkdtempSync(join(tmpdir(), "duvet-bundle-"));
 		// What macOS runs an app from when it's opened where it was downloaded, never moved: a read-only copy.
@@ -270,7 +274,7 @@ describe("the app's own updates (#456)", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	test("a bundle path a shell would misread gets Download update", async () => {
+	test.skipIf(!shellPaths)("a bundle path a shell would misread gets Download update", async () => {
 		const root = mkdtempSync(join(tmpdir(), "duvet-bundle-"));
 		for (const odd of ['"', "$", "`", "\\"]) {
 			const { checker, offers } = await setUp({ platform: "darwin", bundle: macBundle(join(root, `a${odd}b`)) });

@@ -118,18 +118,49 @@ const withCore = LIBRARY !== null && existsSync(LIBRARY);
 
 const folders: string[] = [];
 const workers: CoreWorker[] = [];
-afterAll(() => {
-	for (const worker of workers) worker.stop();
+/** The handle of each database a real core opened, the boundary's opens and the tests' own. */
+const handles: number[] = [];
+afterAll(async () => {
+	// #638: Windows deletes no open file, and a worker's stop leaves what it had open in the library, the process's
+	// (core.ts). Each database is closed first, as rpc.ts closes a leaked one, by a worker of the library started for it,
+	// which opens nothing in its folder.
+	const closer = handles.length > 0 ? startCore({ library: LIBRARY!, folder: tmpdir() }) : null;
+	try {
+		for (const handle of handles) await closer?.run("forget", { handle });
+	} finally {
+		closer?.stop();
+		for (const worker of workers) worker.stop();
+	}
 	for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
-/** A device's core, as the app starts it: in a worker of its own, each start on the same folder with the same key. */
+/** The handle an `open` reply names, if it names one. */
+function handleOf(reply: WorkerReply): number | undefined {
+	const ok = "ok" in reply ? reply.ok : null;
+	return typeof ok === "object" && ok !== null && "handle" in ok && typeof ok.handle === "number"
+		? ok.handle
+		: undefined;
+}
+
+/**
+ * A device's core, as the app starts it: in a worker of its own, each start on the same folder with the same key. The
+ * handle of each database it opens is noted, for afterAll to close.
+ */
 function realCore(): () => CoreWorker {
 	const folder = mkdtempSync(join(tmpdir(), "duvet-boundary-"));
 	folders.push(folder);
 	const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 	return () => {
-		const worker = startCore({ library: LIBRARY!, folder, key });
+		const started = startCore({ library: LIBRARY!, folder, key });
+		const worker: CoreWorker = {
+			run: async (op, params) => {
+				const reply = await started.run(op, params);
+				const handle = op === "open" ? handleOf(reply) : undefined;
+				if (handle !== undefined) handles.push(handle);
+				return reply;
+			},
+			stop: () => started.stop(),
+		};
 		workers.push(worker);
 		return worker;
 	};
@@ -1304,6 +1335,27 @@ describe("a core that stops", () => {
 		// The stopped worker's handle is closed for it, so the database opens again, unlocked, with its device.
 		expect((await page.run({ cmd: "status" })).ok.device_id).toBe(NEW_A);
 	});
+
+	// #638: what afterAll does before it removes the tests' folders, which Windows can't while a database in them is open.
+	test.skipIf(!withCore)(
+		"a stopped worker's database closes by another worker's forget, and its folder can go",
+		async () => {
+			const start = realCore();
+			const folder = folders.at(-1)!;
+			const first = start();
+			const handle = handleOf(await first.run("open", { userId: ANA }));
+			expect(handle).toBeNumber();
+			expect(handles.at(-1)).toBe(handle);
+			first.stop();
+			const second = start();
+			// Closed, then closed already, which does no harm.
+			expect(await second.run("forget", { handle })).toEqual({ ok: {} });
+			expect(await second.run("forget", { handle })).toEqual({ ok: {} });
+			second.stop();
+			rmSync(folder, { recursive: true, force: true });
+			expect(existsSync(folder)).toBe(false);
+		},
+	);
 
 	test.skipIf(!withCore)("an op with no core open is internal, never the core's not_found", async () => {
 		const page = pageOf({ start: realCore() });
