@@ -324,10 +324,9 @@ test("a hidden sidebar leaves its profile row to the folded edge", () => {
 	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
 });
 
-// Call history went from the title line, where it was under every filter, to a row under Friends, which the Spaces
-// filter leaves out with the rest of the Chats: nothing opened it there. Under that filter its row stands over the
-// Spaces; under All and Chats it stays under Friends, once.
-test("Call history has its row under every filter", () => {
+// Call history went from the title line to a row under Friends, once, under All and Chats. The Spaces filter leaves it
+// out with the rest of the Chats.
+test("Call history has its row under Friends, which the Spaces filter leaves out", () => {
 	const rows = (filter: "all" | "chats" | "spaces") => {
 		sidebar.filter = filter;
 		const { body } = render(SpaceNav, {
@@ -347,7 +346,7 @@ test("Call history has its row under every filter", () => {
 	try {
 		expect(rows("all")).toBe(1);
 		expect(rows("chats")).toBe(1);
-		expect(rows("spaces")).toBe(1);
+		expect(rows("spaces")).toBe(0);
 	} finally {
 		sidebar.filter = "all";
 	}

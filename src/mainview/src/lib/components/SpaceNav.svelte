@@ -470,7 +470,7 @@
 {/snippet}
 
 <!-- Call history: the user's calls, in a panel beside the column. A row under Friends, where the title line had its
-     icon; under the Spaces filter, which leaves the Chats out, over the Spaces, so it opens under every filter. -->
+     icon; the Spaces filter leaves it out with the rest of the Chats. -->
 {#snippet callHistoryRow()}
 	<Popover bind:open={callsOpen} side="right" align="start" label={t("shell_call_history")} class="w-[360px]">
 		{#snippet trigger(props)}
@@ -796,8 +796,6 @@
 						<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded={sidebar.filter === "all"} {mac} />
 					</section>
 				{/if}
-
-				{#if sidebar.filter === "spaces"}{@render callHistoryRow()}{/if}
 
 				<!-- Spaces (S-06): each a tree under its row. Pinned ones first, then those with news; the quiet ones under
 				     their own row, which folds them. -->
