@@ -147,6 +147,12 @@
 		showCreateModal = true;
 	}
 
+	// A room's settings, as its row's menu opens them, from a pane's title (#753).
+	export function openRoomSettings(roomId: string) {
+		const channel = channels.find((c) => c.id === roomId);
+		if (channel) openChannelSettings(channel);
+	}
+
 	async function handleCreateChannel() {
 		if (!newChannelName.trim() || isCreating) return;
 		isCreating = true;

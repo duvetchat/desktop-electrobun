@@ -4,18 +4,15 @@
 	import { get } from "svelte/store";
 	import { t } from "$lib/i18n";
 	import {
-		AppWindow as AppWindowIcon,
 		BellOff as BellOffIcon,
 		ChevronDown as ChevronDownIcon,
 		ChevronUp as ChevronUpIcon,
-		Columns2 as ColumnsIcon,
 		PhoneCall as PhoneCallIcon,
 		Pin as PinIcon,
-		PinOff as PinOffIcon,
 	} from "@lucide/svelte";
+	import ChatMenuItems from "$lib/components/ChatMenuItems.svelte";
 	import GroupMark from "$lib/components/GroupMark.svelte";
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
-	import NotificationSubmenu from "$lib/components/NotificationSubmenu.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import type { Conversation } from "$lib/api/conversations";
 	import { getAvatarURL } from "$lib/common/common";
@@ -23,24 +20,13 @@
 	import { getUserMobileOnly, getUserOnlineStatus } from "$lib/api/ws/connection";
 	import { userStatusToString, type MemberOnSidebar } from "$lib/types";
 	import { groupChats } from "$lib/nav";
-	import { navPrefs, togglePinnedChat } from "$lib/nav-prefs.svelte";
+	import { navPrefs } from "$lib/nav-prefs.svelte";
 	import { conversationTab, otherMember, tabDragData, tabNews } from "$lib/pane";
-	import {
-		chatsUnderAll,
-		chipCount,
-		keysFor,
-		mentionsLabel,
-		moreChatsLabel,
-		openHow,
-		SHELL_KEYS,
-		type OpenHow,
-	} from "$lib/shell-layout";
+	import { chatsUnderAll, chipCount, mentionsLabel, moreChatsLabel, openHow, type OpenHow } from "$lib/shell-layout";
 	import { typingSentence } from "$lib/typing";
 	import Avatar from "$lib/components/ui/Avatar.svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
-	import MenuItem from "$lib/components/ui/MenuItem.svelte";
-	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
-	import { countBadgeClass, MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
+	import { countBadgeClass } from "$lib/components/ui/recipes";
 
 	// The sidebar's chats (#357, S-05): the user's direct messages and groups, the ones they pinned on top, in the order
 	// pinned (#416), then the others, the one with the latest message first. Under All (`folded`) the pinned ones show
@@ -202,19 +188,7 @@
 					{/if}
 				</button>
 			{/snippet}
-			<MenuItem icon={AppWindowIcon} keys={keysFor(mac, SHELL_KEYS.openInTab)} onSelect={() => onSelect(conv.id, "tab")}
-				>{t("shell_open_in_new_tab")}</MenuItem
-			>
-			<MenuItem
-				icon={ColumnsIcon}
-				keys={keysFor(mac, SHELL_KEYS.openBeside)}
-				onSelect={() => onSelect(conv.id, "beside")}>{t("shell_open_beside")}</MenuItem
-			>
-			<MenuSeparator />
-			<MenuItem icon={pinned ? PinOffIcon : PinIcon} onSelect={() => togglePinnedChat(conv.id)}
-				>{pinned ? t("shell_unpin") : t("shell_pin_to_top")}</MenuItem
-			>
-			<NotificationSubmenu targetId={conv.id} target={2} itemClass={menuItemClass()} contentClass={MENU_PANEL} />
+			<ChatMenuItems conversationId={conv.id} onOpen={(how) => onSelect(conv.id, how)} {mac} />
 		</ContextMenu>
 	{/each}
 

@@ -1,16 +1,21 @@
 <script lang="ts">
-	import { Clock as ClockIcon } from "@lucide/svelte";
+	import { ArrowUpRight, Clock as ClockIcon, Copy as CopyIcon } from "@lucide/svelte";
+	import { pickerEmojiMenu } from "$lib/context-menus";
+	import { withoutLongPress } from "$lib/default-menu";
 	import { gridKeys } from "$lib/grid-keys";
 	import { emojiDataNow, loadEmojiData, toTwemojiUrl, type EmojiEntry } from "$lib/emoji";
 	import type { SpaceEmoji } from "$lib/types";
 	import { getAvatarURL, getHostURL } from "$lib/common/common";
 	import { t } from "$lib/i18n";
 	import PickerSearch from "$lib/components/PickerSearch.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import { GLASS, OVERLINE } from "$lib/components/ui/recipes";
 	import { customEmojiId, emojiUsed, recentEmoji, recentToShow } from "$lib/recent-emoji";
 	import type { PickerGroup } from "$lib/space-emojis";
 	import { scrollSideways } from "$lib/sideways-scroll";
+	import { openPlaceRequest } from "$lib/stores.svelte";
 
 	const ceHost = getHostURL();
 
@@ -66,6 +71,19 @@
 		emojiUsed(emoji);
 		onSelect(emoji);
 	}
+
+	// The emoji a right-click is on, for its menu (#753): Copy it, as a reaction's Copy does, and Open the Space a custom
+	// one comes from, one of the groups' (lib/context-menus.ts: pickerEmojiMenu).
+	let menuFor = $state.raw<ReturnType<typeof pickerEmojiMenu> | null>(null);
+	function pickEmoji(e: MouseEvent): boolean {
+		const code =
+			e.target instanceof Element ? e.target.closest<HTMLElement>("[data-emoji-pick]")?.dataset.emojiPick : null;
+		if (!code) return false;
+		const id = customEmojiId(code);
+		menuFor = pickerEmojiMenu(code, id === null ? undefined : customById.get(id));
+		return true;
+	}
+	const menuSpace = $derived(groups.find((g) => g.space.id === menuFor?.spaceId)?.space);
 </script>
 
 <!-- A Space's emojis under its name: its tab's grid, and the current Space's section under Recently used. -->
@@ -77,6 +95,7 @@
 		{#each group.items as ce (ce.id)}
 			<button
 				class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
+				data-emoji-pick={`<:${ce.id}:>`}
 				onclick={() => pick(`<:${ce.id}:>`)}
 				title=":{ce.name}:"
 				aria-label=":{ce.name}:"
@@ -161,102 +180,132 @@
 		</div>
 	{/if}
 
-	<!-- Emoji grid -->
+	<!-- Emoji grid, with an emoji's menu on a right-click -->
 	<!-- The arrows move through its emoji, a row at a time up and down (lib/grid-keys.ts). -->
-	<div class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-2" role="tabpanel" tabindex="-1" onkeydown={gridKeys}>
-		{#if isSearching}
-			{#if searchResults.length === 0}
-				<div class="text-duvet-ink2 py-8 text-center text-[13px]">
-					{t("media_picker_no_results", { query: searchQuery })}
-				</div>
-			{:else}
-				<div class="{OVERLINE} px-1 pt-3 pb-1.5">
-					{t("media_search_results")}
-				</div>
-				<div class="grid grid-cols-8 gap-0.5">
-					{#each searchResults as entry (entry.emoji + entry.name)}
-						<button
-							class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
-							onclick={() => pick(entry.emoji)}
-							title={entry.name}
-							aria-label={entry.name}
-						>
-							{#if "customAttachmentId" in entry}
-								<img
-									src="{ceHost}/attachments/{entry.customAttachmentId}"
-									alt=":{entry.name}:"
-									class="pointer-events-none block size-[22px] object-contain select-none"
-									loading="lazy"
-								/>
-							{:else}
+	<ContextMenu>
+		{#snippet target(props)}
+			<div
+				{...withoutLongPress(props)}
+				class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-2"
+				role="tabpanel"
+				tabindex="-1"
+				onkeydown={gridKeys}
+				oncontextmenu={(e) => {
+					if (pickEmoji(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+				}}
+			>
+				{#if isSearching}
+					{#if searchResults.length === 0}
+						<div class="text-duvet-ink2 py-8 text-center text-[13px]">
+							{t("media_picker_no_results", { query: searchQuery })}
+						</div>
+					{:else}
+						<div class="{OVERLINE} px-1 pt-3 pb-1.5">
+							{t("media_search_results")}
+						</div>
+						<div class="grid grid-cols-8 gap-0.5">
+							{#each searchResults as entry (entry.emoji + entry.name)}
+								<button
+									class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
+									data-emoji-pick={entry.emoji}
+									onclick={() => pick(entry.emoji)}
+									title={entry.name}
+									aria-label={entry.name}
+								>
+									{#if "customAttachmentId" in entry}
+										<img
+											src="{ceHost}/attachments/{entry.customAttachmentId}"
+											alt=":{entry.name}:"
+											class="pointer-events-none block size-[22px] object-contain select-none"
+											loading="lazy"
+										/>
+									{:else}
+										<img
+											src={toTwemojiUrl(entry.emoji)}
+											alt={entry.emoji}
+											class="pointer-events-none block size-[22px] select-none"
+											loading="lazy"
+										/>
+									{/if}
+								</button>
+							{/each}
+						</div>
+					{/if}
+				{:else if showingRecent}
+					<div class="{OVERLINE} px-1 pt-3 pb-1.5">
+						{t("media_emoji_recent")}
+					</div>
+					<div class="grid grid-cols-8 gap-0.5">
+						{#each recent as code (code)}
+							{@const id = customEmojiId(code)}
+							{@const ce = id === null ? undefined : customById.get(id)}
+							{@const label = ce ? `:${ce.name}:` : (unicodeNames.get(code) ?? code)}
+							<button
+								class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
+								data-emoji-pick={code}
+								onclick={() => pick(code)}
+								title={label}
+								aria-label={label}
+							>
+								{#if ce}
+									<img
+										src="{ceHost}/attachments/{ce.attachment_id}"
+										alt=":{ce.name}:"
+										class="pointer-events-none block size-[22px] object-contain select-none"
+										loading="lazy"
+									/>
+								{:else}
+									<img
+										src={toTwemojiUrl(code)}
+										alt={code}
+										class="pointer-events-none block size-[22px] select-none"
+										loading="lazy"
+									/>
+								{/if}
+							</button>
+						{/each}
+					</div>
+					{#if hereGroup}{@render spaceEmojis(hereGroup)}{/if}
+				{:else if shownGroup}
+					{@render spaceEmojis(shownGroup)}
+				{:else if shownCategory}
+					<div class="{OVERLINE} px-1 pt-3 pb-1.5">
+						{t(shownCategory.label)}
+					</div>
+					<div class="grid grid-cols-8 gap-0.5">
+						{#each shownCategory.emojis as entry (entry.emoji)}
+							<button
+								class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
+								data-emoji-pick={entry.emoji}
+								onclick={() => pick(entry.emoji)}
+								title={entry.name}
+								aria-label={entry.name}
+							>
 								<img
 									src={toTwemojiUrl(entry.emoji)}
 									alt={entry.emoji}
 									class="pointer-events-none block size-[22px] select-none"
 									loading="lazy"
 								/>
-							{/if}
-						</button>
-					{/each}
-				</div>
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/snippet}
+		{#if menuFor}
+			{@const { custom, text } = menuFor}
+			<MenuItem icon={CopyIcon} onSelect={() => void navigator.clipboard.writeText(text).catch(console.error)}>
+				{custom ? t("media_reaction_copy_name") : t("media_reaction_copy")}
+			</MenuItem>
+			{#if menuSpace}
+				{@const space = menuSpace}
+				<MenuItem
+					icon={ArrowUpRight}
+					onSelect={() => openPlaceRequest.set({ id: crypto.randomUUID(), spaceId: space.id, how: "here" })}
+					>{t("shell_menu_open_space", { name: space.name })}</MenuItem
+				>
 			{/if}
-		{:else if showingRecent}
-			<div class="{OVERLINE} px-1 pt-3 pb-1.5">
-				{t("media_emoji_recent")}
-			</div>
-			<div class="grid grid-cols-8 gap-0.5">
-				{#each recent as code (code)}
-					{@const id = customEmojiId(code)}
-					{@const ce = id === null ? undefined : customById.get(id)}
-					{@const label = ce ? `:${ce.name}:` : (unicodeNames.get(code) ?? code)}
-					<button
-						class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
-						onclick={() => pick(code)}
-						title={label}
-						aria-label={label}
-					>
-						{#if ce}
-							<img
-								src="{ceHost}/attachments/{ce.attachment_id}"
-								alt=":{ce.name}:"
-								class="pointer-events-none block size-[22px] object-contain select-none"
-								loading="lazy"
-							/>
-						{:else}
-							<img
-								src={toTwemojiUrl(code)}
-								alt={code}
-								class="pointer-events-none block size-[22px] select-none"
-								loading="lazy"
-							/>
-						{/if}
-					</button>
-				{/each}
-			</div>
-			{#if hereGroup}{@render spaceEmojis(hereGroup)}{/if}
-		{:else if shownGroup}
-			{@render spaceEmojis(shownGroup)}
-		{:else if shownCategory}
-			<div class="{OVERLINE} px-1 pt-3 pb-1.5">
-				{t(shownCategory.label)}
-			</div>
-			<div class="grid grid-cols-8 gap-0.5">
-				{#each shownCategory.emojis as entry (entry.emoji)}
-					<button
-						class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
-						onclick={() => pick(entry.emoji)}
-						title={entry.name}
-						aria-label={entry.name}
-					>
-						<img
-							src={toTwemojiUrl(entry.emoji)}
-							alt={entry.emoji}
-							class="pointer-events-none block size-[22px] select-none"
-							loading="lazy"
-						/>
-					</button>
-				{/each}
-			</div>
 		{/if}
-	</div>
+	</ContextMenu>
 </div>

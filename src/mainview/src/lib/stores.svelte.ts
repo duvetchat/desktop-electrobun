@@ -456,11 +456,26 @@ export const directChatRequest = writable<{ id: string; userId: string; call: bo
 export const searchEverywhereRequest = writable<{ id: string; text: string } | null>(null);
 
 /**
- * Asks the app's page to open a Space, or one of its rooms, as a click on it in the spaces column does, in the current
- * tab, a new one or beside (`how`): what a right-click menu opens from elsewhere (#445), a room's mention, a Space's pill,
- * the Space an emoji or a sticker comes from.
+ * Asks the app's page to open a Space, or one of its rooms, as a click on it in the spaces column does, or a conversation,
+ * as its row there does, in the current tab, a new one or beside (`how`): what a right-click menu opens from elsewhere
+ * (#445), a room's mention, a Space's pill, the Space an emoji or a sticker comes from, a recent chat of an empty pane.
  */
-export const openPlaceRequest = writable<{ id: string; spaceId: string; roomId?: string; how: OpenHow } | null>(null);
+export const openPlaceRequest = writable<
+	| { id: string; spaceId: string; roomId?: string; how: OpenHow }
+	| { id: string; conversationId: string; how: OpenHow }
+	| null
+>(null);
+
+/**
+ * Asks the spaces column for a Space's dialog from elsewhere (#753): its settings or Create room, from its icon on the
+ * folded edge, and a room's settings, from a pane's title, as their menus in the column open them. They belong to the
+ * Space's tree in the column (SpaceNav.svelte: withTreeOf).
+ */
+export const spaceDialogRequest = writable<
+	| { id: string; spaceId: string; dialog: "settings" | "create-room" }
+	| { id: string; spaceId: string; dialog: "room-settings"; roomId: string }
+	| null
+>(null);
 
 /**
  * Hears each request to open something elsewhere: a jump to a message or a room, a space's invite, a bot's, who

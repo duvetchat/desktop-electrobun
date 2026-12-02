@@ -1,46 +1,35 @@
 <script lang="ts">
 	import {
-		CheckCheck as CheckCheckIcon,
 		ChevronsDownUp as CollapseAllIcon,
 		Ellipsis as EllipsisIcon,
 		History as HistoryIcon,
 		Layers as LayersIcon,
 		LayoutGrid as LayoutGridIcon,
-		LogOut as LogOutIcon,
 		MessageCircle as MessageCircleIcon,
 		PanelLeft as PanelLeftIcon,
 		Pin as PinIcon,
-		PinOff as PinOffIcon,
 		Plus as PlusIcon,
 		Search as SearchIcon,
-		Settings as GearSixIcon,
 		SquarePen as SquarePenIcon,
 		Users as UsersIcon,
 		X as XIcon,
 	} from "@lucide/svelte";
 	import { tick, untrack } from "svelte";
-	import { ackRoom } from "$lib/api/messages";
-	import { leaveSpace } from "$lib/api/spaces";
-	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { t, type MessageKey } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
-	import { hasSpacePermission, Permission } from "$lib/permissions";
 	import {
 		conversations,
 		currentUser,
 		gatewaySpaces,
-		lastReadRooms,
-		mentionCounts,
 		pendingFriendRequests,
+		spaceDialogRequest,
 		typingNow,
-		unreadChannels,
 	} from "$lib/stores.svelte";
 	import { shownMentionCounts, shownUnreadConversations, shownUnreadRooms } from "$lib/notification-marks";
 	import { typingSentence } from "$lib/typing";
 	import { motionMs } from "$lib/motion";
-	import { newestKnownIn } from "$lib/jumps";
-	import { groupSpaces, spaceListRows, spaceNews, spaceReadAll, type OpenChats, type SpaceNews } from "$lib/nav";
-	import { navPrefs, togglePinned } from "$lib/nav-prefs.svelte";
+	import { groupSpaces, spaceListRows, spaceNews, type OpenChats, type SpaceNews } from "$lib/nav";
+	import { navPrefs } from "$lib/nav-prefs.svelte";
 	import { isSpaceOpen, noNews, sumSpaces } from "$lib/space-tree";
 	import {
 		collapseAllSpaces,
@@ -73,12 +62,13 @@
 	import CallHistory from "$lib/components/CallHistory.svelte";
 	import ChannelsSidebar from "$lib/components/ChannelsSidebar.svelte";
 	import DMSidebar from "$lib/components/DMSidebar.svelte";
+	import FriendsMenuItems from "$lib/components/FriendsMenuItems.svelte";
 	import DragRegion from "$lib/components/DragRegion.svelte";
 	import MediaControls from "$lib/components/MediaControls.svelte";
 	import { liveMedia } from "$lib/media-source";
 	import { mediaPopOut } from "$lib/media-popout.svelte";
-	import NotificationSubmenu from "$lib/components/NotificationSubmenu.svelte";
 	import NowSection from "$lib/components/NowSection.svelte";
+	import OpenChatMenuItems from "$lib/components/OpenChatMenuItems.svelte";
 	import ProfileRow from "$lib/components/ProfileRow.svelte";
 	import TabIcon from "$lib/components/TabIcon.svelte";
 	import VoiceNoteBar from "$lib/components/VoiceNoteBar.svelte";
@@ -88,19 +78,12 @@
 	import IconButton from "$lib/components/ui/IconButton.svelte";
 	import Kbd from "$lib/components/ui/Kbd.svelte";
 	import Menu from "$lib/components/ui/Menu.svelte";
-	import MenuItem from "$lib/components/ui/MenuItem.svelte";
-	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import Popover from "$lib/components/ui/Popover.svelte";
 	import SidebarFilterSwitch from "$lib/components/SidebarFilterSwitch.svelte";
+	import SpaceMenuItems from "$lib/components/SpaceMenuItems.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
-	import {
-		countBadgeClass,
-		FOCUS_RING_INSET,
-		iconButtonClass,
-		MENU_PANEL,
-		menuItemClass,
-	} from "$lib/components/ui/recipes";
+	import { countBadgeClass, FOCUS_RING_INSET, iconButtonClass } from "$lib/components/ui/recipes";
 
 	// The sidebar (#357, S-03 to S-07, S-09): one column. Its header is half of the window's title line; under it the
 	// field that opens the quick switcher; then Chats and Spaces as two sections of one list, or one of them alone
@@ -124,6 +107,7 @@
 		onFriendsSelect,
 		onConversationSelect,
 		onNewGroup,
+		onAddFriend = undefined,
 		onOpenSwitcher,
 		onFriend,
 		forceExpand = false,
@@ -152,6 +136,8 @@
 		onFriendsSelect: () => void;
 		onConversationSelect: (conversationId: string, how: OpenHow) => void;
 		onNewGroup: () => void;
+		/** Opens the Friends page's Add friend: Friends' menu (#753). */
+		onAddFriend?: () => void;
 		onOpenSwitcher: () => void;
 		/** Opens the direct message with a friend, as the quick switcher's friends do. */
 		onFriend: (userId: string) => void;
@@ -381,89 +367,48 @@
 		});
 	});
 
-	// The spaces the user owns, which the API won't let them leave: they can only delete one.
-	const ownedSpaceIds = $derived(
-		new Set($gatewaySpaces.filter((s) => s.owner_id === $currentUser?.id).map((s) => s.id)),
-	);
-
 	// The row itself is the fold's button (Disclosure). A double click, or a middle click, still takes the user to the
 	// Space, so navigation isn't lost to the fold.
 	function openSpaceHere(id: string) {
 		onSpaceSelect(id, "here");
 	}
 
-	// ── The space's actions: its row's menu, from its … button or a right click ──────
+	// ── The space's dialogs: its menu's (SpaceMenuItems.svelte), from its row here or its icon on the folded edge, and a
+	// room's settings, from a pane's title (#753) ──────
 	let trees = $state<Record<string, ReturnType<typeof ChannelsSidebar> | null>>({});
 	let showAddSpace = $state(false);
 	// How tall the rows are, all of them: the Now section below takes the rest of the column.
 	let rowsHeight = $state(0);
+	// The Space whose tree is kept unseen for its dialogs while the Chats filter draws no Space's tree.
+	let unseenTreeOf = $state<string | null>(null);
 
-	// The settings and the create room dialog belong to the space's tree: it opens for them, wherever the Space is.
+	// The settings and the create room dialog belong to the space's tree: it opens for them, wherever the Space is. Under
+	// the Chats filter, which draws none, the Space has a tree of its own for them, unseen.
 	async function withTreeOf(spaceId: string, action: (tree: ReturnType<typeof ChannelsSidebar>) => void) {
-		if (groups.quiet.includes(spaceId)) expandQuiet(true);
-		expandSpace(spaceId, true);
+		if (sidebar.filter === "chats") unseenTreeOf = spaceId;
+		else {
+			if (groups.quiet.includes(spaceId)) expandQuiet(true);
+			expandSpace(spaceId, true);
+		}
 		await tick();
 		const tree = trees[spaceId];
 		if (tree) action(tree);
 	}
 
-	function handleLeave(guild: Guild) {
-		void confirmAction(
-			t("shell_space_leave_question", { name: guild.name }),
-			t("shell_space_leave"),
-			() => leaveSpace(guild.id),
-			t("shell_space_leave_busy"),
+	let lastDialogRequest: string | null = null;
+	$effect(() => {
+		const request = $spaceDialogRequest;
+		if (!request || request.id === lastDialogRequest) return;
+		lastDialogRequest = request.id;
+		untrack(
+			() =>
+				void withTreeOf(request.spaceId, (tree) => {
+					if (request.dialog === "room-settings") tree.openRoomSettings(request.roomId);
+					else if (request.dialog === "settings") tree.openServerSettings();
+					else tree.openCreateChannel();
+				}),
 		);
-	}
-
-	// Every room of the space with news read, up to the newest message known there (spaceReadAll).
-	function markAllRead(guild: Guild) {
-		const read = spaceReadAll(
-			guild.channels,
-			{ unread: $unreadChannels, mentions: $mentionCounts, lastRead: $lastReadRooms },
-			newestKnownIn,
-		);
-		unreadChannels.set(read.unread);
-		mentionCounts.set(read.mentions);
-		lastReadRooms.set(read.lastRead);
-		for (const { roomId, messageId } of read.acks) {
-			ackRoom(roomId, messageId).catch((err) => console.error("[ack] network error:", err));
-		}
-	}
-
-	// A space's menus list these, then its Notifications submenu, then Leave Space for whoever doesn't own it.
-	type SpaceAction = {
-		label: string;
-		icon: typeof PinIcon;
-		onSelect: () => void;
-	};
-
-	function spaceActions(guild: Guild): SpaceAction[] {
-		const space = $gatewaySpaces.find((s) => s.id === guild.id);
-		const pinned = navPrefs.pinned.includes(guild.id);
-		const actions: SpaceAction[] = [
-			{
-				label: pinned ? t("shell_unpin") : t("shell_pin_to_top"),
-				icon: pinned ? PinOffIcon : PinIcon,
-				onSelect: () => togglePinned(guild.id),
-			},
-			{
-				label: t("shell_space_settings"),
-				icon: GearSixIcon,
-				onSelect: () => void withTreeOf(guild.id, (tree) => tree.openServerSettings()),
-			},
-		];
-		// The API creates a room for ManageChannels in the space
-		if (space && hasSpacePermission(space, Permission.ManageChannels)) {
-			actions.push({
-				label: t("shell_room_create"),
-				icon: PlusIcon,
-				onSelect: () => void withTreeOf(guild.id, (tree) => tree.openCreateChannel()),
-			});
-		}
-		actions.push({ label: t("shell_mark_all_read"), icon: CheckCheckIcon, onSelect: () => markAllRead(guild) });
-		return actions;
-	}
+	});
 
 	function conversationKind(conversationId: string) {
 		return $conversations.find((c) => c.id === conversationId)?.type === 2
@@ -562,29 +507,12 @@
 	</Popover>
 {/snippet}
 
-<!-- A Space's menu, the same from its … button and from a right click on its row. -->
-{#snippet spaceMenuItems(guild: Guild)}
-	<!-- By place: a translation may give two of them the same words. -->
-	{#each spaceActions(guild) as action, index (index)}
-		<MenuItem icon={action.icon} onSelect={action.onSelect}>{action.label}</MenuItem>
-	{/each}
-{/snippet}
-
-{#snippet leaveItem(guild: Guild)}
-	{#if !ownedSpaceIds.has(guild.id)}
-		<MenuSeparator />
-		<MenuItem icon={LogOutIcon} danger onSelect={() => handleLeave(guild)}>{t("shell_space_leave_item")}</MenuItem>
-	{/if}
-{/snippet}
-
 {#snippet spaceRow(guild: Guild)}
 	{@const news = newsBySpace[guild.id]}
 	{@const open = unfolded(guild)}
 	{@const isSelected = guild.id === expandedSpaceId}
 	{@const pinned = navPrefs.pinned.includes(guild.id)}
 	{@const rowId = `space:${guild.id}`}
-	<!-- What the space's Default notifies: its owner's choice, only mentions until they make one. -->
-	{@const spaceDefault = $gatewaySpaces.find((s) => s.id === guild.id)?.default_notifications ?? 1}
 	<li role="none">
 		<ContextMenu>
 			{#snippet target(props)}
@@ -651,15 +579,7 @@
 										<EllipsisIcon size={15} />
 									</button>
 								{/snippet}
-								{@render spaceMenuItems(guild)}
-								<NotificationSubmenu
-									targetId={guild.id}
-									target={0}
-									inherited={spaceDefault}
-									itemClass={menuItemClass()}
-									contentClass={MENU_PANEL}
-								/>
-								{@render leaveItem(guild)}
+								<SpaceMenuItems {guild} />
 							</Menu>
 						{/snippet}
 						{#snippet children()}
@@ -676,15 +596,8 @@
 					</Disclosure>
 				</div>
 			{/snippet}
-			{@render spaceMenuItems(guild)}
-			<NotificationSubmenu
-				targetId={guild.id}
-				target={0}
-				inherited={spaceDefault}
-				itemClass={menuItemClass()}
-				contentClass={MENU_PANEL}
-			/>
-			{@render leaveItem(guild)}
+			<!-- A Space's menu, the same from its … button and from a right click on its row. -->
+			<SpaceMenuItems {guild} />
 		</ContextMenu>
 	</li>
 {/snippet}
@@ -787,45 +700,55 @@
 									}}
 									ondragend={() => (draggedTabId = null)}
 								>
-									<button
-										type="button"
-										class="flex h-11 w-full items-center gap-2.5 rounded-xl pr-8 pl-2 text-left {rowFocus}"
-										aria-current={isActive ? "true" : undefined}
-										data-jump
-										onclick={() => openChats.onActivate(tab.channelId)}
-									>
-										<span class="grid size-7 shrink-0 place-items-center">
-											<TabIcon {tab} size={isConversationTab(tab) ? 22 : 15} />
-										</span>
-										<span class="flex min-w-0 flex-1 flex-col leading-tight">
-											<span
-												class="truncate text-[13.5px] {isActive || unread
-													? 'text-duvet-ink font-semibold'
-													: 'text-duvet-ink2 font-medium'}">{title}</span
-											>
-											<span class="text-duvet-ink2 truncate text-[11.5px]"
-												>{typingSentence($typingNow[tab.channelId]) ??
-													(isConversationTab(tab) ? conversationKind(tab.channelId) : spaceNameOf(tab.spaceId))}</span
-											>
-										</span>
-										{#if mentions && !isActive}
-											<span class="group-focus-within/open:hidden group-hover/open:hidden">
-												{@render mentionChip(mentions)}
-											</span>
-										{/if}
-									</button>
-									<span
-										class="absolute top-1/2 right-1.5 flex -translate-y-1/2 opacity-0 group-focus-within/open:opacity-100 group-hover/open:opacity-100"
-									>
-										<button
-											type="button"
-											class={iconButtonClass("sm")}
-											aria-label={t("shell_close_chat", { title })}
-											onclick={() => openChats.onClose(tab.channelId)}
-										>
-											<XIcon class="size-3.5" />
-										</button>
-									</span>
+									<!-- Its right-click has its tab's menu (#753). -->
+									<ContextMenu>
+										{#snippet target(props)}
+											<div {...props} class="contents">
+												<button
+													type="button"
+													class="flex h-11 w-full items-center gap-2.5 rounded-xl pr-8 pl-2 text-left {rowFocus}"
+													aria-current={isActive ? "true" : undefined}
+													data-jump
+													onclick={() => openChats.onActivate(tab.channelId)}
+												>
+													<span class="grid size-7 shrink-0 place-items-center">
+														<TabIcon {tab} size={isConversationTab(tab) ? 22 : 15} />
+													</span>
+													<span class="flex min-w-0 flex-1 flex-col leading-tight">
+														<span
+															class="truncate text-[13.5px] {isActive || unread
+																? 'text-duvet-ink font-semibold'
+																: 'text-duvet-ink2 font-medium'}">{title}</span
+														>
+														<span class="text-duvet-ink2 truncate text-[11.5px]"
+															>{typingSentence($typingNow[tab.channelId]) ??
+																(isConversationTab(tab)
+																	? conversationKind(tab.channelId)
+																	: spaceNameOf(tab.spaceId))}</span
+														>
+													</span>
+													{#if mentions && !isActive}
+														<span class="group-focus-within/open:hidden group-hover/open:hidden">
+															{@render mentionChip(mentions)}
+														</span>
+													{/if}
+												</button>
+												<span
+													class="absolute top-1/2 right-1.5 flex -translate-y-1/2 opacity-0 group-focus-within/open:opacity-100 group-hover/open:opacity-100"
+												>
+													<button
+														type="button"
+														class={iconButtonClass("sm")}
+														aria-label={t("shell_close_chat", { title })}
+														onclick={() => openChats.onClose([tab.channelId])}
+													>
+														<XIcon class="size-3.5" />
+													</button>
+												</span>
+											</div>
+										{/snippet}
+										<OpenChatMenuItems {tab} chats={openChats} />
+									</ContextMenu>
 								</li>
 							{/each}
 						</ul>
@@ -837,30 +760,38 @@
 				{#if sidebar.filter !== "spaces"}
 					<section class="flex flex-col" aria-label={t("shell_chats")}>
 						{#if sidebar.filter === "all"}{@render sectionHead(t("shell_chats"))}{/if}
-						<button
-							type="button"
-							class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
-							{isFriendsActive ? 'bg-duvet-accent-tint' : 'hover:bg-duvet-sb-hover'}
-							{friendRequests ? 'font-semibold' : 'font-medium'}"
-							aria-current={isFriendsActive ? "page" : undefined}
-							data-jump
-							onclick={onFriendsSelect}
-						>
-							<span
-								class="bg-duvet-secondary-fill text-duvet-accent-text grid size-8 shrink-0 place-items-center rounded-full"
-							>
-								<UsersIcon class="size-4" />
-							</span>
-							<span class="min-w-0 flex-1 truncate">{t("shell_friends")}</span>
-							{#if friendRequests}
-								<span
-									class="{chip} bg-duvet-secondary-fill text-duvet-ink"
-									role="img"
-									aria-label={friendRequestsLabel(friendRequests)}
-									title={friendRequestsLabel(friendRequests)}>{chipCount(friendRequests)}</span
-								>
-							{/if}
-						</button>
+						<!-- Its right-click has Friends' menu (#753). -->
+						<ContextMenu>
+							{#snippet target(props)}
+								<div {...props} class="contents">
+									<button
+										type="button"
+										class="flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[10px] pr-2.5 pl-2 text-left text-[13.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}
+										{isFriendsActive ? 'bg-duvet-accent-tint' : 'hover:bg-duvet-sb-hover'}
+										{friendRequests ? 'font-semibold' : 'font-medium'}"
+										aria-current={isFriendsActive ? "page" : undefined}
+										data-jump
+										onclick={onFriendsSelect}
+									>
+										<span
+											class="bg-duvet-secondary-fill text-duvet-accent-text grid size-8 shrink-0 place-items-center rounded-full"
+										>
+											<UsersIcon class="size-4" />
+										</span>
+										<span class="min-w-0 flex-1 truncate">{t("shell_friends")}</span>
+										{#if friendRequests}
+											<span
+												class="{chip} bg-duvet-secondary-fill text-duvet-ink"
+												role="img"
+												aria-label={friendRequestsLabel(friendRequests)}
+												title={friendRequestsLabel(friendRequests)}>{chipCount(friendRequests)}</span
+											>
+										{/if}
+									</button>
+								</div>
+							{/snippet}
+							<FriendsMenuItems onOpen={onFriendsSelect} {onAddFriend} onNewChat={onNewGroup} />
+						</ContextMenu>
 						{@render callHistoryRow()}
 						<DMSidebar {activeConversationId} onSelect={onConversationSelect} folded={sidebar.filter === "all"} {mac} />
 					</section>
@@ -1005,5 +936,16 @@
 		{/if}
 	</div>
 </nav>
+
+<!-- Under the Chats filter no Space's tree is drawn, nor its dialogs with it: a Space's settings or Create room asked for
+     from its icon on the folded edge, or a room's settings from a pane's title, open from its tree here, unseen. -->
+{#if unseenTreeOf && sidebar.filter === "chats"}
+	{@const unseen = guildById.get(unseenTreeOf)}
+	{#if unseen}
+		<div class="hidden">
+			<ChannelsSidebar bind:this={trees[unseen.id]} guild={unseen} channels={unseen.channels} {mac} />
+		</div>
+	{/if}
+{/if}
 
 <AddSpaceModal bind:open={showAddSpace} />

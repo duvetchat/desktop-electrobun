@@ -6,6 +6,9 @@ import { emojiUsed } from "$lib/recent-emoji";
 import type { GatewaySpace } from "$lib/types";
 import { tags, type Tag } from "./server-render";
 
+// The stores' module keeps the session token in a $state, which only Svelte's compiler knows: here it's the value itself.
+// The picker reads them for an emoji's menu (#753).
+Object.assign(globalThis, { $state: <T>(value: T) => value });
 const { default: EmojiPicker } = await import("./EmojiPicker.svelte");
 
 const props = { onSelect: () => {} };
