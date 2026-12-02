@@ -2,22 +2,29 @@
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import { DropdownMenu } from "bits-ui";
 	import type { Snippet } from "svelte";
-	import { Check } from "@lucide/svelte";
+	import { Check, Copy, Pencil, Settings as GearSixIcon } from "@lucide/svelte";
 	import SmilePlusIcon from "$lib/components/ui/icons/SmilePlus.svelte";
 	import { currentUser, everyEmoji } from "$lib/stores.svelte";
 	import { setMyStatus } from "$lib/api/user";
 	import { getApiError } from "$lib/api/api";
+	import { SETTINGS_MENU_COMMAND } from "$lib/app-menu";
 	import { t } from "$lib/i18n";
+	import { changeDisplayName } from "$lib/member-actions";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { STATUS_CHOICES, chosenStatus } from "$lib/status";
 	import { customStatusLabel, customStatusRequest, hasCustomStatus } from "$lib/custom-status";
 	import { userStatusToString, type ChosenStatus } from "$lib/types";
+	import { answerWindowCommand } from "$lib/window-commands";
 	import StatusDot from "$lib/components/StatusDot.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import { MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
 
 	// The user panel's status menu: its trigger is the children, and it lists the statuses the user can choose, then
-	// what sets their custom status (CustomStatusDialog, which the app's page holds).
+	// what sets their custom status (CustomStatusDialog, which the app's page holds). A right-click on it has the user's
+	// own menu (#753): the same statuses as a choice and the custom status, then Change display name, Copy user ID and
+	// Settings.
 	let { children, class: className = "" }: { children: Snippet; class?: string } = $props();
 
 	const current = $derived(chosenStatus($currentUser?.status));
@@ -53,60 +60,103 @@
 	});
 </script>
 
-<DropdownMenu.Root bind:open>
-	<DropdownMenu.Trigger
-		class={className}
-		aria-label={customLabel
-			? t("status_menu_label_custom", { name, custom: customLabel })
-			: t("status_menu_label", { name, status: current === 2 ? "dnd" : "online" })}
-	>
-		{@render children()}
-	</DropdownMenu.Trigger>
-	<DropdownMenu.Portal>
-		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
-				<DropdownMenu.Content
-					class="{MENU_PANEL} focus-override w-72 origin-(--bits-floating-transform-origin)"
-					side="top"
-					align="start"
-					sideOffset={6}
-					collisionPadding={10}
-				>
-					{#each STATUS_CHOICES as choice (choice.status)}
-						{@const chosen = current === choice.status}
-						<!-- The chosen status carries the check; choosing it again does nothing. -->
-						<DropdownMenu.Item
-							class="{menuItemClass()} cursor-pointer data-disabled:cursor-default"
-							disabled={saving}
-							aria-current={chosen ? "true" : undefined}
-							onSelect={() => choose(choice.status)}
-						>
-							<span class="grid w-[18px] shrink-0 place-items-center">
-								<StatusDot status={userStatusToString(choice.status)} class="w-2.5" />
-							</span>
-							<span class="flex min-w-0 flex-1 flex-col gap-px">
-								<span class="truncate">{t(choice.label)}</span>
-								{#if choice.description}
-									<span class="text-duvet-ink2 text-[11px] leading-[1.2] font-normal">{t(choice.description)}</span>
-								{/if}
-							</span>
-							{#if chosen}
-								<Check size={15} class="text-duvet-accent-text shrink-0" />
-							{/if}
-						</DropdownMenu.Item>
-					{/each}
-					<MenuSeparator />
-					<DropdownMenu.Item class="{menuItemClass()} cursor-pointer" onSelect={() => customStatusRequest.set(true)}>
-						<span class="grid w-[18px] shrink-0 place-items-center">
-							<SmilePlusIcon size={15} class="text-duvet-ink2" aria-hidden="true" />
-						</span>
-						<span class="min-w-0 flex-1 truncate"
-							>{t("status_custom_menu", { state: hasStatus ? "set" : "unset" })}</span
-						>
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</div>
+<!-- The statuses, by their dot: the chosen one carries the check. -->
+{#snippet statusLine(choice: (typeof STATUS_CHOICES)[number], chosen: boolean)}
+	<span class="grid w-[18px] shrink-0 place-items-center">
+		<StatusDot status={userStatusToString(choice.status)} class="w-2.5" />
+	</span>
+	<span class="flex min-w-0 flex-1 flex-col gap-px">
+		<span class="truncate">{t(choice.label)}</span>
+		{#if choice.description}
+			<span class="text-duvet-ink2 text-[11px] leading-[1.2] font-normal">{t(choice.description)}</span>
 		{/if}
-	</DropdownMenu.Portal>
-</DropdownMenu.Root>
+	</span>
+	{#if chosen}
+		<Check size={15} class="text-duvet-accent-text shrink-0" />
+	{/if}
+{/snippet}
+
+<ContextMenu>
+	{#snippet target(props)}
+		<div {...props} class="contents">
+			<DropdownMenu.Root bind:open>
+				<DropdownMenu.Trigger
+					class={className}
+					aria-label={customLabel
+						? t("status_menu_label_custom", { name, custom: customLabel })
+						: t("status_menu_label", { name, status: current === 2 ? "dnd" : "online" })}
+				>
+					{@render children()}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Portal>
+					{#if layer}
+						<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
+						<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+							<DropdownMenu.Content
+								class="{MENU_PANEL} focus-override w-72 origin-(--bits-floating-transform-origin)"
+								side="top"
+								align="start"
+								sideOffset={6}
+								collisionPadding={10}
+							>
+								{#each STATUS_CHOICES as choice (choice.status)}
+									{@const chosen = current === choice.status}
+									<!-- The chosen status carries the check; choosing it again does nothing. -->
+									<DropdownMenu.Item
+										class="{menuItemClass()} cursor-pointer data-disabled:cursor-default"
+										disabled={saving}
+										aria-current={chosen ? "true" : undefined}
+										onSelect={() => choose(choice.status)}
+									>
+										{@render statusLine(choice, chosen)}
+									</DropdownMenu.Item>
+								{/each}
+								<MenuSeparator />
+								<DropdownMenu.Item
+									class="{menuItemClass()} cursor-pointer"
+									onSelect={() => customStatusRequest.set(true)}
+								>
+									<span class="grid w-[18px] shrink-0 place-items-center">
+										<SmilePlusIcon size={15} class="text-duvet-ink2" aria-hidden="true" />
+									</span>
+									<span class="min-w-0 flex-1 truncate"
+										>{t("status_custom_menu", { state: hasStatus ? "set" : "unset" })}</span
+									>
+								</DropdownMenu.Item>
+							</DropdownMenu.Content>
+						</div>
+					{/if}
+				</DropdownMenu.Portal>
+			</DropdownMenu.Root>
+		</div>
+	{/snippet}
+	<DropdownMenu.RadioGroup value={String(current)} onValueChange={(value) => choose(Number(value) as ChosenStatus)}>
+		{#each STATUS_CHOICES as choice (choice.status)}
+			<DropdownMenu.RadioItem
+				value={String(choice.status)}
+				disabled={saving}
+				class="{menuItemClass()} cursor-pointer data-disabled:cursor-default"
+			>
+				{#snippet children({ checked })}
+					{@render statusLine(choice, checked)}
+				{/snippet}
+			</DropdownMenu.RadioItem>
+		{/each}
+	</DropdownMenu.RadioGroup>
+	<MenuItem icon={SmilePlusIcon} onSelect={() => customStatusRequest.set(true)}>
+		{t("status_custom_menu", { state: hasStatus ? "set" : "unset" })}
+	</MenuItem>
+	<MenuSeparator />
+	<MenuItem icon={Pencil} onSelect={() => void changeDisplayName()}>{t("people_menu_display_name")}</MenuItem>
+	{#if $currentUser}
+		{@const id = $currentUser.id}
+		<MenuItem icon={Copy} onSelect={() => void navigator.clipboard.writeText(id).catch(console.error)}>
+			{t("people_menu_copy_id")}
+		</MenuItem>
+	{/if}
+	<MenuSeparator />
+	<!-- As the menu bar's Settings… opens them: the user's own controls answer it (ProfileControls.svelte). -->
+	<MenuItem icon={GearSixIcon} onSelect={() => void answerWindowCommand(SETTINGS_MENU_COMMAND)}>
+		{t("shell_settings")}
+	</MenuItem>
+</ContextMenu>

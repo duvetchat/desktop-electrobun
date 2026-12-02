@@ -6,16 +6,19 @@
 	import { conversationTitle, otherMember } from "$lib/pane";
 	import { currentShell } from "$lib/platform";
 	import { t } from "$lib/i18n";
-	import { keysFor, SHELL_KEYS } from "$lib/shell-layout";
+	import { keysFor, SHELL_KEYS, type OpenHow } from "$lib/shell-layout";
 	import { conversations, currentUser } from "$lib/stores.svelte";
+	import ChatMenuItems from "$lib/components/ChatMenuItems.svelte";
 	import GroupMark from "$lib/components/GroupMark.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import Kbd from "$lib/components/ui/Kbd.svelte";
 	import Rich from "$lib/components/Rich.svelte";
 
 	// A pane with no chat open (#357, S-12): the mascot, where to go from here, and the user's latest chats to open
-	// in it with one click. A room or a chat can still be dragged onto it.
-	let { onOpen }: { onOpen: (conversation: Conversation) => void } = $props();
+	// in it with one click, or as their row in the sidebar's chats opens them from its right-click (#753). A room or a
+	// chat can still be dragged onto it.
+	let { onOpen }: { onOpen: (conversation: Conversation, how: OpenHow) => void } = $props();
 
 	const mac = currentShell().os === "mac";
 	const keys = $derived(keysFor(mac, SHELL_KEYS.switcher));
@@ -38,18 +41,25 @@
 				{@const title = conversationTitle(conversation, $currentUser?.id)}
 				{@const other = otherMember(conversation, $currentUser?.id)}
 				<li>
-					<button
-						type="button"
-						class="bg-duvet-card text-duvet-ink shadow-duvet-raised hover:shadow-duvet-lifted focus-visible:outline-duvet-accent flex h-[34px] max-w-56 items-center gap-2 rounded-xl pr-3 pl-2 text-[13px] font-medium transition-shadow duration-[120ms] focus-visible:outline-2 motion-reduce:transition-none"
-						onclick={() => onOpen(conversation)}
-					>
-						{#if other}
-							<UserAvatar src={getAvatarURL(other.user_id, other.user?.avatar)} name={title} size={18} />
-						{:else}
-							<GroupMark size={18} />
-						{/if}
-						<span class="truncate">{title}</span>
-					</button>
+					<ContextMenu>
+						{#snippet target(props)}
+							<div {...props} class="contents">
+								<button
+									type="button"
+									class="bg-duvet-card text-duvet-ink shadow-duvet-raised hover:shadow-duvet-lifted focus-visible:outline-duvet-accent flex h-[34px] max-w-56 items-center gap-2 rounded-xl pr-3 pl-2 text-[13px] font-medium transition-shadow duration-[120ms] focus-visible:outline-2 motion-reduce:transition-none"
+									onclick={() => onOpen(conversation, "here")}
+								>
+									{#if other}
+										<UserAvatar src={getAvatarURL(other.user_id, other.user?.avatar)} name={title} size={18} />
+									{:else}
+										<GroupMark size={18} />
+									{/if}
+									<span class="truncate">{title}</span>
+								</button>
+							</div>
+						{/snippet}
+						<ChatMenuItems conversationId={conversation.id} onOpen={(how) => onOpen(conversation, how)} />
+					</ContextMenu>
 				</li>
 			{/each}
 		</ul>

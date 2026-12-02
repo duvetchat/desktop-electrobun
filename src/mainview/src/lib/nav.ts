@@ -229,13 +229,22 @@ export function spaceReadAll(
 	return { acks, unread, mentions, lastRead };
 }
 
-/** The focused pane's tabs, which the spaces column lists on top when the open chats are a vertical list. */
+/**
+ * The focused pane's tabs, which the spaces column lists on top when the open chats are a vertical list, and the folded
+ * edge shows: each with its tab's menu (#753), as the title bar's strip has it.
+ */
 export type OpenChats = {
 	tabs: Tab[];
 	activeChannelId: string | null;
 	onActivate: (channelId: string) => void;
-	onClose: (channelId: string) => void;
+	onClose: (channelIds: string[]) => void;
 	onReorder: (tabs: OpenChats["tabs"]) => void;
+	/** Two of the pane's tabs side by side: the first stays, the second moves to a pane on its right. */
+	onSplitWith: (keepId: string, moveId: string) => void;
+	/** Opens the quick switcher to pick a chat to open beside. */
+	onSplitWithChat: () => void;
+	/** Puts a split back into one pane, its chats as tabs; null without a split. */
+	onSeparate: (() => void) | null;
 };
 
 /** A Space's rooms as its column lists them: those in no category, then each category with its rooms, each by position

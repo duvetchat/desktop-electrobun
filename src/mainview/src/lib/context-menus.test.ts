@@ -5,16 +5,21 @@ import {
 	failedMenu,
 	menuPart,
 	noticeMenu,
+	openChatMenu,
 	partAt,
+	pickerEmojiMenu,
 	reactionMenu,
 	referenceLink,
 	repliedInThread,
+	roomMenu,
+	spaceMenu,
 	stickerOf,
 	tileMenu,
 	viewableRoom,
 	type PartElement,
 } from "$lib/context-menus";
-import { MessageFlag, MessageType, type GatewaySpace, type InteractionMetadata } from "$lib/types";
+import { Permission } from "$lib/permissions";
+import { MessageFlag, MessageType, type GatewayRoom, type GatewaySpace, type InteractionMetadata } from "$lib/types";
 
 const SPACE = "0190a3b2-0000-7000-8000-000000000001";
 const ROOM = "0190a3b2-0000-7000-8000-000000000002";
@@ -316,5 +321,154 @@ describe("a voice tile's own items", () => {
 		expect(tileMenu({ screen: true, own: true }, now).stream).toBeNull();
 		expect(tileMenu({ screen: true, own: false }, { ...now, connected: false }).stream).toBeNull();
 		expect(tileMenu({ screen: true, own: false }, { ...now, incomingVideo: false }).stream).toBeNull();
+	});
+});
+
+describe("an open chat's menu", () => {
+	const tabs = [{ channelId: "a" }, { channelId: "b" }, { channelId: "c" }];
+
+	test("is its tab's: Split with the pane's other tabs, and closes the others, those to its left and to its right", () => {
+		expect(openChatMenu(tabs, "b", false)).toEqual({
+			separate: false,
+			splitWith: [{ channelId: "a" }, { channelId: "c" }],
+			others: ["a", "c"],
+			left: ["a"],
+			right: ["c"],
+		});
+	});
+
+	test("has Separate split view in Split with's place in a split, as the strip's tab has", () => {
+		const menu = openChatMenu(tabs, "a", true);
+		expect(menu.separate).toBe(true);
+		expect(menu.splitWith).toEqual([]);
+		expect(menu.right).toEqual(["b", "c"]);
+	});
+
+	test("leaves out what would close nothing: no tab to its left, to its right, or besides it", () => {
+		expect(openChatMenu(tabs, "a", false).left).toEqual([]);
+		expect(openChatMenu(tabs, "c", false).right).toEqual([]);
+		expect(openChatMenu([{ channelId: "a" }], "a", false)).toEqual({
+			separate: false,
+			splitWith: [],
+			others: [],
+			left: [],
+			right: [],
+		});
+	});
+});
+
+// The user (USER) as a member of SPACE, whose @everyone (its ID is the Space's) gives `permissions`; `owner` owns it.
+function spaceOf(owner: string, permissions: number, rooms: GatewayRoom[] = []): GatewaySpace {
+	return {
+		id: SPACE,
+		name: "Menus Club",
+		description: null,
+		banner: null,
+		owner_id: owner,
+		locale: null,
+		member: { id: "member", space_id: SPACE, user_id: USER, alias: null, created_at: "", updated_at: "" },
+		member_roles: { [USER]: [SPACE] },
+		room_overwrites: [],
+		rooms,
+		members: [],
+		roles: [
+			{
+				id: SPACE,
+				space_id: SPACE,
+				name: "@everyone",
+				color_from: null,
+				color_via: null,
+				color_to: null,
+				flags: 0,
+				permissions,
+				created_at: "",
+				updated_at: "",
+				hoisted: false,
+				position: 0,
+			},
+		],
+		users: [],
+		created_at: "",
+		updated_at: "",
+	};
+}
+
+describe("a Space's menu", () => {
+	const OTHER = "0190a3b2-0000-7000-8000-000000000007";
+
+	test("has Create room for ManageChannels in the Space, an Administrator's and its owner's included", () => {
+		expect(spaceMenu(spaceOf(OTHER, Permission.ViewChannels), USER).createRoom).toBe(false);
+		expect(spaceMenu(spaceOf(OTHER, Permission.ManageChannels), USER).createRoom).toBe(true);
+		expect(spaceMenu(spaceOf(OTHER, Permission.Administrator), USER).createRoom).toBe(true);
+		expect(spaceMenu(spaceOf(USER, 0), USER).createRoom).toBe(true);
+		expect(spaceMenu(undefined, USER).createRoom).toBe(false);
+	});
+
+	test("has Leave Space for anyone but its owner, who can only delete it", () => {
+		expect(spaceMenu(spaceOf(OTHER, 0), USER).leave).toBe(true);
+		expect(spaceMenu(spaceOf(USER, 0), USER).leave).toBe(false);
+	});
+});
+
+describe("a room's own items in a pane's title", () => {
+	const room = (type: GatewayRoom["type"]): GatewayRoom => ({
+		id: ROOM,
+		space_id: SPACE,
+		parent_id: null,
+		type,
+		name: "general",
+		description: null,
+		position: 0,
+		nsfw: false,
+		created_at: "",
+		updated_at: "",
+	});
+	const OTHER = "0190a3b2-0000-7000-8000-000000000007";
+	const viewer = Permission.ViewChannels;
+
+	test("invite people for CreateInvites in the room, and its settings for ManageChannels in it", () => {
+		const text = room(1);
+		expect(roomMenu(spaceOf(OTHER, viewer, [text]), text)).toEqual({
+			invite: false,
+			notifications: true,
+			settings: false,
+		});
+		expect(roomMenu(spaceOf(OTHER, viewer | Permission.CreateInvites, [text]), text).invite).toBe(true);
+		expect(roomMenu(spaceOf(OTHER, viewer | Permission.ManageChannels, [text]), text).settings).toBe(true);
+		expect(roomMenu(spaceOf(USER, 0, [text]), text)).toEqual({ invite: true, notifications: true, settings: true });
+	});
+
+	test("follow the room's overwrites: one that takes CreateInvites away leaves no Invite people", () => {
+		const text = room(1);
+		const space = spaceOf(OTHER, viewer | Permission.CreateInvites, [text]);
+		space.room_overwrites = [
+			{
+				id: "overwrite",
+				room_id: ROOM,
+				target_id: SPACE,
+				target_type: 0,
+				allow_flags: 0,
+				deny_flags: Permission.CreateInvites,
+				created_at: "",
+				updated_at: "",
+			},
+		];
+		expect(roomMenu(space, text).invite).toBe(false);
+	});
+
+	test("choose notifications only in a text room: a voice room holds no messages to notify of", () => {
+		const voice = room(2);
+		expect(roomMenu(spaceOf(USER, 0, [voice]), voice).notifications).toBe(false);
+	});
+});
+
+describe("an emoji of the emoji picker", () => {
+	test("copies a Unicode emoji itself, and a custom one's name as :name:, with the Space it comes from", () => {
+		expect(pickerEmojiMenu("👍", undefined)).toEqual({ custom: false, text: "👍", spaceId: null });
+		expect(pickerEmojiMenu(`<:${EMOJI}:>`, { name: "party", space_id: SPACE })).toEqual({
+			custom: true,
+			text: ":party:",
+			spaceId: SPACE,
+		});
 	});
 });

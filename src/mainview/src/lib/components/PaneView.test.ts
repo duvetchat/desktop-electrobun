@@ -23,7 +23,13 @@ test("the pane's bar has one More, which holds its chat's own actions in a secti
 	const start = pane.indexOf('<Menu align="end" label={t("shell_more")}>');
 	const more = pane.slice(start, pane.indexOf("</Menu>", start));
 	expect(more).toContain('<IconButton {...props} label={t("shell_more")}><EllipsisIcon size={16} /></IconButton>');
-	expect(more).toMatch(
+	// The pane's own actions, which its title's right-click has too (#753).
+	expect(more).toContain("{@render paneItems()}");
+	const items = pane.slice(
+		pane.indexOf("{#snippet paneItems()}"),
+		pane.indexOf("{/snippet}", pane.indexOf("{#snippet paneItems()}")),
+	);
+	expect(items).toMatch(
 		/<MenuItem icon=\{ColumnsIcon\} onSelect=\{splitH\}>\{t\("shell_split_horizontally"\)\}<\/MenuItem>/,
 	);
 	expect(more).toMatch(

@@ -4,10 +4,14 @@
 		Check as CheckIcon,
 		ChevronDown as ChevronDownIcon,
 		ChevronUp as ChevronUpIcon,
+		Copy as CopyIcon,
+		MessageCircle as MessageCircleIcon,
 		MonitorUp as ScreenIcon,
 		Phone as PhoneIcon,
+		User as UserIcon,
 		Users as TeamIcon,
 		Video as CameraIcon,
+		Volume2 as SpeakerIcon,
 		X as XIcon,
 	} from "@lucide/svelte";
 	import { SvelteSet } from "svelte/reactivity";
@@ -15,10 +19,11 @@
 	import type { FriendRequest } from "$lib/api/friends";
 	import { getUserMobileOnly, getUserOnlineStatus } from "$lib/api/ws/connection";
 	import { activityLine, shownActivities } from "$lib/activity";
+	import { withoutFocus } from "$lib/default-menu";
 	import { callingFromAnotherDevice } from "$lib/calls";
 	import { getAvatarURL } from "$lib/common/common";
 	import { acceptRequest, declineRequest } from "$lib/friend-requests";
-	import { friendUser } from "$lib/friends";
+	import { friendMember, friendUser } from "$lib/friends";
 	import { t } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
 	import { liveLabel } from "$lib/media-state";
@@ -58,10 +63,14 @@
 	import { userStatusToString, type Guild } from "$lib/types";
 	import { joinConversationCall } from "$lib/voice";
 	import FaceStack from "$lib/components/FaceStack.svelte";
+	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
 	import OnlineFriendFaces from "$lib/components/OnlineFriendFaces.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import Button from "$lib/components/ui/Button.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import IconButton from "$lib/components/ui/IconButton.svelte";
+	import MenuItem from "$lib/components/ui/MenuItem.svelte";
+	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
 	import { FOCUS_RING_INSET } from "$lib/components/ui/recipes";
 
@@ -153,6 +162,15 @@
 			answering.delete(inviteId);
 		}
 	}
+
+	// The profile a request's menu opens (#753), beside its card, once the menu has handed the focus back.
+	let profileFor = $state.raw<{ request: FriendRequest; anchor: HTMLElement } | null>(null);
+	const requestCards: Record<string, HTMLElement | null> = $state({});
+	function showProfile(request: FriendRequest) {
+		const anchor = requestCards[request.id];
+		if (anchor) setTimeout(() => (profileFor = { request, anchor }), 0);
+	}
+	const copy = (text: string) => void navigator.clipboard.writeText(text).catch(console.error);
 
 	// ── The files being moved between storages, the user's own or a space's they started ──
 	// Whose they are, as the heading's message tells them apart: the user's own, a Space's by its name, or a Space whose
@@ -295,83 +313,126 @@
 			{#if asks > 0}
 				<ul class="flex flex-col gap-1.5 px-0.5 pt-2" aria-label={t("shell_now_asking")}>
 					{#each calls as call (call.conv.id)}
-						<li class="{card} animate-fade-in motion-reduce:animate-none">
-							<button
-								type="button"
-								class="{row} min-w-0 flex-1 gap-2.5 p-0.5"
-								aria-label={t("shell_now_open_call", { name: call.name })}
-								data-jump
-								onclick={() => onConversationSelect(call.conv.id)}
-							>
-								<span
-									class="bg-duvet-alive/14 text-duvet-alive-text grid size-8 shrink-0 place-items-center rounded-[10px]"
-								>
-									<PhoneIcon class="size-4" />
-								</span>
-								<span class="flex min-w-0 flex-1 flex-col">
-									<span class={cardName}>{call.name}</span>
-									<span class={cardNote}
-										>{call.waits ? t("shell_now_call_elsewhere") : t("shell_now_call_going_on")}</span
+						<!-- Its right-click opens its chat, as the card's click does, and joins it, as its Join (#753). Each card
+						     takes no focus on a press: its buttons have it. -->
+						<ContextMenu>
+							{#snippet target(props)}
+								<li {...withoutFocus(props)} class="{card} animate-fade-in motion-reduce:animate-none">
+									<button
+										type="button"
+										class="{row} min-w-0 flex-1 gap-2.5 p-0.5"
+										aria-label={t("shell_now_open_call", { name: call.name })}
+										data-jump
+										onclick={() => onConversationSelect(call.conv.id)}
 									>
-								</span>
-								<FaceStack
-									faces={call.faces.faces}
-									more={call.faces.more}
-									size={18}
-									ring="ring-duvet-sb-ring"
-									label={t("shell_now_call_people", { count: call.faces.faces.length + call.faces.more })}
-								/>
-							</button>
+										<span
+											class="bg-duvet-alive/14 text-duvet-alive-text grid size-8 shrink-0 place-items-center rounded-[10px]"
+										>
+											<PhoneIcon class="size-4" />
+										</span>
+										<span class="flex min-w-0 flex-1 flex-col">
+											<span class={cardName}>{call.name}</span>
+											<span class={cardNote}
+												>{call.waits ? t("shell_now_call_elsewhere") : t("shell_now_call_going_on")}</span
+											>
+										</span>
+										<FaceStack
+											faces={call.faces.faces}
+											more={call.faces.more}
+											size={18}
+											ring="ring-duvet-sb-ring"
+											label={t("shell_now_call_people", { count: call.faces.faces.length + call.faces.more })}
+										/>
+									</button>
+									{#if !call.waits}
+										<Button
+											size="sm"
+											aria-label={t("shell_now_join_call", { name: call.name })}
+											onclick={() => joinConversationCall(call.conv)}
+										>
+											{t("shell_now_join")}
+										</Button>
+									{/if}
+								</li>
+							{/snippet}
+							<MenuItem icon={MessageCircleIcon} onSelect={() => onConversationSelect(call.conv.id)}>
+								{t("shell_now_open_call", { name: call.name })}
+							</MenuItem>
 							{#if !call.waits}
-								<Button
-									size="sm"
-									aria-label={t("shell_now_join_call", { name: call.name })}
-									onclick={() => joinConversationCall(call.conv)}
+								<MenuItem icon={PhoneIcon} onSelect={() => joinConversationCall(call.conv)}
+									>{t("shell_now_join")}</MenuItem
 								>
-									{t("shell_now_join")}
-								</Button>
 							{/if}
-						</li>
+						</ContextMenu>
 					{/each}
 
 					{#each requests as request (request.id)}
 						{@const other = friendUser(request, me?.id)}
 						{@const name = other.alias ?? other.username}
-						<li class={card}>
-							<div class="flex min-w-0 flex-1 items-center gap-2.5 p-0.5">
-								<UserAvatar src={getAvatarURL(other.id, other.avatar)} {name} size={32} />
-								<span class="flex min-w-0 flex-1 flex-col">
-									<span class={cardName}>{name}</span>
-									<span class={cardNote}>{t("shell_now_wants_friends")}</span>
-								</span>
-							</div>
-							{@render answer(
-								request.id,
-								t("shell_now_accept_request", { name }),
-								t("shell_now_decline_request", { name }),
-								(accept) => answerRequest(request, accept),
-							)}
-						</li>
+						<!-- Its right-click has its answers, then who sent it (#753). -->
+						<ContextMenu>
+							{#snippet target(props)}
+								<li {...withoutFocus(props)} class={card} bind:this={requestCards[request.id]}>
+									<div class="flex min-w-0 flex-1 items-center gap-2.5 p-0.5">
+										<UserAvatar src={getAvatarURL(other.id, other.avatar)} {name} size={32} />
+										<span class="flex min-w-0 flex-1 flex-col">
+											<span class={cardName}>{name}</span>
+											<span class={cardNote}>{t("shell_now_wants_friends")}</span>
+										</span>
+									</div>
+									{@render answer(
+										request.id,
+										t("shell_now_accept_request", { name }),
+										t("shell_now_decline_request", { name }),
+										(accept) => answerRequest(request, accept),
+									)}
+								</li>
+							{/snippet}
+							{#if !answering.has(request.id)}
+								<MenuItem icon={CheckIcon} onSelect={() => void answerRequest(request, true)}
+									>{t("shell_now_accept")}</MenuItem
+								>
+								<MenuItem icon={XIcon} danger onSelect={() => void answerRequest(request, false)}>
+									{t("shell_now_decline")}
+								</MenuItem>
+								<MenuSeparator />
+							{/if}
+							<MenuItem icon={UserIcon} onSelect={() => showProfile(request)}>{t("people_menu_profile")}</MenuItem>
+							<MenuItem icon={CopyIcon} onSelect={() => copy(other.id)}>{t("people_menu_copy_id")}</MenuItem>
+						</ContextMenu>
 					{/each}
 
 					{#each $pendingTeamInvites as invite (invite.id)}
-						<li class={card}>
-							<div class="flex min-w-0 flex-1 items-center gap-2.5 p-0.5">
-								<span class={tile}>
-									<TeamIcon class="size-4" />
-								</span>
-								<span class="flex min-w-0 flex-1 flex-col">
-									<span class={cardName}>{invite.team_name}</span>
-									<span class={cardNote}>{t("shell_now_team_invite", { name: invite.invited_by_username })}</span>
-								</span>
-							</div>
-							{@render answer(
-								invite.id,
-								t("shell_now_accept_invite", { team: invite.team_name }),
-								t("shell_now_decline_invite", { team: invite.team_name }),
-								(accept) => answerInvite(invite.id, accept),
-							)}
-						</li>
+						<!-- Its right-click has its answers (#753). -->
+						<ContextMenu>
+							{#snippet target(props)}
+								<li {...withoutFocus(props)} class={card}>
+									<div class="flex min-w-0 flex-1 items-center gap-2.5 p-0.5">
+										<span class={tile}>
+											<TeamIcon class="size-4" />
+										</span>
+										<span class="flex min-w-0 flex-1 flex-col">
+											<span class={cardName}>{invite.team_name}</span>
+											<span class={cardNote}>{t("shell_now_team_invite", { name: invite.invited_by_username })}</span>
+										</span>
+									</div>
+									{@render answer(
+										invite.id,
+										t("shell_now_accept_invite", { team: invite.team_name }),
+										t("shell_now_decline_invite", { team: invite.team_name }),
+										(accept) => answerInvite(invite.id, accept),
+									)}
+								</li>
+							{/snippet}
+							{#if !answering.has(invite.id)}
+								<MenuItem icon={CheckIcon} onSelect={() => void answerInvite(invite.id, true)}
+									>{t("shell_now_accept")}</MenuItem
+								>
+								<MenuItem icon={XIcon} danger onSelect={() => void answerInvite(invite.id, false)}>
+									{t("shell_now_decline")}
+								</MenuItem>
+							{/if}
+						</ContextMenu>
 					{/each}
 
 					{#each transfers as { t: transfer, to, target, moving, progress } (transfer.id)}
@@ -425,27 +486,45 @@
 					{#each shownRooms as { guild, channel, people, live } (channel.id)}
 						{@const stack = capFaces(people, NOW_ROOM_FACES)}
 						<li>
-							<button
-								type="button"
-								class="{row} h-[34px] gap-[7px] pr-2 pl-1.5"
-								aria-label={voiceRoomLabel(channel.name, guild.name, people.length, live)}
-								title={t("shell_now_room_in_space", { room: channel.name, space: guild.name })}
-								data-jump
-								onclick={() => onRoomSelect(guild.id, channel.id)}
-							>
-								<span class="contents" aria-hidden="true"
-									><SpaceIcon src={guild.icon_url || null} name={guild.name} size={22} /></span
+							<!-- Its right-click opens it, as its click does, joins its voice, as the room's Join does, and has the
+							     room's own Copy room ID (#753). -->
+							<ContextMenu>
+								{#snippet target(props)}
+									<div {...props} class="contents">
+										<button
+											type="button"
+											class="{row} h-[34px] gap-[7px] pr-2 pl-1.5"
+											aria-label={voiceRoomLabel(channel.name, guild.name, people.length, live)}
+											title={t("shell_now_room_in_space", { room: channel.name, space: guild.name })}
+											data-jump
+											onclick={() => onRoomSelect(guild.id, channel.id)}
+										>
+											<span class="contents" aria-hidden="true"
+												><SpaceIcon src={guild.icon_url || null} name={guild.name} size={22} /></span
+											>
+											<span class="bg-duvet-alive size-[7px] shrink-0 rounded-full"></span>
+											<span class="text-duvet-ink min-w-0 flex-1 truncate text-[13.5px] font-medium"
+												>{channel.name}</span
+											>
+											{@render liveMark(live)}
+											<FaceStack
+												faces={stack.faces.map((u) => ({ id: u.id, src: u.avatar_url, name: u.username }))}
+												more={stack.more}
+												size={18}
+												ring="ring-duvet-sb-ring"
+											/>
+										</button>
+									</div>
+								{/snippet}
+								<MenuItem icon={SpeakerIcon} onSelect={() => onRoomSelect(guild.id, channel.id)}
+									>{t("shell_open_room")}</MenuItem
 								>
-								<span class="bg-duvet-alive size-[7px] shrink-0 rounded-full"></span>
-								<span class="text-duvet-ink min-w-0 flex-1 truncate text-[13.5px] font-medium">{channel.name}</span>
-								{@render liveMark(live)}
-								<FaceStack
-									faces={stack.faces.map((u) => ({ id: u.id, src: u.avatar_url, name: u.username }))}
-									more={stack.more}
-									size={18}
-									ring="ring-duvet-sb-ring"
-								/>
-							</button>
+								<MenuItem icon={PhoneIcon} onSelect={() => activeVoiceRoomId.set(channel.id)}
+									>{t("call_join_room")}</MenuItem
+								>
+								<MenuSeparator />
+								<MenuItem icon={CopyIcon} onSelect={() => copy(channel.id)}>{t("shell_room_copy_id")}</MenuItem>
+							</ContextMenu>
 						</li>
 					{/each}
 				</ul>
@@ -485,4 +564,24 @@
 			{/if}
 		</div>
 	</section>
+{/if}
+
+<!-- A friend request's sender, from its menu's Profile, beside its card (#753), while the card is there. -->
+{#if profileFor && requests.some((r) => r.id === profileFor?.request.id)}
+	{@const { request, anchor } = profileFor}
+	{@const sender = friendUser(request, me?.id)}
+	<MemberProfilePopover
+		member={friendMember(
+			request,
+			me?.id,
+			userStatusToString(getUserOnlineStatus(sender.id)),
+			getUserMobileOnly(sender.id),
+		)}
+		side="right"
+		open
+		{anchor}
+		onOpenChange={(isOpen) => {
+			if (!isOpen) profileFor = null;
+		}}
+	/>
 {/if}
