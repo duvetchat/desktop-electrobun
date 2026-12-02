@@ -4,7 +4,7 @@
 // same name. Each component draws its menu from ui/ContextMenu.svelte and these rules.
 
 import { quoteJump } from "$lib/jumps";
-import { canViewRoom } from "$lib/permissions";
+import { canViewRoom, hasPermission, hasSpacePermission, Permission } from "$lib/permissions";
 import {
 	isEphemeral,
 	isNotice,
@@ -223,4 +223,74 @@ export function tileMenu(
 ): { focus: "focus" | "grid"; stream: "watch" | "stop" | null } {
 	const stream = tile.screen && !tile.own && now.connected && now.incomingVideo;
 	return { focus: now.staged ? "grid" : "focus", stream: stream ? (now.watched ? "stop" : "watch") : null };
+}
+
+// ── The sidebar, the panes and the emoji picker (#753) ───────────────────────
+
+/**
+ * An open chat's menu, in the spaces column's list of them and on the folded edge: its tab's, as the title bar's strip
+ * has it (TabBar.svelte), without what would do nothing. In a split, Separate split view stands in Split with's place,
+ * as there; else Split with lists the pane's other tabs. Close other tabs, and those to the left or to the right, close
+ * the tabs there are (their IDs), and are there only while there are some.
+ */
+export function openChatMenu<T extends { channelId: string }>(
+	tabs: readonly T[],
+	channelId: string,
+	split: boolean,
+): { separate: boolean; splitWith: T[]; others: string[]; left: string[]; right: string[] } {
+	const at = tabs.findIndex((tab) => tab.channelId === channelId);
+	const ids = (list: readonly T[]) => list.map((tab) => tab.channelId);
+	const others = tabs.filter((tab) => tab.channelId !== channelId);
+	return {
+		separate: split,
+		splitWith: split ? [] : others,
+		others: ids(others),
+		left: at > 0 ? ids(tabs.slice(0, at)) : [],
+		right: at === -1 ? [] : ids(tabs.slice(at + 1)),
+	};
+}
+
+/**
+ * A Space's menu, from its row in the spaces column and its icon on the folded edge, beside what it always has (Pin to
+ * top or Unpin, Space settings, Mark all as read, Notifications): Create room for ManageChannels in it, as the API
+ * creates a room for it, and Leave Space for anyone but its owner, who can only delete it.
+ */
+export function spaceMenu(
+	space: GatewaySpace | undefined,
+	me: string | undefined,
+): { createRoom: boolean; leave: boolean } {
+	return {
+		createRoom: !!space && hasSpacePermission(space, Permission.ManageChannels),
+		leave: !space || space.owner_id !== me,
+	};
+}
+
+/**
+ * A room's own items after what opens it, as its row in the spaces column has them: Copy room ID always; Invite people
+ * for CreateInvites in it, as the API creates an invite for it; Notifications for a text room, the only kind that holds
+ * messages to notify of; Room settings for ManageChannels in it.
+ */
+export function roomMenu(
+	space: GatewaySpace,
+	room: GatewayRoom,
+): { invite: boolean; notifications: boolean; settings: boolean } {
+	return {
+		invite: hasPermission(space, room, Permission.CreateInvites),
+		notifications: room.type === 1,
+		settings: hasPermission(space, room, Permission.ManageChannels),
+	};
+}
+
+/**
+ * An emoji of the emoji picker, by what a pick of it gives (a Unicode emoji, or <:id:> for a custom one) and the custom
+ * emoji that is, when it's one: what Copy puts on the clipboard, a Unicode emoji itself or a custom one's :name:, as a
+ * reaction's Copy does, and the Space a custom one comes from.
+ */
+export function pickerEmojiMenu(
+	code: string,
+	custom: Pick<SpaceEmoji, "name" | "space_id"> | undefined,
+): { custom: boolean; text: string; spaceId: string | null } {
+	return custom
+		? { custom: true, text: `:${custom.name}:`, spaceId: custom.space_id }
+		: { custom: false, text: code, spaceId: null };
 }

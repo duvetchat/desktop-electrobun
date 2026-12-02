@@ -22,6 +22,8 @@
 		friendsReady,
 		LIST_ON_SCREEN_MAX,
 		MESSAGE_PAGE,
+		openPlaceRequest,
+		spaceDialogRequest,
 	} from "$lib/stores.svelte";
 	import { get } from "svelte/store";
 	import { showChat } from "$lib/on-screen";
@@ -68,9 +70,12 @@
 	import {
 		AppWindow as AppWindowIcon,
 		Columns2 as ColumnsIcon,
+		Copy as CopyIcon,
 		Ellipsis as EllipsisIcon,
 		Hash,
+		Link2 as LinkIcon,
 		Rows2 as RowsIcon,
+		Settings as GearSixIcon,
 		UserPlus,
 		Volume2 as SpeakerIcon,
 		X as XIcon,
@@ -79,11 +84,16 @@
 	import { typingNow } from "$lib/stores.svelte";
 	import { typingSentence } from "$lib/typing";
 	import { t } from "$lib/i18n";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import IconButton from "$lib/components/ui/IconButton.svelte";
 	import Menu from "$lib/components/ui/Menu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
-	import { iconButtonClass } from "$lib/components/ui/recipes";
+	import NotificationSubmenu from "$lib/components/NotificationSubmenu.svelte";
+	import { iconButtonClass, MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
+	import { roomMenu } from "$lib/context-menus";
+	import { withoutFocus } from "$lib/default-menu";
+	import { notificationLevels, spaceLevel } from "$lib/notification-levels";
 	import ChatIntro from "$lib/components/ChatIntro.svelte";
 	import EmptyPane from "$lib/components/EmptyPane.svelte";
 	import InviteModal from "$lib/components/InviteModal.svelte";
@@ -1122,7 +1132,15 @@
 			: null,
 	);
 
-	// ── Leaf: the header's title ─────────────────────────────────────────────
+	// ── Leaf: the header's title, and its menu (#753) ────────────────────────
+	// The room the pane shows, as its Space has it, whose own items the title's menu has after the pane's: none for a
+	// conversation, or a room its Space no longer lists.
+	const titleRoom = $derived(
+		activeTab && activeTabSpace && !isConversationTab(activeTab)
+			? (activeTabSpace.rooms.find((r) => r.id === activeTab.channelId) ?? null)
+			: null,
+	);
+
 	// A room's mark is its Space's icon, with the # or the speaker written before its name.
 	const activeTabSpaceIcon = $derived(
 		activeTabSpace
@@ -1206,6 +1224,16 @@
 	</div>
 {:else}
 	<!-- ── Leaf ───────────────────────────────────────────────────────────────── -->
+	<!-- The pane's own actions: the app's splits, to the right or below, at any depth, and Close pane in a split. Its More
+	     has them, and its title's right-click (#753). -->
+	{#snippet paneItems()}
+		<MenuItem icon={ColumnsIcon} onSelect={splitH}>{t("shell_split_horizontally")}</MenuItem>
+		<MenuItem icon={RowsIcon} onSelect={splitV}>{t("shell_split_vertically")}</MenuItem>
+		{#if onClose}
+			<MenuSeparator />
+			<MenuItem icon={XIcon} onSelect={() => onClose?.()}>{t("shell_pane_close")}</MenuItem>
+		{/if}
+	{/snippet}
 	<!-- Clicking a pane focuses it; following DOM focus instead would also move it on programmatic
 	     focus, like a split remounting its chat inputs. The keyboard has no pane focus to move. Only a pane of a
 	     split (which has onClose) rings when focused: a lone pane is always the focused one. -->
@@ -1227,36 +1255,82 @@
 		     the title bar's tabs (TitleStrip), or the sidebar's list. In a split, the pane that isn't focused fades its
 		     title. -->
 		<div class="border-duvet-line bg-duvet-bg flex h-[52px] min-w-0 shrink-0 items-center gap-2.5 border-b pr-2.5 pl-3">
-			<div
-				class="flex min-w-0 flex-1 items-center gap-2.5 transition-opacity duration-150 motion-reduce:transition-none {onClose &&
-				!isFocused
-					? 'opacity-55'
-					: ''}"
-			>
-				{#if activeTab}
-					<span class="grid size-7 shrink-0 place-items-center">
-						<TabIcon tab={activeTab} size={24} space={activeTabSpaceIcon} />
-					</span>
-					<div class="flex min-w-0 flex-col">
-						<h2
-							class="text-duvet-ink flex min-w-0 items-center gap-1 font-serif text-[16.5px] leading-[1.15] font-medium tracking-[-0.012em]"
-						>
-							{#if activeChannel?.type === "voice"}
-								<SpeakerIcon class="text-duvet-ink2 size-[15px] shrink-0" aria-hidden="true" />
-							{:else if activeChannel?.type === "text"}
-								<Hash class="text-duvet-ink2 size-[15px] shrink-0" aria-hidden="true" />
-							{/if}
-							<span class="truncate">{tabTitle(activeTab, $conversations, $currentUser?.id)}</span>
-						</h2>
-						<!-- What the room is for, under its name: one line, whole on hover -->
-						{#if activeTabLine}
-							<span class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]" title={activeRoomDescription}
-								>{activeTabLine}</span
-							>
+			<!-- Its right-click has the pane's More, then the room's own items, or a group's (#753). It takes no focus on a
+			     press, which a dialog its menu opens would hand back to it as it closes. -->
+			<ContextMenu>
+				{#snippet target(props)}
+					<div
+						{...withoutFocus(props)}
+						class="flex min-w-0 flex-1 items-center gap-2.5 transition-opacity duration-150 motion-reduce:transition-none {onClose &&
+						!isFocused
+							? 'opacity-55'
+							: ''}"
+					>
+						{#if activeTab}
+							<span class="grid size-7 shrink-0 place-items-center">
+								<TabIcon tab={activeTab} size={24} space={activeTabSpaceIcon} />
+							</span>
+							<div class="flex min-w-0 flex-col">
+								<h2
+									class="text-duvet-ink flex min-w-0 items-center gap-1 font-serif text-[16.5px] leading-[1.15] font-medium tracking-[-0.012em]"
+								>
+									{#if activeChannel?.type === "voice"}
+										<SpeakerIcon class="text-duvet-ink2 size-[15px] shrink-0" aria-hidden="true" />
+									{:else if activeChannel?.type === "text"}
+										<Hash class="text-duvet-ink2 size-[15px] shrink-0" aria-hidden="true" />
+									{/if}
+									<span class="truncate">{tabTitle(activeTab, $conversations, $currentUser?.id)}</span>
+								</h2>
+								<!-- What the room is for, under its name: one line, whole on hover -->
+								{#if activeTabLine}
+									<span class="text-duvet-ink2 truncate text-[11.5px] leading-[1.3]" title={activeRoomDescription}
+										>{activeTabLine}</span
+									>
+								{/if}
+							</div>
 						{/if}
 					</div>
+				{/snippet}
+				{@render paneItems()}
+				{#if titleRoom && activeTabSpace}
+					{@const space = activeTabSpace}
+					{@const room = titleRoom}
+					{@const menu = roomMenu(space, room)}
+					<MenuSeparator />
+					<MenuItem icon={CopyIcon} onSelect={() => void navigator.clipboard.writeText(room.id).catch(console.error)}>
+						{t("shell_room_copy_id")}
+					</MenuItem>
+					{#if menu.invite}
+						<MenuItem icon={LinkIcon} onSelect={() => (inviteOpen = true)}>{t("shell_invite_people")}</MenuItem>
+					{/if}
+					<!-- Only text rooms hold messages to notify of; their default is their Space's level. -->
+					{#if menu.notifications}
+						<NotificationSubmenu
+							targetId={room.id}
+							target={1}
+							inherited={spaceLevel($notificationLevels, space.id, space.default_notifications)}
+							itemClass={menuItemClass()}
+							contentClass={MENU_PANEL}
+						/>
+					{/if}
+					{#if menu.settings}
+						<MenuItem
+							icon={GearSixIcon}
+							onSelect={() =>
+								spaceDialogRequest.set({
+									id: crypto.randomUUID(),
+									spaceId: space.id,
+									dialog: "room-settings",
+									roomId: room.id,
+								})}>{t("shell_room_settings")}</MenuItem
+						>
+					{/if}
 				{/if}
-			</div>
+				{#if conversationMenu}
+					<MenuSeparator />
+					{@render conversationMenu()}
+				{/if}
+			</ContextMenu>
 
 			<!-- The active chat's actions -->
 			<div class="flex shrink-0 items-center gap-0.5">
@@ -1292,12 +1366,7 @@
 					{#snippet trigger(props)}
 						<IconButton {...props} label={t("shell_more")}><EllipsisIcon size={16} /></IconButton>
 					{/snippet}
-					<MenuItem icon={ColumnsIcon} onSelect={splitH}>{t("shell_split_horizontally")}</MenuItem>
-					<MenuItem icon={RowsIcon} onSelect={splitV}>{t("shell_split_vertically")}</MenuItem>
-					{#if onClose}
-						<MenuSeparator />
-						<MenuItem icon={XIcon} onSelect={() => onClose?.()}>{t("shell_pane_close")}</MenuItem>
-					{/if}
+					{@render paneItems()}
 					{#if conversationMenu}
 						<MenuSeparator />
 						{@render conversationMenu()}
@@ -1459,12 +1528,23 @@
 					spaceId={activeTab?.spaceId ?? ""}
 				/>
 			{:else}
-				<EmptyPane onOpen={(conversation) => openTab(conversationTab(conversation, $currentUser?.id))} />
+				<!-- A recent chat's click opens it here; its menu's in a new tab or beside, from this pane, as the sidebar's
+				     chats open them from the focused one. -->
+				<EmptyPane
+					onOpen={(conversation, how) => {
+						if (how === "here") {
+							openTab(conversationTab(conversation, $currentUser?.id));
+							return;
+						}
+						onFocus(node.id);
+						openPlaceRequest.set({ id: crypto.randomUUID(), conversationId: conversation.id, how });
+					}}
+				/>
 			{/if}
 		</div>
 	</div>
 {/if}
 
-{#if activeChannel?.type === "text"}
+{#if activeChannel?.type === "text" || activeChannel?.type === "voice"}
 	<InviteModal bind:open={inviteOpen} channel={activeChannel} spaceId={activeTab?.spaceId ?? ""} />
 {/if}

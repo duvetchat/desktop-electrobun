@@ -28,7 +28,16 @@ test("a Space's button on the folded sidebar is a flex container, the size of it
 	const elements = await tags(SpaceEdge, {
 		guilds: [guild],
 		selectedSpaceId: guild.id,
-		openChats: { tabs: [], activeChannelId: null, onActivate: () => {}, onClose: () => {}, onReorder: () => {} },
+		openChats: {
+			tabs: [],
+			activeChannelId: null,
+			onActivate: () => {},
+			onClose: () => {},
+			onReorder: () => {},
+			onSplitWith: () => {},
+			onSplitWithChat: () => {},
+			onSeparate: null,
+		},
 		onSpaceSelect: () => {},
 		onFriendsSelect: () => {},
 	});

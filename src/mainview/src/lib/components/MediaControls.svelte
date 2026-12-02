@@ -13,7 +13,9 @@
 	import { get } from "svelte/store";
 	import MediaButton from "$lib/components/MediaButton.svelte";
 	import MediaPanel from "$lib/components/MediaPanel.svelte";
+	import PlaceMenuItems from "$lib/components/PlaceMenuItems.svelte";
 	import Button from "$lib/components/ui/Button.svelte";
+	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import IconButton from "$lib/components/ui/IconButton.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
 	import { t } from "$lib/i18n";
@@ -55,27 +57,36 @@
 {#if collapsed}
 	<div class="flex flex-col items-center gap-1" role="group" aria-label={t("call_voice_controls")}>
 		{#if media.place}
-			<MediaButton
-				label={openPlaceLabel(media)}
-				tip={placeTip(media)}
-				shape="square"
-				side="right"
-				onclick={actions.openPlace}
-			>
-				<span class={isLive(media) ? "text-duvet-alive-text" : "text-duvet-ink2"} data-place={media.phase}>
-					{#if media.place.kind === "call"}<PhoneCall size={15} />{:else}<SignalHigh size={15} />{/if}
-				</span>
-			</MediaButton>
-			<MediaButton
-				label={leaveLabel(media)}
-				tip="{leaveLabel(media)} · {pingLabel(media)}"
-				tone="leave"
-				shape="square"
-				side="right"
-				onclick={actions.disconnect}
-			>
-				<PhoneOff size={15} />
-			</MediaButton>
+			{@const place = media.place}
+			<!-- Where the user is and Leave, with the call panel's place row's menu on a right-click (#753). -->
+			<ContextMenu>
+				{#snippet target(props)}
+					<div {...props} class="contents">
+						<MediaButton
+							label={openPlaceLabel(media)}
+							tip={placeTip(media)}
+							shape="square"
+							side="right"
+							onclick={actions.openPlace}
+						>
+							<span class={isLive(media) ? "text-duvet-alive-text" : "text-duvet-ink2"} data-place={media.phase}>
+								{#if place.kind === "call"}<PhoneCall size={15} />{:else}<SignalHigh size={15} />{/if}
+							</span>
+						</MediaButton>
+						<MediaButton
+							label={leaveLabel(media)}
+							tip="{leaveLabel(media)} · {pingLabel(media)}"
+							tone="leave"
+							shape="square"
+							side="right"
+							onclick={actions.disconnect}
+						>
+							<PhoneOff size={15} />
+						</MediaButton>
+					</div>
+				{/snippet}
+				<PlaceMenuItems state={media} {actions} />
+			</ContextMenu>
 		{/if}
 		<MediaButton
 			label={media.serverMuted ? t("call_server_muted") : media.muted ? t("call_unmute") : t("call_mute")}

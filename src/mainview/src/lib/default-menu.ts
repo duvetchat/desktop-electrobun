@@ -176,6 +176,17 @@ export function withoutLongPress(props: Record<PropertyKey, unknown>): Record<Pr
 }
 
 /**
+ * A ContextMenu trigger's props for a target that takes no focus of its own (a card, a pane's title): without bits-ui's
+ * tabindex, with which a right press focused it, and a dialog its menu opened handed the focus back to it as it closed,
+ * outlined. What bits-ui keeps under a symbol (the trigger's reference) stays.
+ */
+export function withoutFocus(props: Record<PropertyKey, unknown>): Record<PropertyKey, unknown> {
+	const kept = { ...props };
+	delete kept.tabindex;
+	return kept;
+}
+
+/**
  * Whether a right-click in a list of messages (the chat's, a thread's, the pins', the search's) is the default menu's
  * rather than the list's own: on a link, a picture, a video or an audio element, in a field, or on the selected text.
  */

@@ -5,7 +5,7 @@
 	import { getElectrobunRpc, isElectrobunWindow } from "$lib/electrobun-rpc";
 	import { get } from "svelte/store";
 	import { keepSessionFresh } from "$lib/api/api";
-	import FriendsView from "$lib/components/FriendsView.svelte";
+	import FriendsView, { type FriendsTab } from "$lib/components/FriendsView.svelte";
 	import PaneView from "$lib/components/PaneView.svelte";
 	import TitleStrip from "$lib/components/TitleStrip.svelte";
 	import KeyboardLayer from "$lib/components/KeyboardLayer.svelte";
@@ -216,6 +216,8 @@
 	let showFriendsView = $state(true);
 	let activeDMId = $state<string | null>(null);
 	let showGroupModal = $state(false);
+	// What the Friends page shows: a list, or Add friend, which Friends' menu opens (#753).
+	let friendsTab = $state<FriendsTab>("friends");
 	// The panels' visibility and the spaces column's and open chats' modes live in layoutPrefs, saved as they change.
 	$effect(() => {
 		if (!activeSpaceId && guilds.length > 0) {
@@ -431,8 +433,11 @@
 		tabs: focusedLeaf?.tabs ?? [],
 		activeChannelId: sidebarActiveChannelId,
 		onActivate: activateTab,
-		onClose: closeTab,
+		onClose: closeTabs,
 		onReorder: reorderTabs,
+		onSplitWith: splitTabs,
+		onSplitWithChat: () => openSwitcher("beside"),
+		onSeparate: rootPane.kind === "split" ? separateSplit : null,
 	});
 
 	// ── The spaces column: there, or hidden by its toggle (Hide sidebar, Show sidebar, ⌃⌘S) to an edge ──
@@ -595,14 +600,18 @@
 		untrack(() => handleFriendsSelect());
 	});
 
-	// A room or a Space a right-click menu opens (#445), as a click on it in the spaces column does.
+	// A room or a Space a right-click menu opens (#445), as a click on it in the spaces column does, or a conversation, as
+	// its row there does (#753).
 	let lastPlaceRequest: string | null = null;
 	$effect(() => {
 		const request = $openPlaceRequest;
 		if (!request || request.id === lastPlaceRequest) return;
 		lastPlaceRequest = request.id;
-		const { spaceId, roomId, how } = request;
-		untrack(() => (roomId ? onSidebarSelect(roomId, spaceId, how) : handleGuildSelect(spaceId, how)));
+		untrack(() => {
+			if ("conversationId" in request) openConversationTab(request.conversationId, request.how);
+			else if (request.roomId) onSidebarSelect(request.roomId, request.spaceId, request.how);
+			else handleGuildSelect(request.spaceId, request.how);
+		});
 	});
 
 	// ── Sidebar space tracking (imperative to avoid reactive cycles) ─────────
@@ -708,6 +717,12 @@
 		showFriendsView = true;
 		activeSpaceId = null;
 		activeDMId = null;
+	}
+
+	// Friends' menu's Add friend (#753): the Friends page, at the bar's own Add friend.
+	function handleAddFriend() {
+		handleFriendsSelect();
+		friendsTab = "add";
 	}
 
 	function mapAllLeaves(node: PaneNode, fn: (l: import("$lib/types").PaneLeaf) => PaneNode): PaneNode {
@@ -936,6 +951,10 @@
 					openChats={focusedChats}
 					onSpaceSelect={handleGuildSelect}
 					onFriendsSelect={handleFriendsSelect}
+					onAddFriend={handleAddFriend}
+					onNewGroup={() => {
+						showGroupModal = true;
+					}}
 				/>
 			{/if}
 			<!-- Hidden, the column stays mounted, with what's open in it, and isn't drawn. -->
@@ -955,6 +974,7 @@
 					onSpaceSelect={handleGuildSelect}
 					onRoomSelect={(spaceId, roomId, how) => onSidebarSelect(roomId, spaceId, how)}
 					onFriendsSelect={handleFriendsSelect}
+					onAddFriend={handleAddFriend}
 					onConversationSelect={openConversationTab}
 					onNewGroup={() => {
 						showGroupModal = true;
@@ -1006,6 +1026,7 @@
 						<FriendsView
 							bind:activeConversationId={activeDMId}
 							bind:showGroupModal
+							bind:tab={friendsTab}
 							onOpenConversation={openConversationTab}
 							onOpenMessage={openMentioned}
 						/>

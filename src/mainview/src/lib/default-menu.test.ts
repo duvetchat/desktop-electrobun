@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	defaultMenuOf,
+	withoutFocus,
 	withoutLongPress,
 	isMenuKey,
 	KeyMenuEcho,
@@ -284,6 +285,16 @@ describe("a list's one menu, for the row right-clicked", () => {
 		const kept = withoutLongPress(props);
 		expect(Object.keys(kept)).toEqual(["id", "oncontextmenu"]);
 		// The trigger's own reference, which bits-ui keeps under a symbol, stays.
+		expect(kept[ref]).toBe(props[ref]);
+	});
+});
+
+describe("a menu's target that takes no focus of its own", () => {
+	test("goes without bits-ui's tabindex, so a right press doesn't focus it", () => {
+		const ref = Symbol("ref");
+		const props = { id: "menu", tabindex: -1, oncontextmenu: () => {}, [ref]: () => {} };
+		const kept = withoutFocus(props);
+		expect(Object.keys(kept)).toEqual(["id", "oncontextmenu"]);
 		expect(kept[ref]).toBe(props[ref]);
 	});
 });

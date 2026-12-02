@@ -1,18 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import {
-		ArrowUpRight,
-		MonitorUp,
-		PhoneCall,
-		PhoneOff,
-		SignalHigh,
-		SignalLow,
-		SignalMedium,
-		Video,
-	} from "@lucide/svelte";
+	import { MonitorUp, PhoneCall, PhoneOff, SignalHigh, SignalLow, SignalMedium, Video } from "@lucide/svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
-	import MenuItem from "$lib/components/ui/MenuItem.svelte";
-	import { t } from "$lib/i18n";
+	import PlaceMenuItems from "$lib/components/PlaceMenuItems.svelte";
 	import FaceStack from "$lib/components/FaceStack.svelte";
 	import ServerVoiceMark from "$lib/components/ServerVoiceMark.svelte";
 	import MediaButton from "$lib/components/MediaButton.svelte";
@@ -123,10 +113,5 @@
 			</MediaButton>
 		</div>
 	{/snippet}
-	{#if media.place}
-		<MenuItem icon={ArrowUpRight} onSelect={actions.openPlace}>
-			{t("call_open_place", { place: media.place.where })}
-		</MenuItem>
-	{/if}
-	<MenuItem icon={PhoneOff} danger onSelect={actions.disconnect}>{leave}</MenuItem>
+	<PlaceMenuItems state={media} {actions} />
 </ContextMenu>

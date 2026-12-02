@@ -132,8 +132,9 @@ describe("a pinned chat", () => {
 	});
 
 	test("is pinned and unpinned from its row's menu, above its notifications", () => {
-		expect(source("DMSidebar.svelte")).toMatch(
-			/<MenuItem icon=\{pinned \? PinOffIcon : PinIcon\} onSelect=\{\(\) => togglePinnedChat\(conv\.id\)\}\s*>\{pinned \? t\("shell_unpin"\) : t\("shell_pin_to_top"\)\}<\/MenuItem\s*>\s*<NotificationSubmenu/,
+		expect(source("DMSidebar.svelte")).toContain("<ChatMenuItems conversationId={conv.id}");
+		expect(source("ChatMenuItems.svelte")).toMatch(
+			/<MenuItem icon=\{pinned \? PinOffIcon : PinIcon\} onSelect=\{\(\) => togglePinnedChat\(conversationId\)\}\s*>\{pinned \? t\("shell_unpin"\) : t\("shell_pin_to_top"\)\}<\/MenuItem\s*>\s*<NotificationSubmenu/,
 		);
 	});
 

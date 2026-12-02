@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** The Friends page's lists, and adding a friend, which the sidebar's Friends menu opens too (#753). */
+	export type FriendsTab = "friends" | "pending" | "sent" | "add";
+</script>
+
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { getApiError } from "$lib/api/api";
@@ -78,11 +83,14 @@
 	let {
 		activeConversationId = $bindable<string | null>(null),
 		showGroupModal = $bindable(false),
+		tab: activeTab = $bindable<FriendsTab>("friends"),
 		onOpenConversation,
 		onOpenMessage,
 	}: {
 		activeConversationId?: string | null;
 		showGroupModal?: boolean;
+		/** What the page shows: a list, or Add friend. */
+		tab?: FriendsTab;
 		/** Opens a conversation somewhere else (a tab in a pane); without it, it opens here. */
 		onOpenConversation?: (conversationId: string) => void;
 		/** Opens a message the bar's search found, a room's in a pane, which this view would hide. */
@@ -94,12 +102,10 @@
 		else activeConversationId = id;
 	}
 
-	type Tab = "friends" | "pending" | "sent" | "add";
-	let activeTab = $state<Tab>("friends");
 	// The lists in the bar's segmented control; adding a friend is the bar's own button. Requests waiting on the user
 	// are counted in the accent. The call history, a list here until the redesign (#357), opens from the sidebar's
 	// header.
-	const tabs = $derived<{ id: Tab; label: string; count: number; alert?: boolean }[]>([
+	const tabs = $derived<{ id: FriendsTab; label: string; count: number; alert?: boolean }[]>([
 		{ id: "friends", label: t("people_friends_tab_all"), count: $friends.length },
 		{ id: "pending", label: t("people_friends_tab_pending"), count: $pendingFriendRequests.length, alert: true },
 		{ id: "sent", label: t("people_friends_tab_sent"), count: $sentFriendRequests.length },
