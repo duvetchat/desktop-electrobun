@@ -660,8 +660,8 @@ describe("a message's sticker", () => {
 	});
 });
 
-// #781: a message that comes while its chat is on screen fades up into its place, someone's or the user's own as they
-// send it (lib/arrivals.ts says which, and app.css how: subtly).
+// #781: a message that comes while its chat is on screen fades up into its place (lib/arrivals.ts says which, and
+// app.css how: subtly).
 describe("a message that comes", () => {
 	test("fades up in its row, whatever its kind (a notice, a flat row, a bubble's), its day's label with it", () => {
 		const list = source("MessageList.svelte");
@@ -681,9 +681,11 @@ describe("a message that comes", () => {
 		expect(list).toMatch(/isAtBottom = false;\s*wasAtBottom = false;\s*fading\.clear\(\);/);
 	});
 
-	test("the user's own as they send it, from a room or a conversation, a voice note too", () => {
-		expect(source("Chat.svelte").match(/noteCame\(nonce\);\s*channelMessages\.update/g)).toHaveLength(2);
-		expect(source("ConversationView.svelte").match(/noteCame\(nonce\);\s*dmMessages\.update/g)).toHaveLength(2);
+	// The pending row of a send is a row of its own, whose ID is the send's nonce: the API's copy takes its place a frame
+	// or two later as another row, which drew at once, so a fade begun on the pending row showed it for a moment at
+	// nothing, then whole. The user's own sends show at once, as before #781.
+	test("but not the user's own as they send it, from a room or a conversation, a voice note neither", () => {
+		for (const name of ["Chat.svelte", "ConversationView.svelte"]) expect(source(name)).not.toContain("noteCame");
 	});
 
 	test("but nothing the list draws as it opens", () => {

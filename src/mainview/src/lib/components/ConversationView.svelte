@@ -100,7 +100,7 @@
 	import { t } from "$lib/i18n";
 	import { formatList, formatNumber } from "$lib/i18n/format";
 	import { groupActions } from "$lib/groups";
-	import { noteCame, withSentMessage } from "$lib/arrivals";
+	import { withSentMessage } from "$lib/arrivals";
 	import {
 		dividerPastWindow,
 		inWindow,
@@ -805,8 +805,8 @@
 		if (!get(currentUser)) return;
 		const convId = conversation.id;
 		const row = { ...pendingRow(convId, nonce, content, ref, stickerAttachmentId), attachments: pendingFiles(files) };
-		// It comes to the list as it's sent, and fades up there (#781): the API's copy takes its place without fading again.
-		noteCame(nonce);
+		// It shows at once, with no fade (#781): the API's copy takes its row's place a frame or two later, as a row of its
+		// own, which would cut a fade short.
 		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), row] }));
 		dmRetryData.set(nonce, { ref, files, stickerAttachmentId, allowedMentions, draft });
 		await sendHere(convId, nonce, content, sentDraft(content, files, ref, allowedMentions));
@@ -1056,7 +1056,6 @@
 		const nonce = crypto.randomUUID();
 		const note = { ...pendingRow(convId, nonce, "", undefined, undefined), type: MessageType.Voice };
 		const attachments = pendingFiles([new File([blob], "voice-note.webm", { type: blob.type || "audio/webm" })]);
-		noteCame(nonce);
 		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), { ...note, attachments }] }));
 		const facts = await voiceNoteFacts(blob).catch(() => null);
 		dmRetryData.set(nonce, { outgoing: [{ file: blob, name: "voice-note.webm", ...facts }], draft: convId });

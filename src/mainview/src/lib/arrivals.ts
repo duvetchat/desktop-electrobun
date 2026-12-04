@@ -84,9 +84,10 @@ export function withSentMessage<T extends { id: string }>(messages: T[], nonce: 
 }
 
 // ── The fade of what comes (#781) ────────────────────────────────────────────
-// A message that comes while its chat is on screen fades up into its place (app.css's message-in): someone's, from the
-// gateway, and the user's own as they send it. Nothing else a list draws does: the messages a chat opens on, a page of
-// history above or below, a jump's, what a resumed session's replay brings, an edit, a reaction, an embed's card.
+// A message that comes while its chat is on screen fades up into its place (app.css's message-in): one the gateway brings.
+// Nothing else a list draws does: the user's own as they send it (the API's copy takes its row's place a frame or two
+// later, as a row of its own, which would cut a fade short), the messages a chat opens on, a page of history above or
+// below, a jump's, what a resumed session's replay brings, an edit, a reaction, an embed's card.
 
 /** How long a message counts as just come: long enough for every list on screen to draw it, and over long before a
  * list draws it again as history (a jump's pages, a page loaded above). */
@@ -96,8 +97,7 @@ const cameAt = new Map<string, number>();
 
 /**
  * Notes a message that just came, by its ID: a gateway event's new message, as it goes into its list (never a resumed
- * session's replay, nor the event that confirms a send of this window's), or the row of the user's own message as they
- * send it (its nonce). Its confirmation then takes its place in the list without coming again.
+ * session's replay, nor the event that confirms a send of this window's).
  */
 export function noteCame(id: string, now = Date.now()): void {
 	for (const [noted, at] of cameAt) if (now - at > JUST_CAME_MS) cameAt.delete(noted);
