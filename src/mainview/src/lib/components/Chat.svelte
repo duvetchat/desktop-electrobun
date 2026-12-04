@@ -535,6 +535,8 @@
 				: {}),
 		} as any;
 
+		// It shows at once, with no fade (#781): the API's copy takes its row's place a frame or two later, as a row of its
+		// own, which would cut a fade short.
 		channelMessages.update((all) => ({
 			...all,
 			[channelId]: [...(all[channelId] ?? []), pendingMessage],

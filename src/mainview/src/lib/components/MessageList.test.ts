@@ -459,7 +459,10 @@ describe("the two layouts", () => {
 		expect(count(html, ">me</")).toBe(1);
 		expect(html).not.toContain("bg-duvet-azure");
 		expect(html).not.toContain("animate-prism-arrive");
-		expect(html).toContain("radial-gradient(420px_80px_at_60px_50%");
+		// desktop#780: the wash runs from the mention's violet on the left to nothing on the right, and no Prism light
+		// glows in a radial gradient (an avatar's face and a spoiler's specks keep theirs).
+		expect(count(html, "bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent)]")).toBe(1);
+		expect(html).not.toMatch(/radial-gradient\([^"]*--duvet-prism-/);
 	});
 
 	test("flat rows fuse consecutive mentions into one wash block", async () => {
@@ -469,10 +472,10 @@ describe("the two layouts", () => {
 			from("06", "0190a3b2-0000-7000-8000-000000000003", "Bea", 6, `two <@${ME}>`),
 		];
 		const html = render(MessageList, { props: { messages: mentions, channelId: ROOM, spaceId: "space", intro } }).body;
-		// The two rows carry the same horizontal wash, and one border runs down their left: the rows are square, so they
-		// meet as one block.
-		expect(count(html, "linear-gradient(90deg,var(--duvet-prism-gem)")).toBe(2);
-		expect(html).not.toContain("radial-gradient(420px_80px_at_60px_50%");
+		// The two rows carry the same horizontal wash as a mention on its own, and one border runs down their left: the
+		// rows are square, so they meet as one block.
+		expect(count(html, "bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent)]")).toBe(2);
+		expect(html).not.toMatch(/radial-gradient\([^"]*--duvet-prism-/);
 		expect(count(html, "border-l-duvet-mention-lit")).toBe(2);
 		expect(html).not.toContain("rounded-t-xl");
 		expect(html).not.toContain("rounded-b-xl");
@@ -657,5 +660,38 @@ describe("a message's sticker", () => {
 		const html = shown({ messages: [{ ...message, content: SAID, default_sticker_id: "ghost/headphones" }] });
 		expect(html).toContain(SAID);
 		expect(html.search(STICKER)).toBeGreaterThan(html.indexOf(SAID));
+	});
+});
+
+// #781: a message that comes while its chat is on screen fades up into its place (lib/arrivals.ts says which, and
+// app.css how: subtly).
+describe("a message that comes", () => {
+	test("fades up in its row, whatever its kind (a notice, a flat row, a bubble's), its day's label with it", () => {
+		const list = source("MessageList.svelte");
+		expect(list).toContain('{@const fadeIn = fading.has(message.id) ? "animate-message-in" : ""}');
+		const rows = [...list.matchAll(/data-message-id=\{message\.id\}[\s\S]*?\n\t*>/g)].map((m) => m[0]);
+		expect(rows).toHaveLength(3);
+		for (const row of rows) expect(row).toMatch(/\{fadeIn\}"\s*>$/);
+		expect(list).toMatch(/data-day-separator\s*class="[^"]*\{fadeIn\}"/);
+	});
+
+	test("is picked before the rows are drawn, only while the list's visit is settled", () => {
+		const list = source("MessageList.svelte");
+		expect(list).toMatch(
+			/\$effect\.pre\(\(\) => \{\s*const settled = placedFor === channelId && scrollUnlocked && listShown && !newerBelow && !hasMoreMessagesBelow;\s*const fresh = fadeRows\(channelId, messages, settled\);/,
+		);
+		// A row whose fade ran as the list hid doesn't run it again as the list shows.
+		expect(list).toMatch(/isAtBottom = false;\s*wasAtBottom = false;\s*fading\.clear\(\);/);
+	});
+
+	// The pending row of a send is a row of its own, whose ID is the send's nonce: the API's copy takes its place a frame
+	// or two later as another row, which drew at once, so a fade begun on the pending row showed it for a moment at
+	// nothing, then whole. The user's own sends show at once, as before #781.
+	test("but not the user's own as they send it, from a room or a conversation, a voice note neither", () => {
+		for (const name of ["Chat.svelte", "ConversationView.svelte"]) expect(source(name)).not.toContain("noteCame");
+	});
+
+	test("but nothing the list draws as it opens", () => {
+		expect(shown({ messages: [message] })).not.toContain("animate-message-in");
 	});
 });
