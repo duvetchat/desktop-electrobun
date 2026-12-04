@@ -63,6 +63,14 @@ describe("Prism's classes", () => {
 		// The bubble itself stays the card: the light is the layer under its text, not its fill.
 		expect(PRISM_BUBBLE.split(" ")).toContain("bg-duvet-card");
 	});
+
+	// desktop#780: a lit row's wash was a glow (two radial gradients); it is one gradient straight across the row, and a
+	// run of mentions takes the same one.
+	test("a lit row's wash runs from the mention's violet on the left to nothing on the right, alone or in a run", () => {
+		expect(PRISM_WASH.split(" ")).toContain("bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent)]");
+		expect(PRISM_WASH.match(/gradient\(/g)).toHaveLength(1);
+		expect(PRISM_WASH_RUN).toBe(PRISM_WASH);
+	});
 });
 
 // The test runs without a page: what escapes a selector's value stands in for the browser's.

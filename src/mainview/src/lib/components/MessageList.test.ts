@@ -459,7 +459,10 @@ describe("the two layouts", () => {
 		expect(count(html, ">me</")).toBe(1);
 		expect(html).not.toContain("bg-duvet-azure");
 		expect(html).not.toContain("animate-prism-arrive");
-		expect(html).toContain("radial-gradient(420px_80px_at_60px_50%");
+		// desktop#780: the wash runs from the mention's violet on the left to nothing on the right, and no Prism light
+		// glows in a radial gradient (an avatar's face and a spoiler's specks keep theirs).
+		expect(count(html, "bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent)]")).toBe(1);
+		expect(html).not.toMatch(/radial-gradient\([^"]*--duvet-prism-/);
 	});
 
 	test("flat rows fuse consecutive mentions into one wash block", async () => {
@@ -469,10 +472,10 @@ describe("the two layouts", () => {
 			from("06", "0190a3b2-0000-7000-8000-000000000003", "Bea", 6, `two <@${ME}>`),
 		];
 		const html = render(MessageList, { props: { messages: mentions, channelId: ROOM, spaceId: "space", intro } }).body;
-		// The two rows carry the same horizontal wash, and one border runs down their left: the rows are square, so they
-		// meet as one block.
-		expect(count(html, "linear-gradient(90deg,var(--duvet-prism-gem)")).toBe(2);
-		expect(html).not.toContain("radial-gradient(420px_80px_at_60px_50%");
+		// The two rows carry the same horizontal wash as a mention on its own, and one border runs down their left: the
+		// rows are square, so they meet as one block.
+		expect(count(html, "bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent)]")).toBe(2);
+		expect(html).not.toMatch(/radial-gradient\([^"]*--duvet-prism-/);
 		expect(count(html, "border-l-duvet-mention-lit")).toBe(2);
 		expect(html).not.toContain("rounded-t-xl");
 		expect(html).not.toContain("rounded-b-xl");

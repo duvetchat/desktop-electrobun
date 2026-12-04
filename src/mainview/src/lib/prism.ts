@@ -116,10 +116,13 @@ export const PRISM_RIM = [
 	"[mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)]",
 ].join(" ");
 
-/** A flat row that mentions the user: the light as a wash behind the row, with no rim and nothing that moves. */
+/** A flat row that mentions the user: a wash behind the row, with no rim and nothing that moves. It is one gradient
+ * from left to right (#780), from the mention's violet at the row's left edge, by its border, to nothing at its right.
+ * That violet is Prism's tint (--duvet-prism-gem), not the border's: the names on the row are written in the border's,
+ * which as a fill would hide them. */
 export const PRISM_WASH =
-	"[--mention-ink:var(--duvet-mention-lit)] bg-[radial-gradient(420px_80px_at_60px_50%,var(--duvet-prism-gem),transparent),radial-gradient(260px_60px_at_220px_80%,var(--duvet-prism-cool),transparent)]";
+	"[--mention-ink:var(--duvet-mention-lit)] bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent)]";
 
-/** The wash of consecutive mentions: horizontal, so the rows it covers meet as one block without repeating the glow. */
-export const PRISM_WASH_RUN =
-	"[--mention-ink:var(--duvet-mention-lit)] bg-[linear-gradient(90deg,var(--duvet-prism-gem),transparent_62%),linear-gradient(90deg,var(--duvet-prism-cool),transparent_45%)]";
+/** The wash of consecutive mentions: one mention's, so a run looks like a mention on its own. It runs across each row,
+ * not down it, so the rows it covers meet as one block. */
+export const PRISM_WASH_RUN = PRISM_WASH;
