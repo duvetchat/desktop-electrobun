@@ -337,7 +337,7 @@ export function stripDrop(
 
 // ── Shortcuts ───────────────────────────────────────────────────────────────
 
-export type ShellCommand = "toggle-sidebar" | "new-tab" | "close-tab" | "next-tab" | "previous-tab";
+export type ShellCommand = "toggle-sidebar" | "new-tab" | "close-tab" | "next-tab" | "previous-tab" | "create";
 
 type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
@@ -345,8 +345,9 @@ type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; s
  * The shell's own shortcuts (§8.10, COPY.md §6), beside the ones the app already had (lib/keyboard.ts, and Ctrl+W in
  * PaneView, which stay):
  *   - show or hide the sidebar: ⌃⌘S on macOS, Ctrl Shift S elsewhere, in the app and on the web;
- *   - in the desktop app only, as a browser keeps them for its own tabs: new tab (⌘T / Ctrl T), close tab (⌘W; Ctrl W
- *     is PaneView's on every system), next and previous tab (⌃Tab / ⌃⇧Tab).
+ *   - in the desktop app only, as a browser keeps them for its own tabs and windows: new tab (⌘T / Ctrl T), close tab
+ *     (⌘W; Ctrl W is PaneView's on every system), next and previous tab (⌃Tab / ⌃⇧Tab), and the Create chooser
+ *     (⌘N / Ctrl N, #771). The quick switcher's own Ctrl N, the next result, is its box's while it is open.
  */
 export function shellShortcut(event: Key, { mac, desktop }: { mac: boolean; desktop: boolean }): ShellCommand | null {
 	const key = event.key.toLowerCase();
@@ -364,6 +365,7 @@ export function shellShortcut(event: Key, { mac, desktop }: { mac: boolean; desk
 		: event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
 	if (!command) return null;
 	if (key === "t") return "new-tab";
+	if (key === "n") return "create";
 	// Ctrl+W closes a tab on every system already (PaneView): only macOS's own ⌘W is new.
 	if (key === "w" && mac) return "close-tab";
 	return null;
@@ -418,6 +420,10 @@ export const SHELL_KEYS = {
 	closeTab: shortcut(
 		() => "⌘W",
 		() => t("keys_ctrl_with", { key: "W" }),
+	),
+	create: shortcut(
+		() => "⌘N",
+		() => t("keys_ctrl_with", { key: "N" }),
 	),
 	openInTab: shortcut(
 		() => t("keys_mac_click", { key: "⌘" }),
