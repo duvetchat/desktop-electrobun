@@ -309,8 +309,10 @@ test("the column's foot, with the user's own profile row, is mounted whether the
 				onFriend: () => {},
 			},
 		});
-		// The profile row's own controls: the voice's button and Settings.
-		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) expect(body).toContain(label);
+		// The profile row's own controls: mute, deafen and Settings (#772).
+		for (const label of ['aria-label="Mute"', 'aria-label="Deafen"', 'aria-label="Settings"']) {
+			expect(body).toContain(label);
+		}
 	} finally {
 		currentUser.set(null);
 	}

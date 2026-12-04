@@ -15,7 +15,7 @@
 
 	// The profile row at the sidebar's foot (#357, S-07): who the user is (their avatar with its status, their name
 	// and the status they chose, or their custom status in place of Online), which opens the status menu, with the
-	// voice's button and Settings at its end (ProfileControls.svelte). It was UserStatusBar until the redesign split it.
+	// mute, deafen and Settings at its end (ProfileControls.svelte). It was UserStatusBar until the redesign split it.
 
 	// The status the user chose, which everyone sees while they're connected.
 	const myChoice = $derived(chosenStatus($currentUser?.status));

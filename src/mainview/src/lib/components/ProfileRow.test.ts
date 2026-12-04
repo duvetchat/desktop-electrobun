@@ -77,20 +77,25 @@ describe("the split of the user's panel", () => {
 		expect(script(row)).not.toContain("openSettings");
 	});
 
-	// The voice's button and Settings at the profile row's end, on the same stores as the media controls above them.
-	// The one button opens a panel with mute and deafen, the microphone's picker and the output volume: they were four
-	// controls in the row, which left the user's name little room.
-	test("has the voice's button, with mute and deafen in its panel, and Settings at the row's end", () => {
+	// Mute, deafen and Settings at the profile row's end, on the same stores as the media controls above them. Each is
+	// one press (#772): the one voice button with a panel (#746) cost every mute a click more. What the panel also had is
+	// on each button's right-click, or the menu key: the microphones on mute's, the output volume on deafen's.
+	test("has mute and deafen as buttons of their own, each with its menu, and Settings at the row's end", () => {
 		const expanded = bar.slice(
 			bar.indexOf('<div class="flex shrink-0 items-center gap-0.5">'),
 			bar.indexOf("<UserSettings"),
 		);
 		expect(expanded).toContain('class="flex shrink-0 items-center gap-0.5"');
 		expect(expanded).toContain("label={micLabel}");
+		expect(expanded).toContain("tip={micTip}");
 		expect(expanded).toContain("onclick={actions.toggleMute}");
 		expect(expanded).toContain("label={deafenLabel}");
 		expect(script(bar)).toContain('media.deafened ? t("shell_undeafen") : t("shell_deafen")');
 		expect(expanded).toContain("onclick={actions.toggleDeafen}");
+		// Red while held, their names saying so.
+		expect(expanded).toContain("pressed={muted}");
+		expect(expanded).toContain("pressed={deafened}");
+		expect(expanded.match(/\bstateInName\b/g)).toHaveLength(2);
 		// A moderator's mute or deafen locks its button too (#672).
 		expect(expanded).toContain("disabled={!media.canSpeak || media.serverMuted}");
 		expect(expanded).toContain("disabled={media.serverDeafened}");
@@ -101,45 +106,51 @@ describe("the split of the user's panel", () => {
 		expect(mic).toBeGreaterThan(-1);
 		expect(mic).toBeLessThan(deafen);
 		expect(deafen).toBeLessThan(settings);
-		// One button opens them all, red while the user is muted or deafened, its tooltip saying which.
-		expect(expanded).toMatch(
-			/<Popover\s+side="top"\s+align="end"\s+label=\{t\("call_voice_controls"\)\}\s+class="rounded-panel"\s+onOpenChange=\{\(open\) => loadMics\(open\)\}\s+onOpenAutoFocus=\{focusPanel\}\s*>/,
+		// No panel any more, nor its button.
+		expect(bar).not.toContain("<Popover");
+		expect(bar).not.toContain("Headset");
+		expect(bar).not.toContain("shell_voice_button");
+		// Two right-click menus, each on its own button: the microphones around mute, the volume around deafen.
+		expect(expanded.match(/<ContextMenu\b/g)).toHaveLength(2);
+		expect(expanded.match(/triggerProps=\{props\}/g)).toHaveLength(2);
+		const micMenu = expanded.indexOf('<ContextMenu label={t("call_microphone")} onOpenChange={loadMics}>');
+		const volumeMenu = expanded.indexOf('<ContextMenu label={t("shell_audio_output")} onOpenAutoFocus={focusVolume}>');
+		const closes = [...expanded.matchAll(/<\/ContextMenu>/g)].map((m) => m.index);
+		expect(micMenu).toBeGreaterThan(-1);
+		expect(micMenu).toBeLessThan(mic);
+		expect(closes[0]).toBeGreaterThan(expanded.indexOf("{@render micList()}"));
+		expect(expanded.indexOf("{@render micList()}")).toBeGreaterThan(mic);
+		expect(closes[0]).toBeLessThan(volumeMenu);
+		expect(volumeMenu).toBeLessThan(deafen);
+		expect(closes[1]).toBeGreaterThan(expanded.indexOf("<Slider"));
+		expect(closes[1]).toBeLessThan(settings);
+		const code = script(bar);
+		// Mute's menu lists the microphones as it opens, asking for the microphone while they have no names; a pick sets it.
+		expect(code).toMatch(
+			/async function loadMics\(open: boolean\) \{\s*if \(!open\) return;\s*mics = await actions\.listMics\(\);/,
 		);
-		expect(expanded.match(/<Popover\b/g)).toHaveLength(1);
-		expect(expanded).toContain("pressed={deafened || muted}");
-		expect(expanded).toContain("label={voiceLabel}");
-		expect(expanded).toContain("tip={voiceTip}");
-		// Its name says how the user stands, as its icon is one; a moderator's hold is its tooltip.
-		expect(script(bar)).toContain(
-			'const voiceLabel = $derived(t("shell_voice_button", { state: deafened ? "deafened" : muted ? "muted" : "none" }));',
+		expect(bar).toContain(
+			"<MenuItem checked={isMicInUse(mic, media.micId)} onSelect={() => actions.selectMic(mic.id)}>",
 		);
-		// Opening the panel only looks at the microphones: it asks for the microphone when one is picked by place.
-		expect(script(bar)).toMatch(/async function loadMics\(open: boolean, ask = false\)/);
-		expect(script(bar)).toMatch(
-			/function pickMic\(mic: MicChoice\) \{\s*actions\.selectMic\(mic\.id\);\s*if \(!mic\.label\) void loadMics\(true, true\);\s*\}/,
-		);
-		// Its icon is its own: the microphone's and the headphones' are the panel's two buttons.
-		expect(expanded).toMatch(/triggerProps=\{props\}[^]*?>\s*<Headset size=\{16\} \/>\s*<\/MediaButton>/);
-		expect(expanded).toContain("triggerProps={props}");
-		expect(expanded.indexOf("<Popover")).toBeLessThan(mic);
-		expect(expanded.indexOf("</Popover>")).toBeGreaterThan(deafen);
-		expect(expanded.indexOf("</Popover>")).toBeLessThan(settings);
-		expect(expanded).toContain("{@render micList()}");
-		// The panel has the output volume: a bar over the voice and shared sound.
+		// Deafen's menu is the volume's bar, which takes the focus as it opens, so the menu key's menu has the arrows.
 		expect(expanded).toContain("<Slider");
 		expect(expanded).toContain("voiceOutputVolume");
-		const code = script(bar);
+		expect(expanded).toContain('{t("shell_output_volume")}');
+		expect(code).toMatch(
+			/function focusVolume\(event: Event\) \{\s*event\.preventDefault\(\);\s*volume\?\.querySelector\("input"\)\?\.focus\(\);\s*\}/,
+		);
+		expect(expanded).toContain("bind:this={volume}");
+		const menu = readFileSync(join(import.meta.dir, "ui/ContextMenu.svelte"), "utf8");
+		expect(menu).toMatch(/<ContextMenu\.Content[^>]*\{onOpenAutoFocus\}/);
 		expect(code).toContain("const media = $derived($liveMedia);");
 		expect(code).toContain("const actions = liveMediaActions;");
-		expect(expanded).toContain('aria-label={t("shell_audio_output")}');
-		expect(expanded).toContain('{t("shell_output_volume")}');
 		// A moderator's mute is the label's first word (#672).
 		expect(code).toMatch(
 			/const micLabel = \$derived\(\s*media\.serverMuted \? t\("call_server_muted"\) : media\.muted \? t\("shell_unmute"\) : t\("shell_mute"\),\s*\);/,
 		);
 	});
 
-	test("the output volume the voice's panel sets reaches everyone's sound", () => {
+	test("the output volume deafen's menu sets reaches everyone's sound", () => {
 		const voice = readFileSync(join(import.meta.dir, "VoiceChat.svelte"), "utf8");
 		expect(voice).toContain("use:applyVolume={$voiceOutputVolume}");
 		expect(voice).toMatch(/function applyVolume\(node: HTMLAudioElement, volume: number\)/);

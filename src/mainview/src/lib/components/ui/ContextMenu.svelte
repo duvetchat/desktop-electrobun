@@ -9,6 +9,7 @@
 	let {
 		open = $bindable(false),
 		onOpenChange = undefined,
+		onOpenAutoFocus = undefined,
 		onCloseAutoFocus = undefined,
 		disabled = false,
 		label = undefined,
@@ -19,6 +20,8 @@
 	}: {
 		open?: boolean;
 		onOpenChange?: (open: boolean) => void;
+		/** Where the focus goes as it opens, for a menu whose first stop isn't an item: preventDefault() keeps it. */
+		onOpenAutoFocus?: (event: Event) => void;
 		/** Where the focus goes as it closes, when not back to what was right-clicked: preventDefault() keeps it. */
 		onCloseAutoFocus?: (event: Event) => void;
 		/** Leaves the right-click to the system's own menu. */
@@ -61,6 +64,7 @@
 			<div class="fixed top-0 left-0" style={layerStyle(Math.max(layer, above + 1))}>
 				<ContextMenu.Content
 					collisionPadding={10}
+					{onOpenAutoFocus}
 					{onCloseAutoFocus}
 					aria-label={label}
 					class="{MENU_PANEL} origin-(--bits-floating-transform-origin) {className}"
