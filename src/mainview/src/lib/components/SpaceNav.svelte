@@ -620,8 +620,9 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then Create, the All · Chats · Spaces switch and Hide sidebar. -->
-	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
+	     elsewhere; room that drags the window; then Create, the All · Chats · Spaces switch and Hide sidebar. A query
+	     container (`title`), for the switch's narrow form. -->
+	<div class="@container/title flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if shell.chrome === "mac"}
 			<WindowControls side="start" />
 		{:else}

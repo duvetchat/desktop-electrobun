@@ -293,7 +293,7 @@ describe("the sidebar's filter", () => {
 			/<SidebarFilterSwitch options=\{filterOptions\} bind:value=\{sidebar\.filter\} label=\{t\("shell_sidebar_filter"\)\} \/>/,
 		);
 		expect(actions.indexOf("<SidebarFilterSwitch")).toBeLessThan(actions.indexOf('t("shell_hide_sidebar")'));
-		// Its room can shrink, so a narrow sidebar clips the picked option's words rather than the line.
+		// Its room can shrink, so a narrow sidebar takes room from the picked option's words rather than the line.
 		expect(actions).toMatch(/^<div class="titlebar-actions flex min-w-0 shrink /);
 		expect(nav).not.toContain("<Segmented");
 	});
@@ -301,8 +301,21 @@ describe("the sidebar's filter", () => {
 	test("shows the picked option's words, and the others' icons, named", () => {
 		expect(filter).toContain("aria-label={dot ? `${option.label}, ${dot}` : option.label}");
 		expect(filter).toContain("title={option.title}");
-		expect(filter).toContain('{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}');
+		expect(filter).toContain(
+			'{#if picked}<span class="min-w-0 truncate @max-[264px]/title:hidden">{option.label}</span>{/if}',
+		);
 		expect(filter).toContain("<RadioGroup.Root");
+	});
+
+	// Beside Create, a sidebar under 272 px left the picked option's words a letter or two (#771): there it's its icon
+	// alone, as wide as the others. The title line is the container, whose 264 px are the sidebar's 272 inside its
+	// 8 px of padding.
+	test("in a narrow sidebar, shows the picked option as its icon alone", () => {
+		expect(nav).toContain('<div class="@container/title flex h-[52px] shrink-0 items-center gap-px pr-2">');
+		const picked = filter.slice(filter.indexOf("'bg-duvet-seg-thumb"), filter.indexOf("'text-duvet-ink2"));
+		for (const narrow of ["w-[30px]", "shrink-0", "justify-center", "px-0"]) {
+			expect(picked).toContain(`@max-[264px]/title:${narrow}`);
+		}
 	});
 
 	test("marks the side that isn't listed while something there is unread", () => {
