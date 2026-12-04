@@ -29,10 +29,10 @@
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import { MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
 
-	// A Space's menu: from its row's … and a right-click on its row in the spaces column, and from its icon on the folded
-	// edge (#753). Pin to top or Unpin, its settings, Create room, Mark all as read, its Notifications and Leave Space
-	// (lib/context-menus.ts: spaceMenu). Its settings and Create room belong to its tree in the column, which opens for
-	// them wherever the Space is (spaceDialogRequest).
+	// A Space's menu: from its row's … and a right-click on its row in the spaces column (#753). Pin to top or Unpin, its
+	// settings, Create room, Mark all as read, its Notifications and Leave Space (lib/context-menus.ts: spaceMenu). Its
+	// settings and Create room belong to its tree in the column, which opens for them wherever the Space is
+	// (spaceDialogRequest).
 	let { guild }: { guild: Guild } = $props();
 
 	const space = $derived($gatewaySpaces.find((s) => s.id === guild.id));

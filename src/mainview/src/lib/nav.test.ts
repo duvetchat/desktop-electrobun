@@ -50,7 +50,7 @@ describe("groupSpaces", () => {
 	// The folders the old server rail saved, under duvet.guildFolders.v1, are no longer read by the column.
 	test("the saved folders aren't read", () => {
 		const read = (file: string) => readFileSync(join(import.meta.dir, file), "utf8");
-		for (const file of ["nav.ts", "nav-prefs.svelte.ts", "components/SpaceNav.svelte", "components/SpaceEdge.svelte"]) {
+		for (const file of ["nav.ts", "nav-prefs.svelte.ts", "components/SpaceNav.svelte"]) {
 			expect(read(file)).not.toContain("guildFolders");
 			expect(read(file)).not.toMatch(/folders/i);
 		}
