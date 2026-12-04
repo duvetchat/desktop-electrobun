@@ -15,6 +15,27 @@ test("the new group dialog goes to the page's body, so it shows over a chat too"
 	expect(sheet).toMatch(/<Dialog\.Portal>[\s\S]*?<Dialog\.Content[\s\S]*?<\/Dialog\.Portal>/);
 });
 
+// #771: the Create chooser's Chat and Group open this one dialog, for a direct message or for a group, as the page says
+// each time it opens it. For a chat, a press picks one friend (lib/groups.ts: pickFriend), the dialog says New chat and
+// Start chat throughout, and it has no name field, which only a group has.
+test("the new group dialog opens for a chat or for a group", () => {
+	expect(friendsView).toContain("selectedFriendIds = pickFriend(selectedFriendIds, uid, newChatKind);");
+	expect(friendsView).toContain(
+		"const startsChat = $derived(startsDirectMessage(newChatKind, selectedFriendIds.size));",
+	);
+	expect(friendsView).toContain('title={startsChat ? t("people_new_chat_title") : t("people_new_group_title")}');
+	expect(friendsView).toContain('{startsChat ? t("people_new_chat_start") : t("people_new_group_create")}');
+	expect(friendsView).toMatch(/\{#if newChatKind === "group"\}\s*<div class="[^"]*">\s*<label for="group-name"/);
+	expect(friendsView).toContain("newConversation(selectedFriendIds, groupName, newChatKind)");
+	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
+	expect(page).toMatch(
+		/function openNewChat\(kind: NewChatKind\) \{\s*newChatKind = kind;\s*showGroupModal = true;\s*\}/,
+	);
+	expect(page).toContain('onNewChat={() => openNewChat("chat")}');
+	expect(page.match(/onNewGroup=\{\(\) => openNewChat\("group"\)\}/g)).toHaveLength(1);
+	expect(page).toMatch(/bind:showGroupModal\s+\{newChatKind\}/);
+});
+
 // Chat leaves the keys pressed in a dialog alone, and takes the others for its message box. The sheet is bits-ui's
 // dialog, which moves the focus into itself as it opens, holds it there, and gives it back as it closes.
 test("it takes the focus as it opens, so a key typed then doesn't go into a chat behind it", () => {

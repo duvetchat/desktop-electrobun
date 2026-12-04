@@ -808,7 +808,7 @@
 @property --composer-h {
 	syntax: "<length>";
 	inherits: false;
-	initial-value: 70px;
+	initial-value: 76px;
 }
 
 @layer base {

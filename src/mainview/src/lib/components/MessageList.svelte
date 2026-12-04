@@ -1256,10 +1256,10 @@
 
 <!-- The list keeps to its bottom (flex-col-reverse, around one column of the rows in their order) while pictures, fonts
      and the message box settle, and its newest message clears the glass message box over its foot by the box's height
-     (--composer-h, which Chat sets), plus the 24 px where who's typing shows. A pane's header that floats over the list
-     says how tall it is (--pane-header-h). The space under the newest message is the list's padding, not that message's
-     margin: a margin that changes when another message comes below it stops the browser from keeping the reader's place
-     (scroll anchoring). -->
+     (--composer-h, which Chat sets), plus 14 px. Who's typing shows inside the box's height, under its field (#769),
+     so it needs no room here. A pane's header that floats over the list says how tall it is (--pane-header-h). The
+     space under the newest message is the list's padding, not that message's margin: a margin that changes when
+     another message comes below it stops the browser from keeping the reader's place (scroll anchoring). -->
 <!-- Its mouse handlers only follow the pointer's row, for that row's hover bar (hoverRow), as :hover did, and its
      focus and key handlers the keyboard's (focusRow, rowKeys); its
      right-click opens the one menu of the list, for the message or the avatar under the pointer (pickMenu). -->
@@ -1274,7 +1274,7 @@
 			{...props}
 			bind:this={scrollEl}
 			style:--composer-h={composerH}
-			class="@container flex flex-1 flex-col-reverse overflow-x-clip overflow-y-auto overscroll-contain pt-[calc(var(--pane-header-h,0px)+16px)] pb-[calc(var(--composer-h,70px)+24px)] {flat
+			class="@container flex flex-1 flex-col-reverse overflow-x-clip overflow-y-auto overscroll-contain pt-[calc(var(--pane-header-h,0px)+16px)] pb-[calc(var(--composer-h,76px)+14px)] {flat
 				? 'px-[calc(var(--duvet-pad-x)-8px)]'
 				: 'px-(--duvet-pad-x)'}"
 			onscroll={handleScroll}
@@ -1646,7 +1646,7 @@
 	<button
 		type="button"
 		style:--composer-h={composerH}
-		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,70px)+12px)] z-5 grid size-10 place-items-center rounded-full"
+		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
 		title={t("chat_jump_newest")}
 		aria-label={unreadCount > 0 ? t("chat_jump_newest_count", { count: unreadCount }) : t("chat_jump_newest")}
 		onclick={jumpToNewest}
