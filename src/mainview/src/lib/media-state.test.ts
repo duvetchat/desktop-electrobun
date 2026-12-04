@@ -13,7 +13,6 @@ import {
 	mediaStateOf,
 	mediaTitle,
 	openPlaceLabel,
-	placeTip,
 	cameraName,
 	micChoices,
 	micName,
@@ -299,16 +298,6 @@ describe("what the voice shows live", () => {
 		expect(mediaStateOf(inputs({ place: lounge() })).live).toBeNull();
 		expect(mediaStateOf(inputs()).live).toBeNull();
 		expect(mediaStateOf(inputs({ calling: { id: "dm-1", name: "Ana" } })).live).toBeNull();
-	});
-
-	test("the folded edge says it in one line, with how the connection is and where", () => {
-		const room = mediaStateOf(inputs({ place: { ...lounge([ME, ANA]), live: "screen" } }));
-		expect(placeTip(room)).toBe("Voice connected · Lounge · Harbour Lights · Sharing their screen");
-		expect(placeTip(mediaStateOf(inputs({ place: lounge(), connection: "disconnected" })))).toBe(
-			"Reconnecting… · Lounge · Harbour Lights",
-		);
-		expect(placeTip(mediaStateOf(inputs({ place: dm() })))).toBe("In a call · Ana");
-		expect(placeTip(mediaStateOf(inputs({ calling: { id: "dm-1", name: "Ana" } })))).toBe("Calling… · Ana");
 	});
 
 	test("the control that opens it says where it goes and who is there", () => {

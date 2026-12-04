@@ -32,7 +32,7 @@ test("the new group dialog opens for a chat or for a group", () => {
 		/function openNewChat\(kind: NewChatKind\) \{\s*newChatKind = kind;\s*showGroupModal = true;\s*\}/,
 	);
 	expect(page).toContain('onNewChat={() => openNewChat("chat")}');
-	expect(page.match(/onNewGroup=\{\(\) => openNewChat\("group"\)\}/g)).toHaveLength(2);
+	expect(page.match(/onNewGroup=\{\(\) => openNewChat\("group"\)\}/g)).toHaveLength(1);
 	expect(page).toMatch(/bind:showGroupModal\s+\{newChatKind\}/);
 });
 

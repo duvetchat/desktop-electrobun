@@ -10,7 +10,6 @@
 	import TitleStrip from "$lib/components/TitleStrip.svelte";
 	import KeyboardLayer from "$lib/components/KeyboardLayer.svelte";
 	import QuickSwitcher from "$lib/components/QuickSwitcher.svelte";
-	import SpaceEdge from "$lib/components/SpaceEdge.svelte";
 	import SpaceNav from "$lib/components/SpaceNav.svelte";
 	import VoiceChat from "$lib/components/VoiceChat.svelte";
 	import { getApiError } from "$lib/api/api";
@@ -31,7 +30,6 @@
 		openTabIn,
 		shellShortcut,
 		SHELL_KEYS,
-		SIDEBAR_EDGE,
 		steppedTab,
 		stripHalves,
 		type OpenHow,
@@ -377,7 +375,7 @@
 		return tab && isConversationTab(tab) ? tab.channelId : null;
 	});
 
-	// ── The focused pane's tabs, as the spaces column and its edge list them ──
+	// ── The focused pane's tabs, as the spaces column lists them ──
 	function activateTab(channelId: string) {
 		if (showFriendsView) {
 			showFriendsView = false;
@@ -450,9 +448,9 @@
 		onSeparate: rootPane.kind === "split" ? separateSplit : null,
 	});
 
-	// ── The spaces column: there, or hidden by its toggle (Hide sidebar, Show sidebar, ⌃⌘S) to an edge ──
-	// The edge has the Spaces' icons and the user's controls; the column doesn't show over the chat on hover, as its
-	// auto-hide did: it is there or it isn't.
+	// ── The spaces column: there, or hidden by its toggle (Hide sidebar, Show sidebar, ⌃⌘S) ──
+	// Hidden, nothing of it is drawn, and the chat takes the window's whole width; the column doesn't show over the chat
+	// on hover, as its auto-hide did: it is there or it isn't.
 	const navDocked = $derived(layoutPrefs.showChannelsSidebar);
 	function toggleSidebar() {
 		layoutPrefs.showChannelsSidebar = !layoutPrefs.showChannelsSidebar;
@@ -704,9 +702,9 @@
 		});
 	});
 
-	// A click on a Space (its row in the column, its icon on the folded edge, Ctrl+K) takes the user to it: its tab used
-	// last or another of its tabs, focusing the pane that has it, or else its first text room, opened in the focused
-	// pane (spaceLanding). A Space without a text room only shows its rooms in the column.
+	// A click on a Space (its row in the column, Ctrl+K) takes the user to it: its tab used last or another of its tabs,
+	// focusing the pane that has it, or else its first text room, opened in the focused pane (spaceLanding). A Space
+	// without a text room only shows its rooms in the column.
 	function handleGuildSelect(id: string, how: OpenHow = "here") {
 		activeSpaceId = id;
 		sidebarSpaceId = id;
@@ -942,32 +940,21 @@
 {:else}
 	<!-- The shell (#357): one grid. Its top row is the window's title line, shared by the sidebar's header and the tab
 	     strip; the sidebar takes the first column, top to bottom, and the chat the rest. With the sidebar hidden, the
-	     strip is the whole title line and the folded edge sits under it. The same column is kept either way, with what's
-	     open in it. -->
+	     first column is 0 px wide: the strip is the whole title line and the chat the whole window under it. The same
+	     column is kept either way, with what's open in it. -->
 	<div
 		class="text-duvet-ink grid h-full grid-rows-[52px_minmax(0,1fr)] overflow-hidden {glass
 			? ''
 			: 'bg-duvet-bg'} {dragWidth !== null ? 'cursor-col-resize select-none' : ''}"
-		style="grid-template-columns: {navDocked ? sidebarWidth : SIDEBAR_EDGE}px minmax(0, 1fr)"
+		style="grid-template-columns: {navDocked ? sidebarWidth : 0}px minmax(0, 1fr)"
 	>
 		<div
 			class="relative z-40 col-start-1 flex min-h-0 min-w-0 {navDocked
 				? 'row-span-2 row-start-1'
 				: 'row-start-2'} {glass ? VIBRANT_SIDEBAR : ''}"
 		>
-			{#if !navDocked}
-				<SpaceEdge
-					{guilds}
-					selectedSpaceId={showFriendsView ? null : sidebarSpaceId}
-					isFriendsActive={showFriendsView}
-					openChats={focusedChats}
-					onSpaceSelect={handleGuildSelect}
-					onFriendsSelect={handleFriendsSelect}
-					onAddFriend={handleAddFriend}
-					onNewGroup={() => openNewChat("group")}
-				/>
-			{/if}
-			<!-- Hidden, the column stays mounted, with what's open in it, and isn't drawn. -->
+			<!-- Hidden, the column stays mounted, with what's open in it, and isn't drawn: its foot still answers Settings'
+			     shortcut and the menu bar's Settings…. -->
 			<div class={navDocked ? "h-full w-full min-w-0" : "hidden"}>
 				<SpaceNav
 					{guilds}
@@ -977,7 +964,6 @@
 					activeConversationId={showFriendsView ? null : focusedConversationId}
 					openChats={layoutPrefs.openChats === "vertical" ? focusedChats : null}
 					shortcutLabel={switcherShortcut}
-					showUser={navDocked}
 					onHideSidebar={toggleSidebar}
 					sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
 					onOpenMessage={openMentioned}
@@ -1029,8 +1015,11 @@
 		/>
 
 		<!-- The page's main landmark: the chats, or the Friends view. Its own background, under its edge too: beside a
-		     glass sidebar nothing else is behind that line. -->
-		<main class="border-duvet-line bg-duvet-bg col-start-2 row-start-2 flex min-h-0 min-w-0 border-l">
+		     glass sidebar nothing else is behind that line. With the sidebar hidden it has no such line, which would stand
+		     alone at the window's left. -->
+		<main
+			class="border-duvet-line bg-duvet-bg col-start-2 row-start-2 flex min-h-0 min-w-0 {navDocked ? 'border-l' : ''}"
+		>
 			<div class="bg-duvet-bg relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 				{#if friendsViewEverShown}
 					<div class="flex min-h-0 flex-1 flex-col {showFriendsView ? '' : 'hidden'}">

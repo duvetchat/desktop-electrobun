@@ -16,8 +16,6 @@ export const TRAFFIC_LIGHTS_INSET = 76;
 export const SIDEBAR_MIN = 232;
 export const SIDEBAR_MAX = 380;
 export const SIDEBAR_DEFAULT = 288;
-/** The folded edge's width (SpaceEdge). */
-export const SIDEBAR_EDGE = 60;
 
 export function clampSidebarWidth(width: number): number {
 	if (!Number.isFinite(width)) return SIDEBAR_DEFAULT;
