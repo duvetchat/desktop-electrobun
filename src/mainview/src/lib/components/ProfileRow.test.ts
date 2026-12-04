@@ -248,7 +248,8 @@ describe("the profile row's status line", () => {
 					.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, "$1 ")
 					.trim(),
 				label: /<button class="[^"]*" aria-label="([^"]*)"[^>]*\baria-haspopup="menu"/.exec(body)?.[1],
-				dnd: body.includes("rounded-full bg-duvet-danger"),
+				// The avatar's dot in Do not disturb's colour, whatever else draws it (#773 gives it a ring of its own).
+				dnd: /<span class="[^"]*\brounded-full\b[^"]*\bbg-duvet-danger\b/.test(body),
 			};
 		} finally {
 			currentUser.set(null);
