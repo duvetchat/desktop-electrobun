@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groupActions, newConversation, type NewConversation } from "$lib/groups";
+import { groupActions, newConversation, pickFriend, startsDirectMessage, type NewConversation } from "$lib/groups";
 import { t } from "$lib/i18n";
 
 const ME = "01920000-0000-7000-8000-00000000b0b0";
@@ -55,5 +55,43 @@ describe("newConversation", () => {
 
 	test("nobody picked is nothing to open, whatever name was typed", () => {
 		expect(refusal(newConversation([], "Best friends"))).toBe("Add at least one friend to the group");
+	});
+
+	// #771: opened for a chat (the Create chooser's Chat), the dialog asks for a friend to chat with, not for a group's.
+	test("nobody picked for a chat is refused in a chat's words", () => {
+		expect(refusal(newConversation([], "", "chat"))).toBe("Pick a friend to chat with");
+		expect(newConversation([THEM], "", "chat")).toEqual({ kind: "dm", userId: THEM });
+	});
+});
+
+// #771: the Create chooser opens the new group dialog for a chat or for a group. A chat is a direct message: one friend,
+// the one pressed last. A group's friends add up, as they always did.
+describe("pickFriend", () => {
+	test("for a group, a press adds a friend, and a second press takes them away", () => {
+		const one = pickFriend(new Set(), THEM, "group");
+		const two = pickFriend(one, OTHER, "group");
+		expect([...two]).toEqual([THEM, OTHER]);
+		expect([...pickFriend(two, THEM, "group")]).toEqual([OTHER]);
+	});
+
+	test("for a chat, a press picks that friend alone, and a second press picks nobody", () => {
+		const one = pickFriend(new Set(), THEM, "chat");
+		expect([...one]).toEqual([THEM]);
+		expect([...pickFriend(one, OTHER, "chat")]).toEqual([OTHER]);
+		expect(pickFriend(one, THEM, "chat").size).toBe(0);
+	});
+
+	test("leaves the friends it was given as they were", () => {
+		const picked = new Set([THEM]);
+		pickFriend(picked, OTHER, "group");
+		pickFriend(picked, OTHER, "chat");
+		expect([...picked]).toEqual([THEM]);
+	});
+});
+
+describe("startsDirectMessage", () => {
+	test("a chat always does, a group while one friend is picked", () => {
+		expect([0, 1, 2].map((picked) => startsDirectMessage("chat", picked))).toEqual([true, true, true]);
+		expect([0, 1, 2].map((picked) => startsDirectMessage("group", picked))).toEqual([false, true, false]);
 	});
 });

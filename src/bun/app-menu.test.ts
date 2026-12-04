@@ -171,9 +171,18 @@ describe("the menu's keys", () => {
 	});
 
 	// The shell's own (lib/shell-layout.ts: shellShortcut) and the switcher's (routes/app/+page.svelte). ⌘, is Settings
-	// there and here alike, and ⌘Z and ⇧⌘Z the message box's own undo and redo, which take them first.
+	// there and here alike, and ⌘Z and ⇧⌘Z the message box's own undo and redo, which take them first. ⌘N is the Create
+	// chooser's (#771): no item has it, so nothing acts on it over a dialog, where the page lets it through.
 	test("are none of the shell's: ⌘W closes a tab, so the window closes with ⇧⌘W", () => {
-		const shell = ["Command+W", "Command+T", "Command+K", "Control+Command+S", "Control+Tab", "Control+Shift+Tab"];
+		const shell = [
+			"Command+W",
+			"Command+T",
+			"Command+N",
+			"Command+K",
+			"Control+Command+S",
+			"Control+Tab",
+			"Control+Shift+Tab",
+		];
 		const taken = (press: ReturnType<typeof pressOf>) => JSON.stringify(press);
 		const ours = new Set(presses.map(taken));
 		for (const accelerator of shell) expect(ours.has(taken(pressOf(accelerator)))).toBe(false);
