@@ -3,7 +3,7 @@
 //   - The page sees each key first. The web view, the window's first responder (window-keys.ts), takes every key with
 //     ⌘ to the page, and one the page lets through, without preventDefault, goes back to AppKit, which tries the menu's
 //     items (WebKit's WebViewImpl::performKeyEquivalent, then doneWithKeyEvent). So the app's own shortcuts (⌘1–9 and
-//     ⌘/ of lib/keyboard.ts, the shell's ⌘T, ⌘W, ⌘K and ⌃⌘S, Settings' ⌘,) still reach it, menu or not.
+//     ⌘/ of lib/keyboard.ts, the shell's ⌘T, ⌘W, ⌘K, ⌃⌘S and ⌃⌘T, Settings' ⌘,) still reach it, menu or not.
 //   - An item with a role sends AppKit's selector for it (copy:, paste:, undo:…) to the first responder, the web view,
 //     and an editing role brings its own key (Electrobun's createMenuFromConfig). Settings… and Help come back to Bun,
 //     as a click Electrobun reports.

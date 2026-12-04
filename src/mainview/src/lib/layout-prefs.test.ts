@@ -15,6 +15,18 @@ Object.assign(globalThis, {
 
 const ALL_OPEN = { rooms: true, groups: true };
 
+// #777: the open chats are tabs in the title line, a list in the sidebar, or hidden, which hides them whole. A value
+// that's none of the three reads as tabs, as one saved by a build before #777 reads "hidden" as tabs.
+test("the open chats are tabs, a list in the sidebar or hidden, and anything else reads as tabs", () => {
+	expect(defaultLayoutPrefs.openChats).toBe("tabs");
+	for (const mode of ["tabs", "vertical", "hidden"] as const) {
+		expect(parseLayoutPrefs(JSON.stringify({ openChats: mode })).openChats).toBe(mode);
+	}
+	for (const saved of ['{"openChats":"none"}', '{"openChats":false}', "{}", "not json"]) {
+		expect(parseLayoutPrefs(saved).openChats, saved).toBe("tabs");
+	}
+});
+
 // #409: the members column beside a chat is open or closed per kind of chat (a Space's text room, a group), in the
 // layout prefs, and open until it's closed.
 test("the members column is open by default, kept per kind of chat, and a value that isn't one leaves it open", () => {

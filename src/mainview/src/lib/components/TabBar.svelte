@@ -47,6 +47,8 @@
 		onSeparate = null,
 		onSplitWith = null,
 		onSplitWithChat = null,
+		onHide = null,
+		hideKeys = undefined,
 	}: {
 		tabs: Tab[];
 		activeTabId: string | null;
@@ -70,6 +72,10 @@
 		onSplitWith?: ((keepId: string, moveId: string) => void) | null;
 		/** Opens the quick switcher to pick a chat to open beside. */
 		onSplitWithChat?: (() => void) | null;
+		/** Hides the tabs, strip and all (#777): the title line's Show tabs brings them back. */
+		onHide?: (() => void) | null;
+		/** Hide tabs' shortcut, written for this system. */
+		hideKeys?: string;
 	} = $props();
 
 	let barEl: HTMLElement;
@@ -474,6 +480,10 @@
 			</MenuItem>
 			<MenuSeparator />
 			<MenuItem onSelect={() => onClose(tabs.map((open) => open.channelId))}>{t("shell_close_all_tabs")}</MenuItem>
+			{#if onHide}
+				<MenuSeparator />
+				<MenuItem keys={hideKeys} onSelect={onHide}>{t("shell_hide_tabs")}</MenuItem>
+			{/if}
 		</ContextMenu>
 	{/each}
 

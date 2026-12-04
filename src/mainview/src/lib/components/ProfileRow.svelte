@@ -14,8 +14,8 @@
 	import { userStatusToString } from "$lib/types";
 
 	// The profile row at the sidebar's foot (#357, S-07): who the user is (their avatar with its status, their name
-	// and their custom status, or the status they chose without one), which opens the status menu, with the voice's
-	// button and Settings at its end (ProfileControls.svelte). It was UserStatusBar until the redesign split it.
+	// and their custom status, or the status they chose without one), which opens the status menu, with mute, deafen
+	// and Settings at its end (ProfileControls.svelte). It was UserStatusBar until the redesign split it.
 
 	// The status the user chose, which everyone sees while they're connected.
 	const myChoice = $derived(chosenStatus($currentUser?.status));
