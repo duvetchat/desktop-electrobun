@@ -148,9 +148,24 @@ export function menuItemClass(danger = false): string {
 	);
 }
 
-/** A presence dot's diameter for an avatar's size: three tenths of it, 8 px at least. */
+/** A presence dot's diameter where no avatar carries it, beside a status's name (the status menu, a DM's header): the
+ * smallest an avatar's dot is (presenceSize). */
+export const PRESENCE_DOT = 8;
+
+/**
+ * A presence dot's diameter for an avatar's size, its colour without its ring (#773): the dot and its ring
+ * (presenceRing) are a third of the avatar, as the members column's 35 px avatar has them, 12 px across with 8 of
+ * colour; never under PRESENCE_DOT. Every dot on an avatar (Avatar, StatusDot) takes its size from here, so avatars of
+ * one size have the same dot wherever they are.
+ */
 export function presenceSize(avatar: number): number {
-	return Math.max(8, Math.round(avatar * 0.3));
+	return Math.max(PRESENCE_DOT, Math.round(avatar / 3) - 2 * presenceRing(avatar));
+}
+
+/** The width of the ring round a presence dot, in the colour of what's behind it: a twentieth of its avatar, 2 px at
+ * least (4 on a profile's 80 px avatar, as the ring round that avatar). */
+export function presenceRing(avatar: number): number {
+	return Math.max(2, Math.round(avatar / 20));
 }
 
 /** A Space icon's corner radius for its size: a rounded square, never a circle. */

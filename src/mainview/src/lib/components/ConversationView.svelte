@@ -1404,7 +1404,7 @@
 				{#if status}
 					<span class="flex items-center gap-1.5">
 						<!-- Online's dot, or the phone for someone only on mobile: no ring, its screen the pane's colour -->
-						{#if status === "online"}<StatusDot {status} {mobileOnly} class="text-duvet-bg w-2" />{/if}
+						{#if status === "online"}<StatusDot {status} {mobileOnly} class="text-duvet-bg" />{/if}
 						{t("people_conversation_status", { status })}
 					</span>
 				{/if}
