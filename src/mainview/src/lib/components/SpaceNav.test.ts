@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "svelte/server";
 // oxlint-disable-next-line import/no-unassigned-import -- it has Bun load .svelte files compiled for the server
@@ -211,9 +211,9 @@ test("a room's settings and a category's edit and new room show under the pointe
 	);
 });
 
-// New chat is a button of its own over the search field, with its words, where the title line had its icon among
+// New group is a button of its own over the search field, with its words, where the title line had its icon among
 // others: the title line's room goes to the sidebar's filter.
-test("New chat is a button over the search field, not an icon in the title line", () => {
+test("New group is a button over the search field, not an icon in the title line", () => {
 	const at = nav.indexOf("data-new-chat");
 	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
 	expect(button).toContain("onclick={onNewGroup}");
@@ -269,7 +269,7 @@ test("the profile row is the foot's last row, level with the message box", () =>
 	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
 	expect(order.every((at) => at !== -1)).toBe(true);
 	expect(order).toEqual([...order].sort((x, y) => x - y));
-	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*\{\/if\}\s*<\/div>$/);
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*<\/div>$/);
 	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
 	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
 	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
@@ -287,11 +287,10 @@ test("the profile row is the foot's last row, level with the message box", () =>
 	expect(classes(/<div class="([^"]*)" data-typing-strip/.exec(indicator))).toContain("h-5");
 });
 
-// Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
-// second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
-// over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
-// Settings… did nothing from then on. The column's foot leaves the user out while the edge shows them.
-test("a hidden sidebar leaves its profile row to the folded edge", () => {
+// Hidden, the column stays mounted (and isn't drawn), and nothing stands in for it: its foot, always there, is what
+// answers Settings' shortcut and the menu bar's Settings… (lib/window-commands.ts keeps one per channel), and its media
+// controls mute the user who loses Speak, the sidebar hidden or not.
+test("the column's foot, with the user's own profile row, is mounted whether the sidebar shows or not", () => {
 	currentUser.set({
 		id: "me",
 		username: "ana",
@@ -307,36 +306,52 @@ test("a hidden sidebar leaves its profile row to the folded edge", () => {
 		updated_at: "",
 	});
 	try {
-		const body = (showUser?: boolean) =>
-			render(SpaceNav, {
-				props: {
-					guilds: [],
-					...(showUser === undefined ? {} : { showUser }),
-					onSpaceSelect: () => {},
-					onRoomSelect: () => {},
-					onFriendsSelect: () => {},
-					onConversationSelect: () => {},
-					onNewGroup: () => {},
-					onOpenSwitcher: () => {},
-					onFriend: () => {},
-				},
-			}).body;
+		const { body } = render(SpaceNav, {
+			props: {
+				guilds: [],
+				onSpaceSelect: () => {},
+				onRoomSelect: () => {},
+				onFriendsSelect: () => {},
+				onConversationSelect: () => {},
+				onNewGroup: () => {},
+				onOpenSwitcher: () => {},
+				onFriend: () => {},
+			},
+		});
 		// The profile row's own controls: the voice's button and Settings.
-		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) {
-			expect(body()).toContain(label);
-			expect(body(false)).not.toContain(label);
-		}
+		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) expect(body).toContain(label);
 	} finally {
 		currentUser.set(null);
 	}
+	// Nothing leaves the foot out: the page mounts the column the same way docked or hidden.
 	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
-	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
+	expect(nav).not.toContain("showUser");
+	expect(page).not.toContain("showUser");
 });
 
-// Call history went from the title line, where it was under every filter, to a row under Friends, which the Spaces
-// filter leaves out with the rest of the Chats: nothing opened it there. Under that filter its row stands over the
-// Spaces; under All and Chats it stays under Friends, once.
-test("Call history has its row under every filter", () => {
+// The sidebar is there, or hidden by its toggle, the whole of it: hidden, nothing of it is drawn, with no edge left (no
+// rail of icons, no gap). It no longer folds itself away and shows over the chat when the pointer comes (Settings'
+// Auto-hide), nor comes out on hover: the title line's Show sidebar (⌃⌘S) brings it back.
+test("the hidden sidebar leaves no edge, stays hidden under the pointer, and Settings has no Auto-hide", () => {
+	const read = (path: string) => readFileSync(join(import.meta.dir, path), "utf8");
+	const page = read("../../routes/app/+page.svelte");
+	expect(page).toContain("const navDocked = $derived(layoutPrefs.showChannelsSidebar);");
+	expect(page).not.toMatch(/onpointerenter|onpointerleave|revealNav|navRevealed|scheduleNavHide/);
+	expect(page).toContain('<div class={navDocked ? "h-full w-full min-w-0" : "hidden"}>');
+	expect(page).toContain("onShowSidebar={navDocked ? null : toggleSidebar}");
+	// No edge: the first column is 0 px wide while the sidebar is hidden, and nothing stands in it.
+	expect(page).toContain('style="grid-template-columns: {navDocked ? sidebarWidth : 0}px minmax(0, 1fr)"');
+	expect(page).not.toMatch(/SpaceEdge|SIDEBAR_EDGE/);
+	expect(existsSync(join(import.meta.dir, "SpaceEdge.svelte"))).toBe(false);
+	const settings = read("settings/SettingsScreen.svelte");
+	expect(settings).not.toMatch(/spacesColumn|settings_sidebar_|auto-hide/);
+	expect(read("../layout-prefs.ts")).not.toMatch(/SpacesColumnMode|prefs\.spacesColumn/);
+	expect(read("../../../messages/en.json")).not.toContain('"settings_sidebar_');
+});
+
+// Call history went from the title line to a row under Friends, once, under All and Chats. The Spaces filter leaves it
+// out with the rest of the Chats.
+test("Call history has its row under Friends, which the Spaces filter leaves out", () => {
 	const rows = (filter: "all" | "chats" | "spaces") => {
 		sidebar.filter = filter;
 		const { body } = render(SpaceNav, {
@@ -356,7 +371,7 @@ test("Call history has its row under every filter", () => {
 	try {
 		expect(rows("all")).toBe(1);
 		expect(rows("chats")).toBe(1);
-		expect(rows("spaces")).toBe(1);
+		expect(rows("spaces")).toBe(0);
 	} finally {
 		sidebar.filter = "all";
 	}
