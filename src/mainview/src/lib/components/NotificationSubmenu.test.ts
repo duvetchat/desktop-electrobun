@@ -32,10 +32,9 @@ test("the submenu offers every message, only mentions and nothing, and a default
 });
 
 test("a Space's two menus, a text room's and a chat's have it", () => {
-	// A Space's menu, from its … and its right-click in the spaces column, and from its icon on the folded edge (#753).
+	// A Space's menu, from its … and its right-click in the spaces column (#753).
 	expect(source("SpaceMenuItems.svelte")).toContain("<NotificationSubmenu");
 	expect(source("SpaceNav.svelte").match(/<SpaceMenuItems\b/g)).toHaveLength(2);
-	expect(source("SpaceEdge.svelte")).toContain("<SpaceMenuItems");
 	expect(source("ChannelsSidebar.svelte")).toContain("<NotificationSubmenu");
 	// A chat's, on its row and on an empty pane's recent chats (#753).
 	expect(source("ChatMenuItems.svelte")).toContain("<NotificationSubmenu");

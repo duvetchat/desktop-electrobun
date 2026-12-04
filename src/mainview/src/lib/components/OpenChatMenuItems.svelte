@@ -10,8 +10,8 @@
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import MenuSub from "$lib/components/ui/MenuSub.svelte";
 
-	// An open chat's menu, in the spaces column's list of the open chats and on the folded edge (#753): its tab's, as the
-	// title bar's strip has it (TabBar.svelte), but what would do nothing (lib/context-menus.ts: openChatMenu).
+	// An open chat's menu, in the spaces column's list of the open chats (#753): its tab's, as the title bar's strip has
+	// it (TabBar.svelte), but what would do nothing (lib/context-menus.ts: openChatMenu).
 	let { tab, chats }: { tab: Tab; chats: OpenChats } = $props();
 
 	const menu = $derived(openChatMenu(chats.tabs, tab.channelId, chats.onSeparate !== null));

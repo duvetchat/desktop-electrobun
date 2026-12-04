@@ -8,7 +8,7 @@
 	import { isMicInUse, micName, type MicChoice } from "$lib/media-state";
 	import { liveMedia, liveMediaActions } from "$lib/media-source";
 	import { voiceOutputVolume } from "$lib/stores.svelte";
-	import { iconButtonClass, menuItemClass, OVERLINE } from "$lib/components/ui/recipes";
+	import { menuItemClass, OVERLINE } from "$lib/components/ui/recipes";
 	import { SETTINGS_MENU_COMMAND } from "$lib/app-menu";
 	import { getElectrobunRpc } from "$lib/electrobun-rpc";
 	import { t } from "$lib/i18n";
@@ -20,9 +20,7 @@
 	// The user's own controls, at the end of the profile row (#357, S-07): one button for the voice, and Settings. The
 	// voice's button is red while the user is muted or deafened, its tooltip saying which, and opens a panel over the
 	// row with mute and deafen, the microphone to use and how loud the others play. They were four controls in the row (mute and
-	// deafen, each with a chevron), which left the user's own name little room. Folded (`collapsed`), the narrow edge
-	// has room for Settings alone, its media controls (with the microphone) standing above it.
-	let { collapsed = false }: { collapsed?: boolean } = $props();
+	// deafen, each with a chevron), which left the user's own name little room.
 
 	const media = $derived($liveMedia);
 	const actions = liveMediaActions;
@@ -127,103 +125,94 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-{#if collapsed}
-	<button class={iconButtonClass()} aria-label={t("shell_settings")} title={t("shell_settings")} onclick={openSettings}>
-		<GearSixIcon class="size-4" />
-	</button>
-{:else}
-	<div class="flex shrink-0 items-center gap-0.5">
-		<!-- The voice: one button, red while the user is muted or deafened, whose panel has the rest. Its icon is its
-		     own (a headset: what is heard and what is said), not the microphone's or the headphones', which are the
-		     panel's two buttons. -->
-		<Popover
-			side="top"
-			align="end"
-			label={t("call_voice_controls")}
-			class="rounded-panel"
-			onOpenChange={(open) => loadMics(open)}
-			onOpenAutoFocus={focusPanel}
-		>
-			{#snippet trigger(props)}
+<div class="flex shrink-0 items-center gap-0.5">
+	<!-- The voice: one button, red while the user is muted or deafened, whose panel has the rest. Its icon is its
+	     own (a headset: what is heard and what is said), not the microphone's or the headphones', which are the
+	     panel's two buttons. -->
+	<Popover
+		side="top"
+		align="end"
+		label={t("call_voice_controls")}
+		class="rounded-panel"
+		onOpenChange={(open) => loadMics(open)}
+		onOpenAutoFocus={focusPanel}
+	>
+		{#snippet trigger(props)}
+			<MediaButton
+				label={voiceLabel}
+				tip={voiceTip}
+				pressed={deafened || muted}
+				pressedTone="danger"
+				stateInName
+				triggerProps={props}
+				tone="quiet"
+				shape="square"
+				class="rounded-tile! size-8!"
+			>
+				<Headset size={16} />
+			</MediaButton>
+		{/snippet}
+		<div class="flex w-64 flex-col gap-3 p-2.5 outline-none" tabindex="-1" bind:this={panel}>
+			<!-- Mute and deafen, each a press: its name says what the press does, on a line of its own, as a
+			     language's words for it can be long ("Stummschaltung aufheben", "Muted by a moderator"). -->
+			<div class="flex flex-col gap-1.5">
 				<MediaButton
-					label={voiceLabel}
-					tip={voiceTip}
-					pressed={deafened || muted}
+					label={micLabel}
+					tip={micTip}
+					pressed={muted}
 					pressedTone="danger"
 					stateInName
-					triggerProps={props}
-					tone="quiet"
-					shape="square"
-					class="rounded-tile! size-8!"
+					disabled={!media.canSpeak || media.serverMuted}
+					shape="panel"
+					class="flex! h-9! items-center justify-center gap-1.5 px-2 text-[12.5px] font-medium"
+					onclick={actions.toggleMute}
 				>
-					<Headset size={16} />
+					{#if muted}<MicOff size={15} class="shrink-0" />{:else}<Mic size={15} class="shrink-0" />{/if}
+					<span class="min-w-0 truncate">{micLabel}</span>
 				</MediaButton>
-			{/snippet}
-			<div class="flex w-64 flex-col gap-3 p-2.5 outline-none" tabindex="-1" bind:this={panel}>
-				<!-- Mute and deafen, each a press: its name says what the press does, on a line of its own, as a
-				     language's words for it can be long ("Stummschaltung aufheben", "Muted by a moderator"). -->
-				<div class="flex flex-col gap-1.5">
-					<MediaButton
-						label={micLabel}
-						tip={micTip}
-						pressed={muted}
-						pressedTone="danger"
-						stateInName
-						disabled={!media.canSpeak || media.serverMuted}
-						shape="panel"
-						class="flex! h-9! items-center justify-center gap-1.5 px-2 text-[12.5px] font-medium"
-						onclick={actions.toggleMute}
-					>
-						{#if muted}<MicOff size={15} class="shrink-0" />{:else}<Mic size={15} class="shrink-0" />{/if}
-						<span class="min-w-0 truncate">{micLabel}</span>
-					</MediaButton>
-					<MediaButton
-						label={deafenLabel}
-						pressed={deafened}
-						pressedTone="danger"
-						stateInName
-						disabled={media.serverDeafened}
-						shape="panel"
-						class="flex! h-9! items-center justify-center gap-1.5 px-2 text-[12.5px] font-medium"
-						onclick={actions.toggleDeafen}
-					>
-						{#if deafened}<HeadphoneOff size={15} class="shrink-0" />{:else}<Headphones
-								size={15}
-								class="shrink-0"
-							/>{/if}
-						<span class="min-w-0 truncate">{deafenLabel}</span>
-					</MediaButton>
-				</div>
-				<div class="flex flex-col gap-1">{@render micList()}</div>
-				<!-- How loud the others play: a bar over the voice and shared sound. -->
-				<div class="flex flex-col gap-2 px-1.5 pb-1" role="group" aria-label={t("shell_audio_output")}>
-					<div class="flex items-center justify-between gap-2">
-						<span class={OVERLINE}>{t("shell_output_volume")}</span>
-						<span class="text-duvet-ink2 text-[11px] tabular-nums"
-							>{formatNumber(Math.round($voiceOutputVolume * 100) / 100, { style: "percent" })}</span
-						>
-					</div>
-					<Slider
-						value={Math.round($voiceOutputVolume * 100)}
-						label={t("shell_output_volume")}
-						oninput={(v) => voiceOutputVolume.set(v / 100)}
-						class="w-full!"
-					/>
-				</div>
+				<MediaButton
+					label={deafenLabel}
+					pressed={deafened}
+					pressedTone="danger"
+					stateInName
+					disabled={media.serverDeafened}
+					shape="panel"
+					class="flex! h-9! items-center justify-center gap-1.5 px-2 text-[12.5px] font-medium"
+					onclick={actions.toggleDeafen}
+				>
+					{#if deafened}<HeadphoneOff size={15} class="shrink-0" />{:else}<Headphones size={15} class="shrink-0" />{/if}
+					<span class="min-w-0 truncate">{deafenLabel}</span>
+				</MediaButton>
 			</div>
-		</Popover>
+			<div class="flex flex-col gap-1">{@render micList()}</div>
+			<!-- How loud the others play: a bar over the voice and shared sound. -->
+			<div class="flex flex-col gap-2 px-1.5 pb-1" role="group" aria-label={t("shell_audio_output")}>
+				<div class="flex items-center justify-between gap-2">
+					<span class={OVERLINE}>{t("shell_output_volume")}</span>
+					<span class="text-duvet-ink2 text-[11px] tabular-nums"
+						>{formatNumber(Math.round($voiceOutputVolume * 100) / 100, { style: "percent" })}</span
+					>
+				</div>
+				<Slider
+					value={Math.round($voiceOutputVolume * 100)}
+					label={t("shell_output_volume")}
+					oninput={(v) => voiceOutputVolume.set(v / 100)}
+					class="w-full!"
+				/>
+			</div>
+		</div>
+	</Popover>
 
-		<MediaButton
-			label={t("shell_settings")}
-			tip={t("shell_settings")}
-			tone="quiet"
-			shape="square"
-			class="rounded-tile! size-8!"
-			onclick={openSettings}
-		>
-			<GearSixIcon size={16} />
-		</MediaButton>
-	</div>
-{/if}
+	<MediaButton
+		label={t("shell_settings")}
+		tip={t("shell_settings")}
+		tone="quiet"
+		shape="square"
+		class="rounded-tile! size-8!"
+		onclick={openSettings}
+	>
+		<GearSixIcon size={16} />
+	</MediaButton>
+</div>
 
 <UserSettings bind:open={showUserSettings} />
