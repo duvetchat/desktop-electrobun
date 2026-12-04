@@ -129,7 +129,7 @@ test("every status dot takes its size from its avatar, or is the dot that stands
 				dot: dot[0],
 			})),
 		);
-	expect(dots.length).toBeGreaterThanOrEqual(8);
+	expect(dots.length).toBeGreaterThanOrEqual(7);
 	for (const { file, dot } of dots) {
 		const onAvatar = /\babsolute\b/.test(dot) || file === "lib/components/ui/Avatar.svelte";
 		expect({ file, sized: /\bavatar=\{/.test(dot) }).toEqual({ file, sized: onAvatar });

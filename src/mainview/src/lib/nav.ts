@@ -230,8 +230,8 @@ export function spaceReadAll(
 }
 
 /**
- * The focused pane's tabs, which the spaces column lists on top when the open chats are a vertical list, and the folded
- * edge shows: each with its tab's menu (#753), as the title bar's strip has it.
+ * The focused pane's tabs, which the spaces column lists on top when the open chats are a vertical list: each with its
+ * tab's menu (#753), as the title bar's strip has it.
  */
 export type OpenChats = {
 	tabs: Tab[];
