@@ -14,6 +14,7 @@
 	import VoiceChat from "$lib/components/VoiceChat.svelte";
 	import { getApiError } from "$lib/api/api";
 	import { layoutPrefs } from "$lib/layout-prefs.svelte";
+	import type { OpenChatsMode } from "$lib/layout-prefs";
 	import { firstTextRoom, type OpenChats } from "$lib/nav";
 	import type { NewChatKind } from "$lib/groups";
 	import { currentShell } from "$lib/platform";
@@ -487,6 +488,16 @@
 		sidebar.width = clampSidebarWidth(sidebar.width + (e.key === "ArrowRight" ? 16 : -16));
 	}
 
+	// ── The tabs: shown (in the title line, or listed in the sidebar), or hidden by their toggle (Hide tabs, Show tabs,
+	// ⌃⌘T), #777. Shown again, they come back where they were hidden from: tabs at first, as nothing else says.
+	let shownChats: Exclude<OpenChatsMode, "hidden"> = "tabs";
+	$effect(() => {
+		if (layoutPrefs.openChats !== "hidden") shownChats = layoutPrefs.openChats;
+	});
+	function toggleTabs() {
+		layoutPrefs.openChats = layoutPrefs.openChats === "hidden" ? shownChats : "hidden";
+	}
+
 	// ── Quick switcher: Cmd+K on macOS, Ctrl+K elsewhere ─────────────────────
 	let switcherOpen = $state(false);
 	// How the switcher's pick opens: in the current tab, or in a new one (the strip's New tab), or beside (a tab's
@@ -518,6 +529,8 @@
 		e.preventDefault();
 		if (command === "toggle-sidebar") {
 			toggleSidebar();
+		} else if (command === "toggle-tabs") {
+			toggleTabs();
 		} else if (command === "new-tab") {
 			openSwitcher("tab");
 		} else if (command === "create") {
@@ -829,7 +842,7 @@
 	});
 
 	// What the title bar's strip shows: the focused pane's tabs, and in a split each pane's chat as one joined tab.
-	// Nothing when the open chats are listed in the sidebar instead (layoutPrefs.openChats).
+	// Nothing when the open chats are listed in the sidebar instead, or hidden (layoutPrefs.openChats).
 	const stripTabs = $derived(
 		layoutPrefs.openChats === "tabs"
 			? {
@@ -848,6 +861,8 @@
 					onSeparate: rootPane.kind === "split" ? separateSplit : null,
 					onSplitWith: splitTabs,
 					onSplitWithChat: () => openSwitcher("beside"),
+					onHide: toggleTabs,
+					hideKeys: desktopApp ? keysFor(isMac, SHELL_KEYS.tabs) : undefined,
 				}
 			: null,
 	);
@@ -1010,6 +1025,8 @@
 			onShowSidebar={navDocked ? null : toggleSidebar}
 			sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
 			tabBar={stripTabs}
+			onShowTabs={layoutPrefs.openChats === "hidden" ? toggleTabs : null}
+			tabsKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.tabs) : undefined}
 			onNewTab={() => openSwitcher("tab")}
 			newTabKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.newTab) : undefined}
 		/>

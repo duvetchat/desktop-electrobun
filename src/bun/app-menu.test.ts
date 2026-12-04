@@ -180,6 +180,7 @@ describe("the menu's keys", () => {
 			"Command+N",
 			"Command+K",
 			"Control+Command+S",
+			"Control+Command+T",
 			"Control+Tab",
 			"Control+Shift+Tab",
 		];

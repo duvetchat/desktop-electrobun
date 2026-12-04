@@ -1604,6 +1604,7 @@
 	const openChatsChoices = $derived<readonly { value: OpenChatsMode; label: string }[]>([
 		{ value: "tabs", label: t("settings_open_chats_tabs") },
 		{ value: "vertical", label: t("settings_open_chats_vertical") },
+		{ value: "hidden", label: t("settings_open_chats_hidden") },
 	]);
 	const keyboardChoices = $derived<readonly { value: "off" | "on"; label: string }[]>([
 		{ value: "off", label: t("settings_keyboard_off") },

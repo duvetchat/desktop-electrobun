@@ -3,6 +3,7 @@
 	import {
 		Download as DownloadIcon,
 		PanelLeft as PanelLeftIcon,
+		PanelTop as PanelTopIcon,
 		Plus as PlusIcon,
 		RotateCw as RotateCwIcon,
 	} from "@lucide/svelte";
@@ -18,12 +19,15 @@
 	// The main column's half of the window's title line (#357, S-01, S-02): the tabs, the New tab button, then empty
 	// room that drags the window, and at the end Windows' or Linux's own controls. The sidebar's header is the other
 	// half. While the sidebar isn't docked the strip starts at the window's edge instead: it then leads with the corner
-	// macOS's traffic lights keep, and the button that shows the sidebar again.
+	// macOS's traffic lights keep, and the button that shows the sidebar again. While the tabs are hidden (#777), the
+	// strip has neither them nor New tab, but the button that shows them again.
 	let {
 		lead = false,
 		onShowSidebar = null,
 		sidebarKeys = undefined,
 		tabBar = null,
+		onShowTabs = null,
+		tabsKeys = undefined,
 		onNewTab,
 		newTabKeys = undefined,
 		class: className = "",
@@ -33,8 +37,11 @@
 		/** Docks the sidebar again; null where the user chose a sidebar that hides by itself. */
 		onShowSidebar?: (() => void) | null;
 		sidebarKeys?: string;
-		/** The focused pane's tabs; null when the open chats are listed in the sidebar instead. */
+		/** The focused pane's tabs; null when the open chats are listed in the sidebar instead, or hidden. */
 		tabBar?: ComponentProps<typeof TabBar> | null;
+		/** Shows the tabs again; null unless they're hidden. */
+		onShowTabs?: (() => void) | null;
+		tabsKeys?: string;
 		onNewTab: () => void;
 		newTabKeys?: string;
 		class?: string;
@@ -68,16 +75,26 @@
 			</Tooltip>
 		{/if}
 	{/if}
-	{#if tabBar}
-		<TabBar {...tabBar} />
+	{#if onShowTabs}
+		<Tooltip text={t("shell_show_tabs")} keys={tabsKeys}>
+			{#snippet trigger(props)}
+				<IconButton {...props} label={t("shell_show_tabs")} class="titlebar-actions" onclick={onShowTabs}>
+					<PanelTopIcon size={16} />
+				</IconButton>
+			{/snippet}
+		</Tooltip>
+	{:else}
+		{#if tabBar}
+			<TabBar {...tabBar} />
+		{/if}
+		<Tooltip text={t("shell_new_tab")} keys={newTabKeys}>
+			{#snippet trigger(props)}
+				<IconButton {...props} label={t("shell_new_tab")} class="titlebar-actions" onclick={onNewTab}>
+					<PlusIcon size={15} />
+				</IconButton>
+			{/snippet}
+		</Tooltip>
 	{/if}
-	<Tooltip text={t("shell_new_tab")} keys={newTabKeys}>
-		{#snippet trigger(props)}
-			<IconButton {...props} label={t("shell_new_tab")} class="titlebar-actions" onclick={onNewTab}>
-				<PlusIcon size={15} />
-			</IconButton>
-		{/snippet}
-	</Tooltip>
 	<DragRegion class="h-full flex-1" />
 	{#if $updateOffer}
 		<button

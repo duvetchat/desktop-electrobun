@@ -8,8 +8,9 @@
  * by the sidebar's toggle. */
 export const LAYOUT_PREFS_KEY = "duvet.layout.panels.v1";
 
-/** Tabs: each pane has its tab bar on top. Vertical: the focused pane's tabs are listed in the spaces column. */
-export type OpenChatsMode = "tabs" | "vertical";
+/** Tabs: the focused pane's tabs are in the title line. Vertical: they're listed in the spaces column. Hidden: they're
+ * in neither (#777), and the panes, the quick switcher and the tab keys (⌘1–9, ⌘W, ⌃Tab) still work. */
+export type OpenChatsMode = "tabs" | "vertical" | "hidden";
 /** The kinds of chat with a members column beside them: a Space's text room, and a group. */
 export type MembersKind = "rooms" | "groups";
 
@@ -45,7 +46,9 @@ export function parseLayoutPrefs(raw: string | null): LayoutPrefs {
 	}
 	if (!isRecord(saved)) return prefs;
 	if (typeof saved.showChannelsSidebar === "boolean") prefs.showChannelsSidebar = saved.showChannelsSidebar;
-	if (saved.openChats === "tabs" || saved.openChats === "vertical") prefs.openChats = saved.openChats;
+	if (saved.openChats === "tabs" || saved.openChats === "vertical" || saved.openChats === "hidden") {
+		prefs.openChats = saved.openChats;
+	}
 	if (typeof saved.keyboardNavigation === "boolean") prefs.keyboardNavigation = saved.keyboardNavigation;
 	// The mode from before the redesign is a string, which this passes over.
 	const column = saved.membersColumn;

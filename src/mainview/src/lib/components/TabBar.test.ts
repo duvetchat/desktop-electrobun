@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ComponentProps } from "svelte";
 import { render } from "svelte/server";
@@ -32,6 +33,7 @@ const shellOf = (chrome: Shell["chrome"]): Shell => ({
 });
 void mock.module("$lib/platform", () => ({ currentShell: () => shell }));
 const { default: TabBar } = await import("./TabBar.svelte");
+const { default: TitleStrip } = await import("./TitleStrip.svelte");
 
 type Props = ComponentProps<typeof TabBar>;
 const room = (n: number): Tab => ({ channelId: `r${n}`, channelName: `room-${n}`, channelType: "text", spaceId: "s" });
@@ -190,5 +192,54 @@ describe("a tab's shortcut", () => {
 		expect(await drawn("mac", [])).toEqual([
 			{ shortcut: null, keys: null, keysClass: [], keysHidden: null, close: [] },
 		]);
+	});
+});
+
+// #777: the tabs can be hidden whole. The title line then has neither them nor New tab, but Show tabs; a tab's menu
+// hides them, and so do Settings (lib/layout-prefs.ts: openChats "hidden") and ⌃⌘T or Ctrl Shift T (shellShortcut).
+describe("the tabs hidden", () => {
+	const strip = (more: Partial<ComponentProps<typeof TitleStrip>>) => {
+		shell = shellOf("windows");
+		const tabBar: Props = {
+			tabs: rooms(2),
+			activeTabId: "r1",
+			leafId: "leaf",
+			onSelect: () => {},
+			onClose: () => {},
+			onReorder: () => {},
+			onChannelDrop: () => {},
+			onJoin: () => {},
+		};
+		return render(TitleStrip, { props: { tabBar, onNewTab: () => {}, ...more } }).body;
+	};
+
+	test("the title line has the tabs and New tab, or, while they're hidden, Show tabs alone", () => {
+		const shown = strip({});
+		expect(shown).toContain('role="tablist"');
+		expect(shown).toContain('aria-label="New tab"');
+		expect(shown).not.toContain('aria-label="Show tabs"');
+		const hidden = strip({ tabBar: null, onShowTabs: () => {}, tabsKeys: "Ctrl Shift T" });
+		expect(hidden).not.toContain('role="tablist"');
+		expect(hidden).not.toContain('aria-label="New tab"');
+		expect(hidden).toContain('aria-label="Show tabs"');
+	});
+
+	test("a tab's menu hides them, and hidden they're in neither the strip nor the sidebar", () => {
+		const read = (path: string) => readFileSync(join(import.meta.dir, path), "utf8");
+		expect(read("TabBar.svelte")).toMatch(
+			/\{#if onHide\}\s*<MenuSeparator \/>\s*<MenuItem keys=\{hideKeys\} onSelect=\{onHide\}>\{t\("shell_hide_tabs"\)\}<\/MenuItem>\s*\{\/if\}\s*<\/ContextMenu>/,
+		);
+		const page = read("../../routes/app/+page.svelte");
+		// Shown again, they come back where they were hidden from: the title line, or the sidebar's list.
+		expect(page).toContain('layoutPrefs.openChats = layoutPrefs.openChats === "hidden" ? shownChats : "hidden";');
+		expect(page).toContain('if (layoutPrefs.openChats !== "hidden") shownChats = layoutPrefs.openChats;');
+		expect(page).toContain("onHide: toggleTabs,");
+		expect(page).toContain('onShowTabs={layoutPrefs.openChats === "hidden" ? toggleTabs : null}');
+		expect(page).toMatch(/command === "toggle-tabs"\) \{\s*toggleTabs\(\);/);
+		expect(page).toMatch(/const stripTabs = \$derived\(\s*layoutPrefs\.openChats === "tabs"/);
+		expect(page).toContain('openChats={layoutPrefs.openChats === "vertical" ? focusedChats : null}');
+		expect(read("settings/SettingsScreen.svelte")).toContain(
+			'{ value: "hidden", label: t("settings_open_chats_hidden") },',
+		);
 	});
 });

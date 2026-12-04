@@ -335,7 +335,14 @@ export function stripDrop(
 
 // ── Shortcuts ───────────────────────────────────────────────────────────────
 
-export type ShellCommand = "toggle-sidebar" | "new-tab" | "close-tab" | "next-tab" | "previous-tab" | "create";
+export type ShellCommand =
+	| "toggle-sidebar"
+	| "toggle-tabs"
+	| "new-tab"
+	| "close-tab"
+	| "next-tab"
+	| "previous-tab"
+	| "create";
 
 type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean };
 
@@ -345,7 +352,9 @@ type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; s
  *   - show or hide the sidebar: ⌃⌘S on macOS, Ctrl Shift S elsewhere, in the app and on the web;
  *   - in the desktop app only, as a browser keeps them for its own tabs and windows: new tab (⌘T / Ctrl T), close tab
  *     (⌘W; Ctrl W is PaneView's on every system), next and previous tab (⌃Tab / ⌃⇧Tab), and the Create chooser
- *     (⌘N / Ctrl N, #771). The quick switcher's own Ctrl N, the next result, is its box's while it is open.
+ *     (⌘N / Ctrl N, #771). The quick switcher's own Ctrl N, the next result, is its box's while it is open;
+ *   - in the desktop app only too, show or hide the tabs (#777): ⌃⌘T on macOS, Ctrl Shift T elsewhere, which a browser
+ *     keeps for reopening its own closed tab.
  */
 export function shellShortcut(event: Key, { mac, desktop }: { mac: boolean; desktop: boolean }): ShellCommand | null {
 	const key = event.key.toLowerCase();
@@ -355,6 +364,11 @@ export function shellShortcut(event: Key, { mac, desktop }: { mac: boolean; desk
 		}
 	}
 	if (!desktop) return null;
+	if (key === "t" && !event.altKey) {
+		if (mac ? event.metaKey && event.ctrlKey && !event.shiftKey : event.ctrlKey && event.shiftKey && !event.metaKey) {
+			return "toggle-tabs";
+		}
+	}
 	if (key === "tab" && event.ctrlKey && !event.metaKey && !event.altKey) {
 		return event.shiftKey ? "previous-tab" : "next-tab";
 	}
@@ -410,6 +424,10 @@ export const SHELL_KEYS = {
 	sidebar: shortcut(
 		() => "⌃⌘S",
 		() => t("keys_ctrl_shift_with", { key: "S" }),
+	),
+	tabs: shortcut(
+		() => "⌃⌘T",
+		() => t("keys_ctrl_shift_with", { key: "T" }),
 	),
 	newTab: shortcut(
 		() => "⌘T",

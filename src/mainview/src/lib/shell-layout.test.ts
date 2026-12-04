@@ -353,6 +353,25 @@ describe("the shell's shortcuts", () => {
 		}
 	});
 
+	// #777: the tabs hide whole, and come back, with ⌃⌘T or Ctrl Shift T, in the desktop app only: a browser keeps Ctrl
+	// Shift T to reopen a tab of its own. ⌘T and Ctrl T stay New tab.
+	test("⌃⌘T on macOS and Ctrl Shift T elsewhere show or hide the tabs, in the desktop app only", () => {
+		expect(shellShortcut(key("t", { metaKey: true, ctrlKey: true }), macApp)).toBe("toggle-tabs");
+		expect(shellShortcut(key("T", { ctrlKey: true, shiftKey: true }), winApp)).toBe("toggle-tabs");
+		expect(shellShortcut(key("t", { metaKey: true }), macApp)).toBe("new-tab");
+		expect(shellShortcut(key("t", { ctrlKey: true }), winApp)).toBe("new-tab");
+		expect(shellShortcut(key("t", { ctrlKey: true, shiftKey: true }), macApp)).toBeNull();
+		expect(shellShortcut(key("t", { metaKey: true, ctrlKey: true, shiftKey: true }), macApp)).toBeNull();
+		expect(shellShortcut(key("T", { ctrlKey: true, shiftKey: true, altKey: true }), winApp)).toBeNull();
+		expect(shellShortcut(key("T", { ctrlKey: true, shiftKey: true, metaKey: true }), winApp)).toBeNull();
+		for (const where of [web, macWeb]) {
+			expect(shellShortcut(key("t", { metaKey: true, ctrlKey: true }), where)).toBeNull();
+			expect(shellShortcut(key("T", { ctrlKey: true, shiftKey: true }), where)).toBeNull();
+		}
+		expect(keysFor(true, SHELL_KEYS.tabs)).toBe("⌃⌘T");
+		expect(keysFor(false, SHELL_KEYS.tabs)).toBe("Ctrl Shift T");
+	});
+
 	test("⌘W closes a tab on macOS; Ctrl W stays the pane's own, on every system", () => {
 		expect(shellShortcut(key("w", { metaKey: true }), macApp)).toBe("close-tab");
 		expect(shellShortcut(key("w", { ctrlKey: true }), macApp)).toBeNull();
