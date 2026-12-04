@@ -95,18 +95,17 @@ describe("the shell over the glass", () => {
 		}
 	});
 
-	// The sidebar and its folded edge are one tint over the glass: neither paints anything else under it.
-	test("the sidebar and its folded edge paint the sidebar's tint, which is what turns to glass", () => {
+	// The sidebar is one tint over the glass: it paints nothing else under it.
+	test("the sidebar paints the sidebar's tint, which is what turns to glass", () => {
 		expect(source("lib/components/SpaceNav.svelte")).toMatch(/<nav class="bg-duvet-sb-bg text-duvet-ink flex h-full /);
-		expect(source("lib/components/SpaceEdge.svelte")).toMatch(/<div class="bg-duvet-sb-bg relative z-10 flex h-full /);
 	});
 
 	test("the title strip and the chats each paint the window's background, under their edge too", () => {
 		expect(source("lib/components/TitleStrip.svelte")).toMatch(/<div\s+class="bg-duvet-bg text-duvet-ink relative /);
-		// The main column's left edge is a 1 px line of its own border: with no background under it, the glass would
-		// show through that line, a seam beside the sidebar.
-		expect(page).toContain(
-			'<main class="border-duvet-line bg-duvet-bg col-start-2 row-start-2 flex min-h-0 min-w-0 border-l">',
+		// The main column's left edge is a 1 px line of its own border beside the sidebar: with no background under it,
+		// the glass would show through that line, a seam beside the sidebar. With the sidebar hidden there is no line.
+		expect(page).toMatch(
+			/<main\s+class="border-duvet-line bg-duvet-bg col-start-2 row-start-2 flex min-h-0 min-w-0 \{navDocked \? 'border-l' : ''\}"\s*>/,
 		);
 	});
 

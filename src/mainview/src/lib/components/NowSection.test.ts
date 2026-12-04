@@ -22,13 +22,11 @@ describe("the Now section", () => {
 			"Leave call",
 		])
 			expect(now, part).not.toContain(part);
-		// What the dock showed is the call panel's first row, and the folded edge's button.
+		// What the dock showed is the call panel's first row, whose place opens the voice.
 		const status = source("VoiceStatus.svelte");
 		for (const part of ["mediaTitle(media)", "<FaceStack", "liveLabel(media.live)", "actions.disconnect"])
 			expect(status, part).toContain(part);
-		const controls = source("MediaControls.svelte");
-		expect(controls).toContain("label={openPlaceLabel(media)}");
-		expect(controls).toContain("tip={placeTip(media)}");
+		expect(status).toContain("aria-label={openPlaceLabel(media)}");
 	});
 
 	test("keeps everything else it did", () => {
