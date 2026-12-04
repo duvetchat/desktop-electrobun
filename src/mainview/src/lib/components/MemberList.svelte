@@ -297,7 +297,8 @@
 				<div style="height: {start * MEMBER_ROW}px"></div>
 			{/if}
 			{#each group.members.slice(start, end) as member (member.id)}
-				<div class="flex flex-col gap-2">
+				<!-- A row and the 1 px gap below it, which sets it and its banner apart from the next (#770): MEMBER_ROW counts both. -->
+				<div class="pb-px">
 					<PersonButton
 						{member}
 						{spaceId}
