@@ -33,8 +33,7 @@ const pins = read(PINS_KEY, (saved) => parsePins(saved, localStorage.getItem(OLD
 });
 
 /** How the user arranged the sidebar, saved on this device: the Spaces they pinned (`pinned`) and the chats, direct
- * messages and groups (`pinnedChats`), and what its Now section has folded or opened. The column and its edge both
- * read them. */
+ * messages and groups (`pinnedChats`), and what its Now section has folded or opened. The column reads them. */
 export const navPrefs: { pinned: string[]; pinnedChats: string[]; now: NowPrefs } = $state({
 	pinned: pins.spaces,
 	pinnedChats: pins.chats,
