@@ -13,6 +13,7 @@ Object.assign(globalThis, { $state: <T>(value: T) => value });
 const { default: SpaceMembers } = await import("./SpaceMembers.svelte");
 const { default: SpaceMemberDetails } = await import("./SpaceMemberDetails.svelte");
 const { GROUP_HEADING, MANAGED_MEMBER_ROW, managedMembers } = await import("$lib/members");
+const { formatDate } = await import("$lib/i18n/format");
 
 const SPACE = "01920000-0000-7000-8000-00000000a0a0";
 // The user, a moderator: they manage roles and kick, from a role below the top one.
@@ -101,7 +102,8 @@ describe("the Members section", () => {
 		expect(drawnHeight(elements.find((t) => "data-member" in t.attributes))).toBe(MANAGED_MEMBER_ROW);
 		expect(drawnHeight(elements.find((t) => t.attributes.class?.includes("uppercase")))).toBe(GROUP_HEADING);
 		expect(html).toContain("@person0002 · Helpers");
-		expect(html).toContain(new Date("2026-03-05T10:00:00Z").toLocaleDateString(undefined, { dateStyle: "medium" }));
+		// As the app's language writes it, whatever the system's.
+		expect(html).toContain(formatDate(new Date("2026-03-05T10:00:00Z"), { dateStyle: "medium" }));
 		// Search, a role filter and a sort, over the members loaded.
 		expect(html).toContain('placeholder="Search by name or ID"');
 		expect(html).toMatch(/<select[^>]*aria-label="Filter by role"/);
