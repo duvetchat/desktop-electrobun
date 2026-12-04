@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { render } from "svelte/server";
 import { drawnHeight, tags } from "./server-render";
-import { GROUP_HEADING, MEMBER_ROW } from "$lib/members";
+import { GROUP_HEADING, MEMBER_ROW, MEMBER_ROW_GAP } from "$lib/members";
 import type { GatewayRole, GatewaySpace, GatewayUser, MemberOnSidebar } from "$lib/types";
 
 // UserAvatar draws with facehash-sv, whose package names its entry for the "svelte" condition alone, which Bun doesn't read.
@@ -83,11 +83,23 @@ describe("a long members list", () => {
 		const elements = await tags(MemberList, props);
 		const spacers = elements.filter((t) => /^height: \d+px/.test(t.attributes.style ?? ""));
 		expect(spacers.map((t) => t.attributes.style)).toEqual([`height: ${(500 - rows.size) * MEMBER_ROW}px`]);
-		// Which rows are in view and the spacers' heights go by MEMBER_ROW and GROUP_HEADING, so a row and a heading are
-		// drawn at those heights. With rows of 48 px counted at 56, the rows below the top spacer moved 8 px down each
-		// time one left the view (#429).
-		expect(drawnHeight(elements.find((t) => "data-popover-trigger" in t.attributes))).toBe(MEMBER_ROW);
+		// Which rows are in view and the spacers' heights go by MEMBER_ROW and GROUP_HEADING, so a row with the gap below
+		// it, and a heading, are drawn at those heights. With rows of 48 px counted at 56, the rows below the top spacer
+		// moved 8 px down each time one left the view (#429); a gap left out of the count would move them 1 px (#770).
+		expect(drawnHeight(elements.find((t) => "data-popover-trigger" in t.attributes)) + MEMBER_ROW_GAP).toBe(MEMBER_ROW);
 		expect(drawnHeight(elements.find((t) => t.attributes.class?.includes("sticky")))).toBe(GROUP_HEADING);
+	});
+
+	// #770: members' rows touched, and two banners one after the other read as one block. A row is 44 px now, with a
+	// 1 px gap below it, drawn by the element around the row, outside the banner: a whole px, as half of one draws
+	// unevenly from one display's scale to another's.
+	test("draws each row 44 px tall, with a 1 px gap below it", async () => {
+		const banner = (n: number) => ({ ...person(n), banner_url: `https://api.test/attachments/banner-${n}` });
+		const elements = await tags(MemberList, { members: [banner(1), banner(2)], spaceId: "space" });
+		const rows = elements.filter((t) => "data-popover-trigger" in t.attributes);
+		expect(rows.map(drawnHeight)).toEqual([44, 44]);
+		expect(rows.map((row) => elements[elements.indexOf(row) - 1]?.attributes.class)).toEqual(["pb-px", "pb-px"]);
+		expect(MEMBER_ROW_GAP).toBe(1);
 	});
 
 	test("follows its scroller, the element around it that scrolls, and lets go of it", () => {

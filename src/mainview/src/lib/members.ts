@@ -3,14 +3,19 @@ import { formatDate } from "$lib/i18n/format";
 import type { MembersKind } from "$lib/layout-prefs";
 import type { GatewayRole, GatewaySpace, MemberOnSidebar, Role } from "$lib/types";
 
-/** A members list's row and its groups' headings, in px (MemberList's h-12 and h-9). */
-export const MEMBER_ROW = 48;
+/** The gap below each row of a members list, in px (MemberList's pb-px), so that one row, and the banner behind it,
+ *  reads apart from the next (#770): a whole px, as half of one draws unevenly from one display's scale to another's. */
+export const MEMBER_ROW_GAP = 1;
+/** A members list's row with the gap below it, in px (MemberList's h-11 row and its pb-px): the stride its rows in view
+ *  and its spacers are counted by. */
+export const MEMBER_ROW = 44 + MEMBER_ROW_GAP;
+/** A members list's group heading, in px (MemberList's h-9). */
 export const GROUP_HEADING = 36;
 
 /**
  * The rows of each group a view of the members list shows, from `top` to `bottom` px of the list, with `overscan` rows
  * more on each side: [start, end) for each group, in the list's order, whose sizes are `sizes` (#327). Its rows are
- * `row` px tall, each group's under a GROUP_HEADING heading.
+ * `row` px apart, a row and any gap below it, each group's under a GROUP_HEADING heading.
  */
 export function shownRows(
 	sizes: readonly number[],
