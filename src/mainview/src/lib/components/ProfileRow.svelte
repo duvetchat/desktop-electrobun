@@ -16,8 +16,8 @@
 	import { userStatusToString } from "$lib/types";
 
 	// The profile row at the sidebar's foot (#357, S-07): who the user is (their avatar with its status, their name
-	// and the status they chose, or their custom status in place of Online), which opens the status menu, with the
-	// voice's button and Settings at its end (ProfileControls.svelte). Folded (`collapsed`), it is the edge's narrow
+	// and their custom status, or the status they chose without one), which opens the status menu, with the voice's
+	// button and Settings at its end (ProfileControls.svelte). Folded (`collapsed`), it is the edge's narrow
 	// column instead, which still stacks the media controls (with the voice the user is in and its Leave) and Settings
 	// under the avatar: the edge has no room for them elsewhere. It was UserStatusBar until the redesign split it.
 	let { collapsed = false }: { collapsed?: boolean } = $props();
@@ -79,8 +79,9 @@
 				<span class="text-duvet-ink truncate text-[14.5px] leading-tight font-semibold"
 					>{$currentUser.alias || $currentUser.username}</span
 				>
-				<!-- Do not disturb, else the custom status they set, else Online. -->
-				{#if myChoice !== 2 && hasCustomStatus($currentUser)}
+				<!-- The custom status they set, else the status they chose. Do not disturb doesn't take the custom status's
+				     place: the avatar's dot says it, as it says Online (#774). -->
+				{#if hasCustomStatus($currentUser)}
 					<CustomStatus
 						text={$currentUser.status_text}
 						emoji={$currentUser.status_emoji}

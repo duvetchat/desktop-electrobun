@@ -29,10 +29,10 @@
 
 	const current = $derived(chosenStatus($currentUser?.status));
 	const hasStatus = $derived(hasCustomStatus($currentUser));
-	// The row shows the custom status in place of Online (ProfileRow), and its label reads it so.
-	const customLabel = $derived(
-		current !== 2 && $currentUser && hasStatus ? customStatusLabel($currentUser, $everyEmoji) : "",
-	);
+	// The row shows the custom status in place of the status the user chose (ProfileRow), and its label reads it so,
+	// after Do not disturb, which the row then shows only by the avatar's dot (#774).
+	const customLabel = $derived($currentUser && hasStatus ? customStatusLabel($currentUser, $everyEmoji) : "");
+	const statusCase = $derived(current === 2 ? "dnd" : "online");
 	const name = $derived($currentUser?.alias || $currentUser?.username || "");
 	let saving = $state(false);
 
@@ -83,8 +83,8 @@
 				<DropdownMenu.Trigger
 					class={className}
 					aria-label={customLabel
-						? t("status_menu_label_custom", { name, custom: customLabel })
-						: t("status_menu_label", { name, status: current === 2 ? "dnd" : "online" })}
+						? t("status_menu_label_custom", { name, custom: customLabel, status: statusCase })
+						: t("status_menu_label", { name, status: statusCase })}
 				>
 					{@render children()}
 				</DropdownMenu.Trigger>
