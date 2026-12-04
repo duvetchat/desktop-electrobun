@@ -911,9 +911,10 @@
 	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, and the
 	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
 	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
-	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). While the sidebar is
-	     hidden it stays mounted, unseen: its Settings still answers Settings' shortcut and the menu bar's Settings…. -->
-	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
+	     8 px over the field, and under it the 20 px of the strip that says who's typing, #769), and the same 48 px
+	     (ProfileRow.svelte's row, ChatInput.svelte's field). While the sidebar is hidden it stays mounted, unseen: its
+	     Settings still answers Settings' shortcut and the menu bar's Settings…. -->
+	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
 		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
 		     nothing plays. -->
 		<VoiceNoteBar />
