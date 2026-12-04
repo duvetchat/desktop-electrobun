@@ -22,6 +22,7 @@ import {
 	segmentIndex,
 	segmentTitle,
 	spaceIconRadius,
+	wordsFit,
 } from "./recipes";
 
 const classes = (list: string) => list.split(/\s+/);
@@ -274,6 +275,18 @@ describe("the sums", () => {
 		expect(marqueeRun(30, 37.7)).toEqual({ shift: 0, seconds: 0 });
 		// Farther, at 30 px a second over the middle 60% of the run.
 		expect(marqueeRun(127, 37)).toEqual({ shift: 90, seconds: 5 });
+	});
+
+	// #791: at the sidebar's default 288 px the title line leaves the filter's picked option 63 px of words: English's
+	// Spaces take 44, Russian's Пространства 88.
+	test("words fit a box as wide as they are, and not one a layout unit narrower", () => {
+		expect(wordsFit(44, 63)).toBe(true);
+		expect(wordsFit(88, 63)).toBe(false);
+		expect(wordsFit(44.484375, 44.484375)).toBe(true);
+		// A 128th of a pixel: one layout unit on a screen at 200%, which a line's ellipsis takes for an overflow.
+		expect(wordsFit(44.484375, 44.484375 - 1 / 128)).toBe(false);
+		// Sizes the browser reported rounded apart.
+		expect(wordsFit(44.48439, 44.484375)).toBe(true);
 	});
 
 	test("a segmented control's clipped option gives its label whole in its tooltip, over its title", () => {

@@ -209,6 +209,16 @@ export function marqueeRun(words: number, box: number): { shift: number; seconds
 }
 
 /**
+ * Whether words keep all of their width in the box a line gives them, as the sidebar filter's picked option needs to
+ * show them (#791): `words` is their width on one line, `box` the box's. A line that cuts them cuts a layout unit at
+ * least: a 64th of a device pixel in Chromium, so a 128th of a pixel on a screen at 200% (less zoomed in), and a 60th
+ * of a pixel in Firefox. Under a thousandth is the browser rounding the sizes it reports.
+ */
+export function wordsFit(words: number, box: number): boolean {
+	return words - box < 0.001;
+}
+
+/**
  * A segmented control's option's tooltip (#562): its title, if any, and, while its label is clipped, the label whole
  * above it.
  */
