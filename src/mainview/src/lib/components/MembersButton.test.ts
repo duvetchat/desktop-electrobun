@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tags } from "./server-render";
 import type { MemberOnSidebar } from "$lib/types";
+import { iconButtonClass } from "./ui/recipes";
 
 // UserAvatar draws with facehash-sv, whose package names its entry for the "svelte" condition alone, which Bun doesn't read.
 const facehash = await import(join(import.meta.dir, "../../../node_modules/facehash-sv/dist/index.js"));
@@ -59,14 +60,15 @@ test("with a column, the button opens and closes it, pressed while it's open", a
 	expect(open.title).toBe("Hide members");
 	expect(open.type).toBe("button");
 	expect(open["aria-haspopup"]).toBeUndefined();
-	// Pressed, it has the look its popover gives it while open: the accent's tint behind the faces.
-	expect(open.class).toContain("bg-duvet-accent-tint");
+	// Pressed, it has the look its popover gives it while open: the accent's tint behind the icon, as an icon button
+	// that's picked.
+	expect(open.class).toBe(iconButtonClass("md", true));
 
 	layoutPrefs.membersColumn.groups = false;
 	const closed = await membersButton({ column: "groups" });
 	expect(closed["aria-pressed"]).toBe("false");
 	expect(closed.title).toBe("Show members");
-	expect(closed.class).not.toContain("bg-duvet-accent-tint");
+	expect(closed.class).toBe(iconButtonClass("md"));
 	layoutPrefs.membersColumn.groups = true;
 });
 
@@ -80,7 +82,9 @@ test("without a column, the button opens the popover", async () => {
 		expect(button["aria-haspopup"]).toBe("dialog");
 		expect(button["aria-expanded"]).toBe("false");
 		expect(button["aria-pressed"]).toBeUndefined();
-		expect(button.title).toBe("Members");
+		// With no word beside its icon, its tooltip is its name (#776).
+		expect(button.title).toBe("Members, 2 online");
+		expect(button.class).toBe(iconButtonClass("md"));
 	}
 	layoutPrefs.membersColumn.rooms = true;
 	layoutPrefs.membersColumn.groups = true;
@@ -107,13 +111,21 @@ test("the popover keeps no pin: a dialog that a click or Esc elsewhere closes", 
 	expect(button).toContain('role="dialog"');
 });
 
-// The bar's button is the members' icon and the word, not a few of their faces, which read as people to press.
-test("shows the members' icon and the word, and no faces", async () => {
+// The bar's button is the members' icon alone, an icon button the size of the pin's beside it (#776): not the word
+// too, which made it too big for what it does, nor a few of their faces, which read as people to press.
+test("shows the members' icon alone, as the pin's icon button, with no word and no faces", async () => {
 	const button = source("MembersButton.svelte");
-	expect(button).toMatch(
-		/\{#snippet mark\(\)\}\s*<Users size=\{16\} \/>\s*<span>\{t\("people_members_title"\)\}<\/span>/,
-	);
+	expect(button.match(/<Users size=\{16\} \/>/g)).toHaveLength(2);
+	expect(button).not.toMatch(/<span>\{t\("people_members_title"\)\}<\/span>/);
 	expect(button).not.toContain("FaceStack");
-	const drawn = await tags(MembersButton, { channelId: "group-1", members: crew });
-	expect(drawn.some((tag) => tag.name === "img")).toBe(false);
+	// The same recipe as the pin's button, open or not.
+	expect(source("PinnedMessages.svelte")).toMatch(/<Popover\.Trigger class=\{iconButtonClass\("md", open\)\}/);
+	expect(button).toMatch(/<Popover\.Trigger class=\{iconButtonClass\("md", open\)\}/);
+	expect(button).toMatch(/class=\{iconButtonClass\("md", columnOpen\)\}/);
+	for (const column of [undefined, "groups"] as const) {
+		const drawn = await tags(MembersButton, { channelId: "group-1", members: crew, column });
+		expect(drawn.some((tag) => tag.name === "img")).toBe(false);
+		expect(drawn.some((tag) => tag.name === "span")).toBe(false);
+		expect(drawn.filter((tag) => tag.name === "svg")).toHaveLength(1);
+	}
 });
