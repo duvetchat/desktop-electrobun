@@ -428,7 +428,7 @@
 	<div class="relative shrink-0">
 		<UserAvatar src={getAvatarURL(id, avatar)} {name} size={40} />
 		{#if status}
-			<StatusDot {status} class="text-duvet-bg absolute -right-0.5 -bottom-0.5 w-3.5 border-[3px]" />
+			<StatusDot {status} avatar={40} class="text-duvet-bg absolute -right-0.5 -bottom-0.5" />
 		{/if}
 	</div>
 	<div class="flex min-w-0 flex-1 flex-col leading-tight">

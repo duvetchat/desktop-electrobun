@@ -15,6 +15,8 @@ import {
 	monogramSize,
 	OVERLINE,
 	pillClass,
+	PRESENCE_DOT,
+	presenceRing,
 	presenceSize,
 	SCRIM,
 	segmentIndex,
@@ -229,8 +231,14 @@ describe("a menu item", () => {
 });
 
 describe("the sums", () => {
-	test("a presence dot is three tenths of its avatar, 8 px at least", () => {
-		expect([16, 20, 28, 32, 40, 64, 84].map(presenceSize)).toEqual([8, 8, 8, 10, 12, 19, 25]);
+	// #773: the members column's 35 px avatar has a dot 12 px across with its ring, 8 of them colour; every avatar's
+	// dot and ring are a third of it, so the sidebar's, the members column's and the profile row's are the same dot.
+	test("a presence dot and its ring are a third of their avatar, the dot 8 px at least", () => {
+		const sizes = [16, 20, 26, 28, 32, 35, 36, 40, 48, 64, 80, 84];
+		expect(sizes.map(presenceSize)).toEqual([8, 8, 8, 8, 8, 8, 8, 9, 12, 15, 19, 20]);
+		expect(sizes.map(presenceRing)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4]);
+		expect(presenceSize(35) + 2 * presenceRing(35)).toBe(12);
+		expect(Math.min(...sizes.map(presenceSize))).toBe(PRESENCE_DOT);
 	});
 
 	test("a Space icon's corners are 27% of its size", () => {

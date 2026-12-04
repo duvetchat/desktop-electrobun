@@ -45,7 +45,8 @@
 			<StatusDot
 				status={myStatus}
 				mobileOnly={$ownMobileOnly}
-				class="text-duvet-sb-ring absolute -right-0.5 -bottom-0.5 w-3 border-2"
+				avatar={28}
+				class="text-duvet-sb-ring absolute -right-0.5 -bottom-0.5"
 			/>
 		</StatusMenu>
 		<MediaControls collapsed />

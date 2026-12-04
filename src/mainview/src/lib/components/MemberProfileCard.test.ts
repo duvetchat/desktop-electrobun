@@ -8,23 +8,22 @@ const card = readFileSync(join(import.meta.dir, "MemberProfileCard.svelte"), "ut
 
 // The profile card's avatar dot is drawn as every status dot, online in the theme's colour, not in a grey of its own
 // close to offline's (desktop#157, as the popover's in desktop#152).
-test("the profile card's status dot is a StatusDot of the member's status, at its size and with its border", async () => {
+test("the profile card's status dot is a StatusDot of the member's status, sized and ringed for its avatar", async () => {
 	const dot = /<StatusDot\s[^>]*\/>/.exec(card)?.[0] ?? "";
 	expect(dot).toContain("status={member.status}");
 	expect(card).not.toMatch(/member\.status === ["']online["']/);
+	// Sized and ringed as every dot on an 80 px avatar is (#773).
+	expect(dot).toContain("avatar={80}");
 	// What it draws for a member who is online.
-	const [drawn] = await tags(StatusDot, { status: "online", class: /\sclass="([^"]*)"/.exec(dot)?.[1] ?? "" });
+	const [drawn] = await tags(StatusDot, {
+		status: "online",
+		avatar: 80,
+		class: /\sclass="([^"]*)"/.exec(dot)?.[1] ?? "",
+	});
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining([
-			"bg-duvet-alive",
-			"rounded-full",
-			"aspect-square",
-			"w-6",
-			"border-4",
-			"border-current",
-			"text-duvet-bg",
-		]),
+		expect.arrayContaining(["bg-duvet-alive", "rounded-full", "aspect-square", "border-current", "text-duvet-bg"]),
 	);
+	expect(drawn!.attributes.style).toBe("width: 27px; border-width: 4px;");
 });
 
 // For a member connected only from the mobile app, a phone takes the dot's place, as wide and in the same ring (#82).
@@ -34,9 +33,11 @@ test("the profile card draws a phone for a member only on mobile", async () => {
 	const [drawn] = await tags(StatusDot, {
 		status: "online",
 		mobileOnly: true,
+		avatar: 80,
 		class: /\sclass="([^"]*)"/.exec(dot)?.[1] ?? "",
 	});
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining(["aspect-[2/3]", "w-6", "border-4", "border-current", "bg-current", "text-duvet-bg"]),
+		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", "text-duvet-bg"]),
 	);
+	expect(drawn!.attributes.style).toBe("width: 27px; border-width: 4px;");
 });

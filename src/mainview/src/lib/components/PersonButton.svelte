@@ -92,9 +92,8 @@
 				<StatusDot
 					status={member.status}
 					mobileOnly={member.mobile_only}
-					class="{statusClass} absolute -right-0.5 -bottom-0.5 {size === 'lg'
-						? 'w-3.5 border-[3px]'
-						: 'w-2.5 border-2'}"
+					avatar={avatarSize}
+					class="{statusClass} absolute -right-0.5 -bottom-0.5"
 				/>
 			{/if}
 		</div>
