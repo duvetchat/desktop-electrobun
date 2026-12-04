@@ -87,7 +87,8 @@ test("idle and do not disturb count as online, and the label says how many", () 
 });
 
 // #327: the members list mounted every row it had loaded, a whole Space's once scrolled through. It mounts the rows in
-// view now, with some more on each side: rows are MEMBER_ROW px, each group under a GROUP_HEADING px heading.
+// view now, with some more on each side: rows are MEMBER_ROW px apart (#770: a row and the gap below it), each group
+// under a GROUP_HEADING px heading.
 describe("shownRows", () => {
 	test("the rows in view and the overscan on each side, for one group", () => {
 		expect(shownRows([1000], 0, 600, 10)).toEqual([[0, Math.ceil((600 - GROUP_HEADING) / MEMBER_ROW) + 10]]);

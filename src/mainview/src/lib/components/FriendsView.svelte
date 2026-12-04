@@ -74,7 +74,7 @@
 		rememberFriendStatuses,
 	} from "$lib/api/ws/connection";
 	import { friendMember, friendUser } from "$lib/friends";
-	import { newConversation } from "$lib/groups";
+	import { newConversation, pickFriend, startsDirectMessage, type NewChatKind } from "$lib/groups";
 	import { userStatusToString, type MemberOnSidebar } from "$lib/types";
 	import Rich from "$lib/components/Rich.svelte";
 	import { t, type MessageKey } from "$lib/i18n";
@@ -83,12 +83,16 @@
 	let {
 		activeConversationId = $bindable<string | null>(null),
 		showGroupModal = $bindable(false),
+		newChatKind = "group",
 		tab: activeTab = $bindable<FriendsTab>("friends"),
 		onOpenConversation,
 		onOpenMessage,
 	}: {
 		activeConversationId?: string | null;
 		showGroupModal?: boolean;
+		/** What the new group dialog opens for: a group, or a direct message with one friend (the Create chooser's Chat,
+		 * #771). The page sets it each time it opens the dialog. */
+		newChatKind?: NewChatKind;
 		/** What the page shows: a list, or Add friend. */
 		tab?: FriendsTab;
 		/** Opens a conversation somewhere else (a tab in a pane); without it, it opens here. */
@@ -188,13 +192,12 @@
 	let groupRefusal = $state<MessageKey | null>(null);
 
 	function toggleFriend(uid: string) {
-		const next = new Set(selectedFriendIds);
-		if (next.has(uid)) next.delete(uid);
-		else next.add(uid);
-		selectedFriendIds = next;
+		selectedFriendIds = pickFriend(selectedFriendIds, uid, newChatKind);
 		groupError = "";
 		groupRefusal = null;
 	}
+	// The dialog's title and button say a chat while it starts one: opened for a chat, or a group's with one friend.
+	const startsChat = $derived(startsDirectMessage(newChatKind, selectedFriendIds.size));
 
 	function closeGroupModal() {
 		showGroupModal = false;
@@ -380,7 +383,7 @@
 	async function handleCreateGroup() {
 		groupError = "";
 		groupRefusal = null;
-		const plan = newConversation(selectedFriendIds, groupName);
+		const plan = newConversation(selectedFriendIds, groupName, newChatKind);
 		if (plan.kind === "refused") {
 			groupRefusal = plan.why;
 			return;
@@ -852,7 +855,8 @@
 </div>
 
 <!-- New chat opens over whatever is on screen: a sheet, in the page's body, as the friends list that holds it is
-     hidden while a chat shows (#206). -->
+     hidden while a chat shows (#206). It opens for a group, or, from the Create chooser's Chat, for a direct message:
+     one friend, picked as a press on another moves the pick (#771). -->
 <Sheet
 	bind:open={
 		() => showGroupModal,
@@ -860,7 +864,7 @@
 			if (!v) closeGroupModal();
 		}
 	}
-	title={selectedFriendIds.size === 1 ? t("people_new_chat_title") : t("people_new_group_title")}
+	title={startsChat ? t("people_new_chat_title") : t("people_new_group_title")}
 	class="max-w-[420px]"
 >
 	<div class="flex min-h-0 flex-col gap-1.5">
@@ -898,18 +902,21 @@
 		</div>
 	</div>
 	<!-- A name only for a group: one friend picked opens the DM with them. Its place is kept while it's hidden, so that
-	     it showing doesn't move the row the pointer is about to click. -->
-	<div class="flex flex-col gap-1.5 {selectedFriendIds.size > 1 ? '' : 'invisible'}">
-		<label for="group-name" class={FIELD_LABEL}>{t("people_new_group_name")}</label>
-		<input
-			id="group-name"
-			class={fieldClass()}
-			type="text"
-			placeholder={t("people_new_group_name_placeholder")}
-			disabled={selectedFriendIds.size <= 1}
-			bind:value={groupName}
-		/>
-	</div>
+	     it showing doesn't move the row the pointer is about to click. Opened for a chat, which takes one friend, the
+	     dialog has none (#771). -->
+	{#if newChatKind === "group"}
+		<div class="flex flex-col gap-1.5 {selectedFriendIds.size > 1 ? '' : 'invisible'}">
+			<label for="group-name" class={FIELD_LABEL}>{t("people_new_group_name")}</label>
+			<input
+				id="group-name"
+				class={fieldClass()}
+				type="text"
+				placeholder={t("people_new_group_name_placeholder")}
+				disabled={selectedFriendIds.size <= 1}
+				bind:value={groupName}
+			/>
+		</div>
+	{/if}
 	{#if groupRefusal || groupError}
 		<p class={ERROR_NOTE} role="alert">{groupRefusal ? t(groupRefusal) : groupError}</p>
 	{/if}
@@ -917,7 +924,7 @@
 		<span></span>
 		<button type="button" class={buttonClass("quiet")} onclick={closeGroupModal}>{t("dialog_cancel")}</button>
 		<button type="button" class={buttonClass("primary")} onclick={handleCreateGroup}>
-			{selectedFriendIds.size === 1 ? t("people_new_chat_start") : t("people_new_group_create")}
+			{startsChat ? t("people_new_chat_start") : t("people_new_group_create")}
 		</button>
 	{/snippet}
 </Sheet>

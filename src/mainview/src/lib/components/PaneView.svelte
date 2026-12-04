@@ -81,8 +81,6 @@
 		X as XIcon,
 	} from "@lucide/svelte";
 	import { getAvatarURL } from "$lib/common/common";
-	import { typingNow } from "$lib/stores.svelte";
-	import { typingSentence } from "$lib/typing";
 	import { t } from "$lib/i18n";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import IconButton from "$lib/components/ui/IconButton.svelte";
@@ -1150,12 +1148,11 @@
 				}
 			: null,
 	);
-	// The line under the name: who's typing there, else a room's Space and what the room is for, or a conversation's
-	// kind.
+	// The line under the name: a room's Space and what the room is for, or a conversation's kind (a group's, how many
+	// are in it). It never says who's typing: the strip under the message box does (TypingIndicator), and the header
+	// stays as it is while people type (#769, #778).
 	const activeTabLine = $derived.by(() => {
 		if (!activeTab) return null;
-		const typing = typingSentence($typingNow[activeTab.channelId]);
-		if (typing) return typing;
 		if (activeConversation) {
 			if (activeConversation.type !== 2) return t("shell_chat_kind_dm");
 			return t("shell_group_members", { count: activeConversation.members.length });

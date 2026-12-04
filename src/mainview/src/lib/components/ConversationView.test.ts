@@ -119,7 +119,7 @@ test("only pages a view fetched make its list worth keeping: the newest page, a 
 
 test("the new group dialog goes by what's picked: one friend's DM, or a group", () => {
 	const friends = source("FriendsView.svelte");
-	expect(friends).toContain("const plan = newConversation(selectedFriendIds, groupName);");
+	expect(friends).toContain("const plan = newConversation(selectedFriendIds, groupName, newChatKind);");
 	expect(friends).toContain(
 		'plan.kind === "dm" ? await createDM(plan.userId) : await createGroup(plan.name, plan.userIds)',
 	);
@@ -128,9 +128,10 @@ test("the new group dialog goes by what's picked: one friend's DM, or a group", 
 		/<div class="[^"]*\{selectedFriendIds\.size > 1 \? '' : 'invisible'\}">\s*<label for="group-name"/,
 	);
 	expect(friends).toContain("disabled={selectedFriendIds.size <= 1}");
-	expect(friends).toContain('selectedFriendIds.size === 1 ? t("people_new_chat_start") : t("people_new_group_create")');
+	// One friend picked, or the dialog opened for a chat (#771, lib/groups.ts: startsDirectMessage), starts a chat.
+	expect(friends).toContain('startsChat ? t("people_new_chat_start") : t("people_new_group_create")');
 	// What it refused is about the picks before this one.
-	expect(friends).toMatch(/selectedFriendIds = next;\s*groupError = "";/);
+	expect(friends).toMatch(/selectedFriendIds = pickFriend\(selectedFriendIds, uid, newChatKind\);\s*groupError = "";/);
 });
 
 test("the prompt is ready to type, and Enter doesn't go on to press what opened it", () => {

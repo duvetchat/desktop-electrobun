@@ -1417,11 +1417,13 @@
 	<!-- Hidden file input -->
 	<input bind:this={fileInputEl} type="file" multiple class="hidden" onchange={handleFileSelect} />
 
-	<!-- The field. Its ring shows the focus, as the text inside it has no outline of its own. With one line it is 48 px
-	     tall, as the profile row it stands beside across the sidebar's edge (ProfileRow.svelte): a line of its text
-	     (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with 7. -->
+	<!-- The field. It shows no mark of the focus: its edges look the same whether or not it has it, and the caret alone
+	     says where the focus is (#769). The text inside it has no outline either; its buttons keep the app's own on the
+	     keyboard's focus. With one line it is 48 px tall, as the profile row it stands beside across the sidebar's edge
+	     (ProfileRow.svelte): a line of its text (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with
+	     7. -->
 	<div
-		class="bg-duvet-card pointer-events-auto flex min-h-12 rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] transition-shadow duration-150 focus-within:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] motion-reduce:transition-none {recording
+		class="bg-duvet-card pointer-events-auto flex min-h-12 rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] {recording
 			? 'items-center gap-2'
 			: 'items-end'}"
 	>
