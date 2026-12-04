@@ -3,8 +3,8 @@
 	import { t } from "$lib/i18n";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 
-	// Friends' menu, on its row in the spaces column and its button on the folded edge (#753): Open, as their click does,
-	// the Friends page's own Add friend, and New chat, the button over the sidebar's search.
+	// Friends' menu, on its row in the spaces column (#753): Open, as their click does, the Friends page's own Add
+	// friend, and New group, the new group dialog, which the sidebar's Create chooser opens as its Group (#771).
 	let {
 		onOpen,
 		onAddFriend = undefined,

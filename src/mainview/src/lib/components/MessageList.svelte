@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { isSticker, onlySticker } from "$lib/default-stickers";
 	import { hasPermission, mentionableRooms, Permission } from "$lib/permissions";
-	import { onDestroy, onMount, tick, type Snippet } from "svelte";
+	import { onDestroy, onMount, tick, untrack, type Snippet } from "svelte";
+	import { SvelteSet } from "svelte/reactivity";
 	import {
 		ArrowDown as ArrowDownIcon,
 		Copy as CopyIcon,
@@ -58,7 +59,7 @@
 		ownCallsRinging,
 	} from "$lib/stores.svelte";
 	import { toggleReaction } from "$lib/api/reactions";
-	import { arrival, arrivalAction, listEnd } from "$lib/arrivals";
+	import { arrival, arrivalAction, listEnd, rowFades } from "$lib/arrivals";
 	import { callNotice } from "$lib/call-notices";
 	import { copyCode } from "$lib/code-copy";
 	import { t } from "$lib/i18n";
@@ -876,6 +877,31 @@
 	// The dividers this visit has scrolled to: one placed later in it (new messages while away from the
 	// bottom) is scrolled to once.
 	let scrolledUnreadIds = new Set<string>();
+	// Whether the list is on screen, as its size last said (the friends view hides it).
+	let listShown = false;
+
+	// ── The fade of what comes (#781) ──────────────────────────────────────────
+	// A message that comes while the list is on screen fades up into its place (lib/arrivals.ts): someone's, or the
+	// user's own as they send it. Its row fades whatever its kind (a notice, a flat row, a bubble's), and a new day's
+	// label over it with it; a Prism bubble's light comes on after, 250 ms after its bubble (app.css). The rows fading,
+	// each for its fade's 180 ms with time to spare: past that, a row drawn anew (the other layout picked, the list shown
+	// again) would fade again.
+	const FADE_KEPT_MS = 500;
+	const fadeRows = rowFades();
+	const fading = new SvelteSet<string>();
+	// Before the rows are drawn, so that a row fades as it's first drawn. Only while the visit is settled: placed, on
+	// screen, and at the chat's bottom rather than on a jump's pages, where what comes below is a page of history.
+	$effect.pre(() => {
+		const settled = placedFor === channelId && scrollUnlocked && listShown && !newerBelow && !hasMoreMessagesBelow;
+		const fresh = fadeRows(channelId, messages, settled);
+		if (fresh.length === 0) return;
+		untrack(() => {
+			for (const id of fresh) fading.add(id);
+		});
+		setTimeout(() => {
+			for (const id of fresh) fading.delete(id);
+		}, FADE_KEPT_MS);
+	});
 
 	function startVisit() {
 		farFromBottom = false;
@@ -976,10 +1002,12 @@
 		placeVisit();
 	});
 
-	// The list showing again is a visit too; while hidden, it's at the bottom of nothing anyone sees.
+	// The list showing again is a visit too; while hidden, it's at the bottom of nothing anyone sees, and a row's fade
+	// that ran when it hid doesn't run as it shows again.
 	$effect(() => {
 		const el = scrollEl;
 		let shown = el.clientHeight > 0;
+		listShown = shown;
 		const observer = new ResizeObserver(() => {
 			const showing = el.clientHeight > 0;
 			if (showing && !shown) {
@@ -988,8 +1016,10 @@
 			} else if (!showing && shown) {
 				isAtBottom = false;
 				wasAtBottom = false;
+				fading.clear();
 			}
 			shown = showing;
+			listShown = showing;
 		});
 		observer.observe(el);
 		return () => observer.disconnect();
@@ -1226,10 +1256,10 @@
 
 <!-- The list keeps to its bottom (flex-col-reverse, around one column of the rows in their order) while pictures, fonts
      and the message box settle, and its newest message clears the glass message box over its foot by the box's height
-     (--composer-h, which Chat sets), plus the 24 px where who's typing shows. A pane's header that floats over the list
-     says how tall it is (--pane-header-h). The space under the newest message is the list's padding, not that message's
-     margin: a margin that changes when another message comes below it stops the browser from keeping the reader's place
-     (scroll anchoring). -->
+     (--composer-h, which Chat sets), plus 14 px. Who's typing shows inside the box's height, under its field (#769),
+     so it needs no room here. A pane's header that floats over the list says how tall it is (--pane-header-h). The
+     space under the newest message is the list's padding, not that message's margin: a margin that changes when
+     another message comes below it stops the browser from keeping the reader's place (scroll anchoring). -->
 <!-- Its mouse handlers only follow the pointer's row, for that row's hover bar (hoverRow), as :hover did, and its
      focus and key handlers the keyboard's (focusRow, rowKeys); its
      right-click opens the one menu of the list, for the message or the avatar under the pointer (pickMenu). -->
@@ -1244,7 +1274,7 @@
 			{...props}
 			bind:this={scrollEl}
 			style:--composer-h={composerH}
-			class="@container flex flex-1 flex-col-reverse overflow-x-clip overflow-y-auto overscroll-contain pt-[calc(var(--pane-header-h,0px)+16px)] pb-[calc(var(--composer-h,70px)+24px)] {flat
+			class="@container flex flex-1 flex-col-reverse overflow-x-clip overflow-y-auto overscroll-contain pt-[calc(var(--pane-header-h,0px)+16px)] pb-[calc(var(--composer-h,76px)+14px)] {flat
 				? 'px-[calc(var(--duvet-pad-x)-8px)]'
 				: 'px-(--duvet-pad-x)'}"
 			onscroll={handleScroll}
@@ -1339,6 +1369,7 @@
 							!!$currentUser &&
 							editingMessageId !== message.id}
 						{@const cursorOn = keyboard.cursor === message.id}
+						{@const fadeIn = fading.has(message.id) ? "animate-message-in" : ""}
 						{@const shareLine =
 							message.type === MessageType.HistoryShare && message.history_share
 								? sharedLine(message.author_name, message.history_share, $currentUser?.id, memberName)
@@ -1361,7 +1392,7 @@
 							     hairlines, as the unread divider; bubbles, more minimal, show the day alone. -->
 							<div
 								data-day-separator
-								class="text-duvet-ink2 pointer-events-none mt-[18px] mb-2 flex items-center justify-center gap-3 text-[11.5px] leading-none font-semibold tracking-[0.01em] select-none"
+								class="text-duvet-ink2 pointer-events-none mt-[18px] mb-2 flex items-center justify-center gap-3 text-[11.5px] leading-none font-semibold tracking-[0.01em] select-none {fadeIn}"
 							>
 								{#if flat}<div data-day-rule class="bg-duvet-line h-px flex-1"></div>{/if}
 								<span class="shrink-0 whitespace-nowrap">{dayLabel(message.created_at, now)}</span>
@@ -1378,7 +1409,7 @@
 								tabindex={tabStopId === message.id ? 0 : -1}
 								class="group/row text-duvet-ink2 relative my-3 flex flex-wrap items-center justify-center gap-1.5 rounded-xl px-10 py-1 text-[12.5px] leading-[1.3] {isHighlighted
 									? 'bg-duvet-accent-tint'
-									: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''}"
+									: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''} {fadeIn}"
 							>
 								{#if callLine?.missed}
 									<!-- Red for a call the user missed -->
@@ -1439,7 +1470,7 @@
 												: PRISM_WASH_RUN
 											: 'hover:bg-duvet-hover-soft'} {isPending && !isFailed
 									? 'pointer-events-none opacity-50'
-									: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''}"
+									: ''} {cursorOn ? 'outline-duvet-accent outline-2 -outline-offset-2' : ''} {fadeIn}"
 							>
 								{@render cursorHint(message, mine, isPending || ephemeral)}
 								<div class="min-w-0">
@@ -1504,7 +1535,7 @@
 									? 'items-end'
 									: 'items-start'} {shape.first ? 'mt-2.5' : ''} {isPending && !isFailed
 									? 'pointer-events-none opacity-50'
-									: ''} {cursorOn ? 'outline-duvet-accent outline-2 outline-offset-2' : ''}"
+									: ''} {cursorOn ? 'outline-duvet-accent outline-2 outline-offset-2' : ''} {fadeIn}"
 							>
 								{@render cursorHint(message, mine, isPending || ephemeral)}
 								<div class="flex w-full items-end gap-2 {mine ? 'flex-row-reverse' : ''}">
@@ -1615,7 +1646,7 @@
 	<button
 		type="button"
 		style:--composer-h={composerH}
-		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,70px)+12px)] z-5 grid size-10 place-items-center rounded-full"
+		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
 		title={t("chat_jump_newest")}
 		aria-label={unreadCount > 0 ? t("chat_jump_newest_count", { count: unreadCount }) : t("chat_jump_newest")}
 		onclick={jumpToNewest}

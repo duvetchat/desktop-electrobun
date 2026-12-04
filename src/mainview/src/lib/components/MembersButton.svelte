@@ -11,14 +11,16 @@
 	import { ensureMembers } from "$lib/stores/member-pages.svelte";
 	import { spaceMembers } from "$lib/components/MemberList.svelte";
 	import MembersPanel from "$lib/components/MembersPanel.svelte";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { GLASS, iconButtonClass } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 
-	// The members of a room, or of a group, in a pane's bar: the members' icon and the word, where a few of their faces
-	// were, which read as people to press rather than as the list's button. Beside a Space's text room or a group, in a
-	// pane with room for it, it opens and closes the members column at the pane's right (#409); anywhere else (a voice
-	// room, a DM, a narrow pane) it opens the member list in a popover. Either way the button loads the Space's first
-	// page of members as soon as it shows, for the count its name says and the list it opens.
+	// The members of a room, or of a group, in a pane's bar: the members' icon alone, an icon button the size and look
+	// of the pin's beside it. It had the word too, which made it too big a button for what it does (#776), and a few of
+	// the members' faces before that, which read as people to press rather than as the list's button. Its name and its
+	// tooltip say what it is. Beside a Space's text room or a group, in a pane with room for it, it opens and closes the
+	// members column at the pane's right (#409); anywhere else (a voice room, a DM, a narrow pane) it opens the member
+	// list in a popover. Either way the button loads the Space's first page of members as soon as it shows, for the
+	// count its name says and the list it opens.
 	let {
 		space = null,
 		channelId,
@@ -86,36 +88,26 @@
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
 	});
-
-	const buttonClass =
-		"hover:bg-duvet-hover text-duvet-ink2 flex h-[30px] shrink-0 items-center gap-1.5 rounded-tile pr-[9px] pl-[7px] text-[12.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none";
 </script>
 
-{#snippet mark()}
-	<Users size={16} />
-	<span>{t("people_members_title")}</span>
-{/snippet}
-
 {#if column}
-	<!-- Pressed while the column is open, with the look its popover gives it while open. -->
+	<!-- Pressed while the column is open, with the look its popover gives it while open. Its tooltip says what a press
+	     does: shows the members, or hides them. -->
 	<button
 		type="button"
-		class="{buttonClass} {columnOpen ? 'bg-duvet-accent-tint' : ''}"
+		class={iconButtonClass("md", columnOpen)}
 		aria-label={membersLabel(online)}
 		aria-pressed={columnOpen}
 		title={columnOpen ? t("people_members_hide") : t("people_members_show")}
 		onclick={toggleColumn}
 	>
-		{@render mark()}
+		<Users size={16} />
 	</button>
 {:else}
 	<Popover.Root bind:open>
-		<Popover.Trigger
-			class="{buttonClass} {open ? 'bg-duvet-accent-tint' : ''}"
-			aria-label={membersLabel(online)}
-			title={t("people_members_title")}
-		>
-			{@render mark()}
+		<!-- Its tooltip is its name, as the pin's is: with no word beside the icon, it says what the button is. -->
+		<Popover.Trigger class={iconButtonClass("md", open)} aria-label={membersLabel(online)} title={membersLabel(online)}>
+			<Users size={16} />
 		</Popover.Trigger>
 		<Popover.Portal>
 			{#if layer}

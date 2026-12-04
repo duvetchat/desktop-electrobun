@@ -37,7 +37,7 @@ describe("the focus outline", () => {
 			if (isCode(text) && /(?<![\w:-])outline-none(?![\w-])/.test(text) && !mark.test(text))
 				bare.set(file, (bare.get(file) ?? 0) + 1);
 		expect(Object.fromEntries(bare)).toEqual({
-			// The message box, whose wrapper draws the ring (focus-within); the pickers' popover, a panel.
+			// The message box, whose caret alone marks the focus (#769); the pickers' popover, a panel.
 			"lib/components/ChatInput.svelte": 2,
 			// A command's card, which takes the focus only to hold its keys (tabindex -1).
 			"lib/components/CommandOptions.svelte": 1,
@@ -50,9 +50,6 @@ describe("the focus outline", () => {
 			"lib/components/MembersButton.svelte": 1,
 			"lib/components/MessageSearch.svelte": 1,
 			"lib/components/PinnedMessages.svelte": 1,
-			// The profile row's voice panel takes the focus itself as it opens (tabindex -1): on its first button, the
-			// button's tooltip would open over the panel.
-			"lib/components/ProfileControls.svelte": 1,
 			"lib/components/ui/Dialog.svelte": 1,
 			"lib/components/ui/Popover.svelte": 1,
 			"lib/components/ui/Sheet.svelte": 1,
@@ -96,14 +93,23 @@ describe("the focus outline", () => {
 	});
 
 	test("a field whose wrapper draws its ring has a wrapper that does", () => {
-		for (const file of [
-			"lib/components/ChatInput.svelte",
-			"lib/components/PickerSearch.svelte",
-			"lib/components/InviteModal.svelte",
-		]) {
+		for (const file of ["lib/components/PickerSearch.svelte", "lib/components/InviteModal.svelte"]) {
 			const source = sources.find((s) => s.file === file)!.source;
 			expect(source, file).toMatch(/focus-within:shadow-\[[^\]\s]*var\(--duvet-accent\)/);
 		}
+	});
+
+	// #769: the message box shows no mark of the focus: no ring, line or outline comes on as it takes it, and its
+	// caret alone says where the focus is. Its buttons keep the app's outline on the keyboard's focus, as every other
+	// control does.
+	test("is not on the message box, whose caret alone marks the focus", () => {
+		const box = sources.find((s) => s.file === "lib/components/ChatInput.svelte")!.source;
+		const field = /<!-- The field\.[\s\S]*?-->\s*<div\s+class="([^"]*)"/.exec(box)?.[1] ?? "";
+		expect(field).toContain("shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)]");
+		expect(field).not.toMatch(/(?:focus|focus-visible|focus-within):/);
+		const text = /contenteditable="true"[\s\S]*?class="([^"]*)"/.exec(box)?.[1]?.split(/\s+/) ?? [];
+		expect(text).toEqual(expect.arrayContaining(["focus-override", "outline-none", "caret-duvet-ink"]));
+		expect(text.filter((name) => /^(?:focus|focus-visible|focus-within):/.test(name))).toEqual([]);
 	});
 });
 

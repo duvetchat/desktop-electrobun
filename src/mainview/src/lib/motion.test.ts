@@ -44,6 +44,8 @@ describe("the redesign's animations", () => {
 			"--animate-toast-in": `sheet-in 0.3s ${OVERSHOOT}`,
 			"--animate-win-in": `win-in 0.32s ${OVERSHOOT}`,
 			"--animate-fade-up": `fade-up 0.25s ${DECELERATE}`,
+			// Subtle, as the hover bar's rise (#781): 4 px and 180 ms.
+			"--animate-message-in": `message-in 0.18s ${DECELERATE}`,
 			"--animate-scrim-in": "fade-in 0.18s ease",
 			"--animate-tip-in": "fade-in 0.12s ease",
 			"--animate-notice-in": `notice-in 0.45s ${OVERSHOOT}`,
@@ -70,11 +72,18 @@ describe("the redesign's animations", () => {
 	// What arrives starts from its hidden state and ends as the element is styled: no keyframes of an arrival has a
 	// `to`, so nothing is left transformed, and an element whose animation is turned off is simply there.
 	test("what arrives ends as it is styled", () => {
-		for (const keyframes of ["pop", "float-in", "sheet-in", "win-in", "fade-up", "notice-in"]) {
+		for (const keyframes of ["pop", "float-in", "sheet-in", "win-in", "fade-up", "message-in", "notice-in"]) {
 			const body = new RegExp(`@keyframes ${keyframes} \\{([\\s\\S]*?)\\n\\t\\}`).exec(css)?.[1] ?? "";
 			expect(body, keyframes).toContain("from {");
 			expect(body, keyframes).not.toMatch(/\bto \{|100% \{/);
 		}
+	});
+
+	// A message that comes while its chat is open (#781) is to be subtle: it fades in from 4 px below, no further.
+	test("a message that comes rises 4 px as it fades in", () => {
+		const body = /@keyframes message-in \{([\s\S]*?)\n\t\}/.exec(css)?.[1] ?? "";
+		expect(body).toContain("opacity: 0;");
+		expect(body).toContain("translate: 0 4px;");
 	});
 });
 

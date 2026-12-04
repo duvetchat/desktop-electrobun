@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "svelte/server";
 // oxlint-disable-next-line import/no-unassigned-import -- it has Bun load .svelte files compiled for the server
@@ -84,6 +84,7 @@ describe("the quiet Spaces' row", () => {
 				onFriendsSelect: () => {},
 				onConversationSelect: () => {},
 				onNewGroup: () => {},
+				onNewChat: () => {},
 				onOpenSwitcher: () => {},
 				onFriend: () => {},
 			},
@@ -137,6 +138,7 @@ describe("a Space's categories", () => {
 				onFriendsSelect: () => {},
 				onConversationSelect: () => {},
 				onNewGroup: () => {},
+				onNewChat: () => {},
 				onOpenSwitcher: () => {},
 				onFriend: () => {},
 			},
@@ -211,36 +213,87 @@ test("a room's settings and a category's edit and new room show under the pointe
 	);
 });
 
-// New chat is a button of its own over the search field, with its words, where the title line had its icon among
-// others: the title line's room goes to the sidebar's filter.
-test("New chat is a button over the search field, not an icon in the title line", () => {
-	const at = nav.indexOf("data-new-chat");
-	const button = nav.slice(nav.lastIndexOf("<button", at), nav.indexOf("</button>", at));
-	expect(button).toContain("onclick={onNewGroup}");
-	expect(button).toContain('{t("shell_new_chat")}</span>');
-	expect(button).toContain("<SquarePenIcon");
-	expect(at).toBeLessThan(nav.indexOf('{t("shell_search_or_jump")}'));
-	const titleLine = nav.slice(nav.indexOf("<!-- The sidebar's half of the window's title line"), at);
-	expect(titleLine).not.toContain("shell_new_chat");
+// #771: the New group button (#767's name for New chat) took a row of its own over the search field. Create takes its
+// place in the title line, an icon beside the All · Chats · Spaces switch, as the row's other icons are, and the search
+// field moves up under it.
+describe("Create", () => {
+	const titleLine = nav.slice(
+		nav.indexOf("<!-- The sidebar's half of the window's title line"),
+		nav.indexOf("<!-- The search field (S-04)"),
+	);
+
+	test("is an icon button in the title line, before the filter, with its shortcut in its tooltip", () => {
+		const actions = titleLine.slice(titleLine.indexOf('<div class="titlebar-actions'));
+		const create = actions.slice(actions.indexOf('<Tooltip text={t("shell_create")}'), actions.indexOf("</Tooltip>"));
+		expect(create).toContain('<Tooltip text={t("shell_create")} keys={createKeys}>');
+		expect(create).toMatch(/<IconButton\s+\{\.\.\.props\}\s+label=\{t\("shell_create"\)\}/);
+		expect(create).toContain('aria-haspopup="dialog"');
+		expect(create).toContain('aria-keyshortcuts={createKeys ? (mac ? "Meta+N" : "Control+N") : undefined}');
+		expect(create).toContain("<SquarePenIcon size={16} />");
+		expect(actions.indexOf('t("shell_create")')).toBeLessThan(actions.indexOf("<SidebarFilterSwitch"));
+		// Its press keeps the button, which has the focus back as the chooser closes.
+		expect(create).toMatch(/onclick=\{\(e\) => \{\s*createOpener = e\.currentTarget;\s*createOpen = true;\s*\}\}/);
+	});
+
+	test("leaves nothing over the search field: New group's button is gone", () => {
+		expect(nav).not.toContain("data-new-chat");
+		expect(nav).not.toContain("shell_new_chat");
+		const head = nav.slice(nav.indexOf("<!-- The search field (S-04)"), nav.indexOf("<!-- The Now section sits"));
+		expect(head.match(/<button\b/g)).toHaveLength(1);
+		expect(head).toContain("onclick={onOpenSwitcher}");
+	});
+
+	test("opens the chooser, which routes each choice into the dialog that makes it", () => {
+		expect(nav).toContain("<CreateChooser bind:open={createOpen} bind:opener={createOpener} onPick={createWhat} />");
+		expect(nav).toMatch(
+			/function createWhat\(choice: CreateChoice\) \{\s*if \(choice === "chat"\) onNewChat\(\);\s*else if \(choice === "group"\) onNewGroup\(\);\s*else showAddSpace = true;\s*\}/,
+		);
+		// The Spaces' head keeps its + as a shortcut to the same Add a Space.
+		expect(nav.match(/onclick=\{\(\) => \(showAddSpace = true\)\}/g)?.length).toBeGreaterThanOrEqual(2);
+	});
+
+	test("is drawn, named, and the shortcut's keys are the page's", () => {
+		const { body } = render(SpaceNav, {
+			props: {
+				guilds: [],
+				createKeys: "⌘N",
+				onSpaceSelect: () => {},
+				onRoomSelect: () => {},
+				onFriendsSelect: () => {},
+				onConversationSelect: () => {},
+				onNewGroup: () => {},
+				onNewChat: () => {},
+				onOpenSwitcher: () => {},
+				onFriend: () => {},
+			},
+		});
+		expect(body).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*data-create="true"[^>]*aria-label="Create"/);
+		expect(body).not.toContain("New chat");
+		expect(body).not.toContain("New group");
+		const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
+		const spaceNav = page.slice(page.indexOf("<SpaceNav"), page.indexOf("/>", page.indexOf("<SpaceNav")));
+		expect(spaceNav).toContain("createKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.create) : undefined}");
+		expect(spaceNav).toMatch(/\sbind:createOpen\s/);
+	});
 });
 
-// The All · Chats · Spaces switch stays, in the sidebar's half of the title line, where Call history and New chat were.
-// The line has little room: the picked option shows its words, the others their icon, named for a screen reader and
-// by their tooltip. The dot for an unread side that isn't listed goes with it.
+// The All · Chats · Spaces switch stays, in the sidebar's half of the title line, where Call history and New chat were,
+// with Create beside it (#771). The line has little room: the picked option shows its words, the others their icon,
+// named for a screen reader and by their tooltip. The dot for an unread side that isn't listed goes with it.
 describe("the sidebar's filter", () => {
 	const filter = readFileSync(join(import.meta.dir, "SidebarFilterSwitch.svelte"), "utf8");
 
 	test("is in the title line, among its actions, before Hide sidebar", () => {
 		const titleLine = nav.slice(
 			nav.indexOf("<!-- The sidebar's half of the window's title line"),
-			nav.indexOf("data-new-chat"),
+			nav.indexOf("<!-- The search field (S-04)"),
 		);
 		const actions = titleLine.slice(titleLine.indexOf('<div class="titlebar-actions'));
 		expect(actions).toMatch(
 			/<SidebarFilterSwitch options=\{filterOptions\} bind:value=\{sidebar\.filter\} label=\{t\("shell_sidebar_filter"\)\} \/>/,
 		);
 		expect(actions.indexOf("<SidebarFilterSwitch")).toBeLessThan(actions.indexOf('t("shell_hide_sidebar")'));
-		// Its room can shrink, so a narrow sidebar clips the picked option's words rather than the line.
+		// Its room can shrink, so a narrow sidebar takes room from the picked option's words rather than the line.
 		expect(actions).toMatch(/^<div class="titlebar-actions flex min-w-0 shrink /);
 		expect(nav).not.toContain("<Segmented");
 	});
@@ -248,8 +301,21 @@ describe("the sidebar's filter", () => {
 	test("shows the picked option's words, and the others' icons, named", () => {
 		expect(filter).toContain("aria-label={dot ? `${option.label}, ${dot}` : option.label}");
 		expect(filter).toContain("title={option.title}");
-		expect(filter).toContain('{#if picked}<span class="min-w-0 truncate">{option.label}</span>{/if}');
+		expect(filter).toContain(
+			'{#if picked}<span class="min-w-0 truncate @max-[264px]/title:hidden">{option.label}</span>{/if}',
+		);
 		expect(filter).toContain("<RadioGroup.Root");
+	});
+
+	// Beside Create, a sidebar under 272 px left the picked option's words a letter or two (#771): there it's its icon
+	// alone, as wide as the others. The title line is the container, whose 264 px are the sidebar's 272 inside its
+	// 8 px of padding.
+	test("in a narrow sidebar, shows the picked option as its icon alone", () => {
+		expect(nav).toContain('<div class="@container/title flex h-[52px] shrink-0 items-center gap-px pr-2">');
+		const picked = filter.slice(filter.indexOf("'bg-duvet-seg-thumb"), filter.indexOf("'text-duvet-ink2"));
+		for (const narrow of ["w-[30px]", "shrink-0", "justify-center", "px-0"]) {
+			expect(picked).toContain(`@max-[264px]/title:${narrow}`);
+		}
 	});
 
 	test("marks the side that isn't listed while something there is unread", () => {
@@ -261,28 +327,36 @@ describe("the sidebar's filter", () => {
 });
 
 // The profile row is the last of the sidebar's foot, and stands beside the message box across the column's edge as
-// its equal: the same line over each, the same room over and under (8 px and 14 px), and the same 48 px.
+// its equal: the same line over each, the same room over and under, and the same 48 px. Under the message box's field
+// the room is the strip that says who's typing (#769), 20 px whether or not anyone types, as the bar has no padding of
+// its own there: the foot keeps 20 px under the row, so the field and the row stay level.
 test("the profile row is the foot's last row, level with the message box", () => {
 	const foot = nav.slice(nav.indexOf("<!-- The sidebar's bottom (S-07)"), nav.indexOf("</nav>"));
 	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
 	expect(order.every((at) => at !== -1)).toBe(true);
 	expect(order).toEqual([...order].sort((x, y) => x - y));
-	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*\{\/if\}\s*<\/div>$/);
+	expect(foot.trimEnd()).toMatch(/<ProfileRow \/>\s*<\/div>$/);
 	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
 	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
 	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
 	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
 	for (const bar of [footBar, chatBar]) {
-		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
+		expect(bar).toContain("pt-2");
 		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
 	}
+	// Under the row, 20 px of padding; under the field, the bar's last row, the strip of 20 px, and no padding.
+	expect(footBar).toContain("pb-5");
+	expect(chatBar.filter((each) => /^(pb|py|p)-/.test(each))).toEqual([]);
+	const bar = chat.slice(chat.indexOf("bind:this={composerEl}"), chat.indexOf("<!-- Over a message box"));
+	expect(bar.trimEnd()).toMatch(/<TypingIndicator \{channelId\} \/>\s*<\/div>\s*<\/div>$/);
+	const indicator = readFileSync(join(import.meta.dir, "TypingIndicator.svelte"), "utf8");
+	expect(classes(/<div class="([^"]*)" data-typing-strip/.exec(indicator))).toContain("h-5");
 });
 
-// Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A
-// second one in the column answered Settings' shortcut and the menu bar's Settings… as well: the edge's took the menu's
-// over (lib/window-commands.ts keeps one per channel) and dropped it as the column came back, so the menu bar's
-// Settings… did nothing from then on. The column's foot leaves the user out while the edge shows them.
-test("a hidden sidebar leaves its profile row to the folded edge", () => {
+// Hidden, the column stays mounted (and isn't drawn), and nothing stands in for it: its foot, always there, is what
+// answers Settings' shortcut and the menu bar's Settings… (lib/window-commands.ts keeps one per channel), and its media
+// controls mute the user who loses Speak, the sidebar hidden or not.
+test("the column's foot, with the user's own profile row, is mounted whether the sidebar shows or not", () => {
 	currentUser.set({
 		id: "me",
 		username: "ana",
@@ -298,36 +372,55 @@ test("a hidden sidebar leaves its profile row to the folded edge", () => {
 		updated_at: "",
 	});
 	try {
-		const body = (showUser?: boolean) =>
-			render(SpaceNav, {
-				props: {
-					guilds: [],
-					...(showUser === undefined ? {} : { showUser }),
-					onSpaceSelect: () => {},
-					onRoomSelect: () => {},
-					onFriendsSelect: () => {},
-					onConversationSelect: () => {},
-					onNewGroup: () => {},
-					onOpenSwitcher: () => {},
-					onFriend: () => {},
-				},
-			}).body;
-		// The profile row's own controls: the voice's button and Settings.
-		for (const label of ['aria-label="Voice controls"', 'aria-label="Settings"']) {
-			expect(body()).toContain(label);
-			expect(body(false)).not.toContain(label);
+		const { body } = render(SpaceNav, {
+			props: {
+				guilds: [],
+				onSpaceSelect: () => {},
+				onRoomSelect: () => {},
+				onFriendsSelect: () => {},
+				onConversationSelect: () => {},
+				onNewGroup: () => {},
+				onNewChat: () => {},
+				onOpenSwitcher: () => {},
+				onFriend: () => {},
+			},
+		});
+		// The profile row's own controls: mute, deafen and Settings (#772).
+		for (const label of ['aria-label="Mute"', 'aria-label="Deafen"', 'aria-label="Settings"']) {
+			expect(body).toContain(label);
 		}
 	} finally {
 		currentUser.set(null);
 	}
+	// Nothing leaves the foot out: the page mounts the column the same way docked or hidden.
 	const page = readFileSync(join(import.meta.dir, "../../routes/app/+page.svelte"), "utf8");
-	expect(page).toMatch(/<SpaceNav\b[^>]*\sshowUser=\{navDocked\}/);
+	expect(nav).not.toContain("showUser");
+	expect(page).not.toContain("showUser");
 });
 
-// Call history went from the title line, where it was under every filter, to a row under Friends, which the Spaces
-// filter leaves out with the rest of the Chats: nothing opened it there. Under that filter its row stands over the
-// Spaces; under All and Chats it stays under Friends, once.
-test("Call history has its row under every filter", () => {
+// The sidebar is there, or hidden by its toggle, the whole of it: hidden, nothing of it is drawn, with no edge left (no
+// rail of icons, no gap). It no longer folds itself away and shows over the chat when the pointer comes (Settings'
+// Auto-hide), nor comes out on hover: the title line's Show sidebar (⌃⌘S) brings it back.
+test("the hidden sidebar leaves no edge, stays hidden under the pointer, and Settings has no Auto-hide", () => {
+	const read = (path: string) => readFileSync(join(import.meta.dir, path), "utf8");
+	const page = read("../../routes/app/+page.svelte");
+	expect(page).toContain("const navDocked = $derived(layoutPrefs.showChannelsSidebar);");
+	expect(page).not.toMatch(/onpointerenter|onpointerleave|revealNav|navRevealed|scheduleNavHide/);
+	expect(page).toContain('<div class={navDocked ? "h-full w-full min-w-0" : "hidden"}>');
+	expect(page).toContain("onShowSidebar={navDocked ? null : toggleSidebar}");
+	// No edge: the first column is 0 px wide while the sidebar is hidden, and nothing stands in it.
+	expect(page).toContain('style="grid-template-columns: {navDocked ? sidebarWidth : 0}px minmax(0, 1fr)"');
+	expect(page).not.toMatch(/SpaceEdge|SIDEBAR_EDGE/);
+	expect(existsSync(join(import.meta.dir, "SpaceEdge.svelte"))).toBe(false);
+	const settings = read("settings/SettingsScreen.svelte");
+	expect(settings).not.toMatch(/spacesColumn|settings_sidebar_|auto-hide/);
+	expect(read("../layout-prefs.ts")).not.toMatch(/SpacesColumnMode|prefs\.spacesColumn/);
+	expect(read("../../../messages/en.json")).not.toContain('"settings_sidebar_');
+});
+
+// Call history went from the title line to a row under Friends, once, under All and Chats. The Spaces filter leaves it
+// out with the rest of the Chats.
+test("Call history has its row under Friends, which the Spaces filter leaves out", () => {
 	const rows = (filter: "all" | "chats" | "spaces") => {
 		sidebar.filter = filter;
 		const { body } = render(SpaceNav, {
@@ -338,6 +431,7 @@ test("Call history has its row under every filter", () => {
 				onFriendsSelect: () => {},
 				onConversationSelect: () => {},
 				onNewGroup: () => {},
+				onNewChat: () => {},
 				onOpenSwitcher: () => {},
 				onFriend: () => {},
 			},
@@ -347,7 +441,7 @@ test("Call history has its row under every filter", () => {
 	try {
 		expect(rows("all")).toBe(1);
 		expect(rows("chats")).toBe(1);
-		expect(rows("spaces")).toBe(1);
+		expect(rows("spaces")).toBe(0);
 	} finally {
 		sidebar.filter = "all";
 	}
