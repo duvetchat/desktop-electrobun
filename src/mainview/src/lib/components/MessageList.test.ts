@@ -659,3 +659,34 @@ describe("a message's sticker", () => {
 		expect(html.search(STICKER)).toBeGreaterThan(html.indexOf(SAID));
 	});
 });
+
+// #781: a message that comes while its chat is on screen fades up into its place, someone's or the user's own as they
+// send it (lib/arrivals.ts says which, and app.css how: subtly).
+describe("a message that comes", () => {
+	test("fades up in its row, whatever its kind (a notice, a flat row, a bubble's), its day's label with it", () => {
+		const list = source("MessageList.svelte");
+		expect(list).toContain('{@const fadeIn = fading.has(message.id) ? "animate-message-in" : ""}');
+		const rows = [...list.matchAll(/data-message-id=\{message\.id\}[\s\S]*?\n\t*>/g)].map((m) => m[0]);
+		expect(rows).toHaveLength(3);
+		for (const row of rows) expect(row).toMatch(/\{fadeIn\}"\s*>$/);
+		expect(list).toMatch(/data-day-separator\s*class="[^"]*\{fadeIn\}"/);
+	});
+
+	test("is picked before the rows are drawn, only while the list's visit is settled", () => {
+		const list = source("MessageList.svelte");
+		expect(list).toMatch(
+			/\$effect\.pre\(\(\) => \{\s*const settled = placedFor === channelId && scrollUnlocked && listShown && !newerBelow && !hasMoreMessagesBelow;\s*const fresh = fadeRows\(channelId, messages, settled\);/,
+		);
+		// A row whose fade ran as the list hid doesn't run it again as the list shows.
+		expect(list).toMatch(/isAtBottom = false;\s*wasAtBottom = false;\s*fading\.clear\(\);/);
+	});
+
+	test("the user's own as they send it, from a room or a conversation, a voice note too", () => {
+		expect(source("Chat.svelte").match(/noteCame\(nonce\);\s*channelMessages\.update/g)).toHaveLength(2);
+		expect(source("ConversationView.svelte").match(/noteCame\(nonce\);\s*dmMessages\.update/g)).toHaveLength(2);
+	});
+
+	test("but nothing the list draws as it opens", () => {
+		expect(shown({ messages: [message] })).not.toContain("animate-message-in");
+	});
+});

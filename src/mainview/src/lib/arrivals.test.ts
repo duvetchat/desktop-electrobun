@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { arrival, arrivalAction, listEnd, withSentMessage } from "$lib/arrivals";
+import {
+	arrival,
+	arrivalAction,
+	JUST_CAME_MS,
+	justCame,
+	listEnd,
+	noteCame,
+	rowFades,
+	withSentMessage,
+} from "$lib/arrivals";
 import { MessageType, type Message } from "$lib/types";
 
 // The API's IDs are UUIDv7, in time order; a message being sent has its nonce, a random UUID, for an ID.
@@ -168,5 +177,111 @@ describe("withSentMessage", () => {
 	test("once the gateway's event has replaced the message being sent, the list stays as it is", () => {
 		const list = [...page(129, 130), answer];
 		expect(withSentMessage(list, nonce, answer)).toBe(list);
+	});
+});
+
+// A message that comes while its chat is on screen fades up into its place (#781), and nothing else a list draws does.
+describe("justCame", () => {
+	test("a message noted as it came counts as just come for a moment, then no longer", () => {
+		noteCame(id(201), 5_000);
+		expect(justCame(id(201), 5_000)).toBe(true);
+		expect(justCame(id(201), 5_000 + JUST_CAME_MS)).toBe(true);
+		expect(justCame(id(201), 5_000 + JUST_CAME_MS + 1)).toBe(false);
+	});
+
+	test("one never noted (a page's, a replay's, a send's confirmation) hasn't", () => {
+		expect(justCame(id(202))).toBe(false);
+	});
+
+	test("noting one forgets those noted too long ago", () => {
+		noteCame(id(203), 10_000);
+		noteCame(id(204), 10_000 + JUST_CAME_MS + 1);
+		// Read as if it were still then: what came long before was let go.
+		expect(justCame(id(203), 10_000)).toBe(false);
+		expect(justCame(id(204), 10_000 + JUST_CAME_MS + 1)).toBe(true);
+	});
+});
+
+describe("rowFades", () => {
+	const nonce = "f1d2c3b4-0000-4000-8000-000000000000";
+	// What just came, as the test says: the gateway's new messages and the user's sends, by ID.
+	let came: Set<string>;
+	let fades: ReturnType<typeof rowFades>;
+	// A room's list, placed and on screen, with its newest page drawn.
+	const list = page(31, 130);
+	function opened() {
+		came = new Set();
+		fades = rowFades((messageId) => came.has(messageId));
+		fades("room", list, false);
+		fades("room", list, true);
+	}
+
+	test("someone's message that comes fades as the list draws it, once", () => {
+		opened();
+		const theirs = message(131, "bob");
+		came.add(theirs.id);
+		expect(fades("room", [...list, theirs], true)).toEqual([theirs.id]);
+		// Its list draws it again for a reaction, an edit, its card: it stays.
+		expect(fades("room", [...list, { ...theirs, content: "edited" }], true)).toEqual([]);
+	});
+
+	test("the user's own as they send it, and not its confirmation, which takes its row's place with a new ID", () => {
+		opened();
+		came.add(nonce);
+		expect(fades("room", [...list, sending(nonce)], true)).toEqual([nonce]);
+		const confirmed = { ...message(131, "me"), nonce };
+		expect(fades("room", [...list, confirmed], true)).toEqual([]);
+	});
+
+	test("two that come together both fade", () => {
+		opened();
+		const two = [message(131, "bob"), message(132, "carol")];
+		for (const m of two) came.add(m.id);
+		expect(fades("room", [...list, ...two], true)).toEqual(two.map((m) => m.id));
+	});
+
+	test("nothing as the list opens on a chat, what just came there too", () => {
+		came = new Set([id(130)]);
+		fades = rowFades((messageId) => came.has(messageId));
+		expect(fades("room", list, true)).toEqual([]);
+		// Another chat's: the list opens on it.
+		const other = page(1, 20);
+		came.add(id(20));
+		expect(fades("other", other, true)).toEqual([]);
+	});
+
+	test("not a page of history above, below a jump's pages or for the present, which never came", () => {
+		opened();
+		expect(fades("room", [...page(1, 30), ...list], true)).toEqual([]);
+		expect(fades("room", [...page(1, 30), ...list, ...page(131, 140)], true)).toEqual([]);
+	});
+
+	test("nothing while the list isn't settled, and what came meanwhile stays as it is drawn once it is", () => {
+		opened();
+		const theirs = message(131, "bob");
+		came.add(theirs.id);
+		// Hidden (another view in front), shown again before its visit is placed, or below a jump's pages.
+		expect(fades("room", [...list, theirs], false)).toEqual([]);
+		expect(fades("room", [...list, theirs], true)).toEqual([]);
+	});
+
+	test("one that faded doesn't fade again as it comes back a moment later", () => {
+		opened();
+		const theirs = message(131, "bob");
+		came.add(theirs.id);
+		expect(fades("room", [...list, theirs], true)).toEqual([theirs.id]);
+		// A jump's pages leave it out, and the present's bring it back.
+		expect(fades("room", page(1, 100), true)).toEqual([]);
+		expect(fades("room", [...list, theirs], true)).toEqual([]);
+	});
+
+	test("each list follows its own rows: a chat in two panes fades a message in both", () => {
+		opened();
+		const second = rowFades((messageId) => came.has(messageId));
+		second("room", list, true);
+		const theirs = message(131, "bob");
+		came.add(theirs.id);
+		expect(fades("room", [...list, theirs], true)).toEqual([theirs.id]);
+		expect(second("room", [...list, theirs], true)).toEqual([theirs.id]);
 	});
 });

@@ -82,3 +82,64 @@ export function withSentMessage<T extends { id: string }>(messages: T[], nonce: 
 	if (!messages.some((m) => m.id === nonce)) return messages;
 	return messages.filter((m) => m.id !== sent.id).map((m) => (m.id === nonce ? sent : m));
 }
+
+// ── The fade of what comes (#781) ────────────────────────────────────────────
+// A message that comes while its chat is on screen fades up into its place (app.css's message-in): someone's, from the
+// gateway, and the user's own as they send it. Nothing else a list draws does: the messages a chat opens on, a page of
+// history above or below, a jump's, what a resumed session's replay brings, an edit, a reaction, an embed's card.
+
+/** How long a message counts as just come: long enough for every list on screen to draw it, and over long before a
+ * list draws it again as history (a jump's pages, a page loaded above). */
+export const JUST_CAME_MS = 1000;
+
+const cameAt = new Map<string, number>();
+
+/**
+ * Notes a message that just came, by its ID: a gateway event's new message, as it goes into its list (never a resumed
+ * session's replay, nor the event that confirms a send of this window's), or the row of the user's own message as they
+ * send it (its nonce). Its confirmation then takes its place in the list without coming again.
+ */
+export function noteCame(id: string, now = Date.now()): void {
+	for (const [noted, at] of cameAt) if (now - at > JUST_CAME_MS) cameAt.delete(noted);
+	cameAt.set(id, now);
+}
+
+/** Whether a message just came (noteCame). */
+export function justCame(id: string, now = Date.now()): boolean {
+	const at = cameAt.get(id);
+	return at !== undefined && now - at <= JUST_CAME_MS;
+}
+
+/**
+ * The rows of one message list that fade up as it draws them: those of messages that just came (justCame), new to the
+ * list since it last drew, each once. Called with each change of the list's messages, before they are drawn, with the
+ * chat they are of and whether the list is settled: its visit placed (MessageList's placeVisit), on screen, and at the
+ * chat's newest messages rather than a jump's pages. Nothing fades as the list opens on a chat, nor while it isn't
+ * settled (shown again, hidden, or below a jump's pages, where what comes is a page of history): it draws what it has
+ * at once.
+ *
+ * A row drawn already doesn't fade again: not as its list draws it again (an edit, a reaction), nor as it comes back a
+ * moment later (a jump's pages left it out, and the present's brought it back). Each list follows its own rows: a chat
+ * shown in two panes fades a message in both.
+ */
+export function rowFades(came: (id: string) => boolean = justCame) {
+	let chat: string | null = null;
+	let drawn = new Set<string>();
+	// The rows this list faded, while they still count as just come: after that, came() holds them back by itself.
+	let faded = new Set<string>();
+	return (at: string, messages: readonly { id: string }[], settled: boolean): string[] => {
+		const opened = at !== chat;
+		if (opened) {
+			chat = at;
+			faded = new Set();
+		}
+		for (const id of faded) if (!came(id)) faded.delete(id);
+		const fading =
+			settled && !opened
+				? messages.flatMap(({ id }) => (!drawn.has(id) && !faded.has(id) && came(id) ? [id] : []))
+				: [];
+		for (const id of fading) faded.add(id);
+		drawn = new Set(messages.map(({ id }) => id));
+		return fading;
+	};
+}

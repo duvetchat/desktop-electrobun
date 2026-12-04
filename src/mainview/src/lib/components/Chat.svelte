@@ -93,7 +93,7 @@
 	import { getSpaceCommands, sendCommandInteraction } from "$lib/api/interactions";
 	import { hasPermission, mentionableRooms, Permission } from "$lib/permissions";
 	import { displayName, isSpoiler, withSpoiler } from "$lib/spoilers";
-	import { withSentMessage } from "$lib/arrivals";
+	import { noteCame, withSentMessage } from "$lib/arrivals";
 	import {
 		changeDraft,
 		chatDrafts,
@@ -535,6 +535,8 @@
 				: {}),
 		} as any;
 
+		// It comes to the list as it's sent, and fades up there (#781): the API's copy takes its place without fading again.
+		noteCame(nonce);
 		channelMessages.update((all) => ({
 			...all,
 			[channelId]: [...(all[channelId] ?? []), pendingMessage],
@@ -818,6 +820,7 @@
 			],
 		} as any;
 
+		noteCame(nonce);
 		channelMessages.update((all) => ({
 			...all,
 			[channelId]: [...(all[channelId] ?? []), pendingMessage],
