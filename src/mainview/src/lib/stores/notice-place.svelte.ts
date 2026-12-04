@@ -37,7 +37,7 @@ function start(): () => void {
 
 /**
  * Keeps `noticeArea.place` under the title line while a notice is on screen: measured now, then whenever the line or
- * the window changes size (the sidebar dragged wider, docked or folded). Returns what ends the watch; the measuring
+ * the window changes size (the sidebar dragged wider, docked or hidden). Returns what ends the watch; the measuring
  * stops with the last notice, so nothing observes the page while none shows.
  */
 export function watchNoticePlace(): () => void {

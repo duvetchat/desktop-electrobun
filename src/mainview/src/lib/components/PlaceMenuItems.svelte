@@ -4,9 +4,9 @@
 	import { t } from "$lib/i18n";
 	import { leaveLabel, type MediaActions, type MediaState } from "$lib/media-state";
 
-	// The voice the user is in, on a right-click (#445): its room or call opens, as the place's own button does, and Leave
-	// takes them out of it, as Disconnect does. The call panel's place row (VoiceStatus.svelte) and the folded edge's
-	// media controls (MediaControls.svelte, #753) have it, from the state they draw.
+	// The voice the user is in, on a right-click (#445): its room or call opens, as the place's own button does, and
+	// Leave takes them out of it, as Disconnect does. The call panel's place row (VoiceStatus.svelte) has it, from the
+	// state it draws.
 	let { state: media, actions }: { state: MediaState; actions: MediaActions } = $props();
 </script>
 
