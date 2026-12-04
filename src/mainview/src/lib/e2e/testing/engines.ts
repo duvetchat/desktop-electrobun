@@ -27,7 +27,11 @@ import type { FakeApi, GatewayEvent } from "./fake-api";
 import { BunCoreHost } from "./host-bun";
 
 const folders = new Set<string>();
-afterAll(() => {
+const hosts = new Set<BunCoreHost>();
+afterAll(async () => {
+	// Windows deletes no open file, and a database a host leaves open stays open in the library, the process's
+	// (host-bun.ts): each host's is closed first.
+	for (const host of hosts) await host.close();
 	for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -101,6 +105,7 @@ export function refusingStore(store: EngineStore, key: string): EngineStore {
 export function testHost(given?: { folder: string; key: Uint8Array }): BunCoreHost {
 	const host = new BunCoreHost(given);
 	folders.add(host.folder);
+	hosts.add(host);
 	return host;
 }
 
