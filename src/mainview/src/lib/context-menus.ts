@@ -228,10 +228,10 @@ export function tileMenu(
 // ── The sidebar, the panes and the emoji picker (#753) ───────────────────────
 
 /**
- * An open chat's menu, in the spaces column's list of them and on the folded edge: its tab's, as the title bar's strip
- * has it (TabBar.svelte), without what would do nothing. In a split, Separate split view stands in Split with's place,
- * as there; else Split with lists the pane's other tabs. Close other tabs, and those to the left or to the right, close
- * the tabs there are (their IDs), and are there only while there are some.
+ * An open chat's menu, in the spaces column's list of them: its tab's, as the title bar's strip has it (TabBar.svelte),
+ * without what would do nothing. In a split, Separate split view stands in Split with's place, as there; else Split
+ * with lists the pane's other tabs. Close other tabs, and those to the left or to the right, close the tabs there are
+ * (their IDs), and are there only while there are some.
  */
 export function openChatMenu<T extends { channelId: string }>(
 	tabs: readonly T[],
@@ -251,9 +251,9 @@ export function openChatMenu<T extends { channelId: string }>(
 }
 
 /**
- * A Space's menu, from its row in the spaces column and its icon on the folded edge, beside what it always has (Pin to
- * top or Unpin, Space settings, Mark all as read, Notifications): Create room for ManageChannels in it, as the API
- * creates a room for it, and Leave Space for anyone but its owner, who can only delete it.
+ * A Space's menu, from its row in the spaces column, beside what it always has (Pin to top or Unpin, Space settings,
+ * Mark all as read, Notifications): Create room for ManageChannels in it, as the API creates a room for it, and Leave
+ * Space for anyone but its owner, who can only delete it.
  */
 export function spaceMenu(
 	space: GatewaySpace | undefined,
