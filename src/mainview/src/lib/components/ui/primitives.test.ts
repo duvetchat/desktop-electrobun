@@ -266,7 +266,8 @@ describe("Segmented", () => {
 });
 
 describe("Avatar", () => {
-	const dots = (found: Tag[]) => found.filter((tag) => classes(tag).includes("-bottom-px"));
+	// What an avatar without a picture draws after its frame and its clip: its presence.
+	const presenceOf = (found: Tag[]) => found.slice(2);
 
 	test("is a circle of its size, with the picture and its alternative text", async () => {
 		const [frame, clip, img, ...rest] = await tags(Avatar, { src: "/a.png", name: "Tamsin Hale", size: 40 });
@@ -289,45 +290,59 @@ describe("Avatar", () => {
 		expect(found.some((tag) => tag.attributes["data-label"] !== undefined)).toBe(true);
 	});
 
-	test("presence is a dot three tenths of the avatar wide, ringed in the color behind it", async () => {
-		for (const [size, dot] of [
-			[20, 8],
-			[32, 10],
-			[64, 19],
+	// #773: the dot every avatar of its size has (presenceSize, presenceRing), drawn by StatusDot as every status dot is,
+	// its ring a border inside its width: it stands the ring's width out, so its colour reaches 1 px past the avatar.
+	test("presence is the dot every avatar of its size has, ringed in the color behind it", async () => {
+		for (const [size, dot, ring] of [
+			[20, 8, 2],
+			[32, 8, 2],
+			[35, 8, 2],
+			[40, 9, 2],
+			[64, 15, 3],
+			[80, 19, 4],
 		] as const) {
-			const [presence] = dots(await tags(Avatar, { size, status: "online", ring: "var(--duvet-sb-ring)" }));
-			expect(styles(presence!)).toMatchObject({
-				width: `${dot}px`,
-				height: `${dot}px`,
-				"box-shadow": "0 0 0 2px var(--duvet-sb-ring)",
+			const found = await tags(Avatar, { size, status: "online", ring: "var(--duvet-sb-ring)" });
+			const [holder, presence] = presenceOf(found);
+			expect(styles(holder!)).toMatchObject({
+				right: `${-1 - ring}px`,
+				bottom: `${-1 - ring}px`,
+				color: "var(--duvet-sb-ring)",
 			});
-			expect(classes(presence!)).toEqual(expect.arrayContaining(["rounded-full", statusDotClass("online")]));
+			expect(styles(presence!)).toMatchObject({ width: `${dot + 2 * ring}px`, "border-width": `${ring}px` });
+			expect(classes(presence!)).toEqual(
+				expect.arrayContaining(["rounded-full", "aspect-square", "border-current", statusDotClass("online")]),
+			);
 		}
 	});
 
 	test("idle keeps the app's warning color, and do not disturb has its bar, in the ring's color", async () => {
-		const [idle] = dots(await tags(Avatar, { status: "idle" }));
+		const [, idle] = presenceOf(await tags(Avatar, { status: "idle" }));
 		expect(classes(idle!)).toContain(statusDotClass("idle"));
-		const found = await tags(Avatar, { status: "dnd" });
-		const [dnd] = dots(found);
+		const [holder, dnd, bar, ...rest] = presenceOf(await tags(Avatar, { status: "dnd" }));
 		expect(classes(dnd!)).toContain(statusDotClass("dnd"));
-		const bar = found.at(-1)!;
-		expect(classes(bar)).toEqual(expect.arrayContaining(["h-0.5", "inset-x-[24%]"]));
-		expect(styles(bar).background).toBe("var(--duvet-bg)");
+		expect(styles(holder!).color).toBe("var(--duvet-bg)");
+		expect(classes(bar!)).toEqual(expect.arrayContaining(["h-0.5", "w-[52%]", "bg-current"]));
+		expect(rest).toEqual([]);
 	});
 
-	test("offline is a hollow ring in the second ink", async () => {
-		const [offline] = dots(await tags(Avatar, { status: "offline" }));
-		expect(styles(offline!)["box-shadow"]).toBe("0 0 0 2px var(--duvet-bg), inset 0 0 0 2px var(--duvet-ink2)");
+	test("offline is a hollow ring in the second ink, as wide as the dot", async () => {
+		const [offline, ...rest] = presenceOf(await tags(Avatar, { size: 36, status: "offline" }));
+		expect(classes(offline!)).toEqual(expect.arrayContaining(["-right-px", "-bottom-px", "rounded-full"]));
+		expect(styles(offline!)).toMatchObject({
+			width: "8px",
+			height: "8px",
+			"box-shadow": "0 0 0 2px var(--duvet-bg), inset 0 0 0 2px var(--duvet-ink2)",
+		});
 		expect(classes(offline!)).not.toContain(statusDotClass("online"));
+		expect(rest).toEqual([]);
 	});
 
 	// #82: someone connected only from the mobile app shows as a phone, as the app draws it (StatusDot).
-	test("someone only on their phone gets the phone, as wide as the dot", async () => {
-		const found = await tags(Avatar, { size: 40, status: "online", mobileOnly: true });
-		const [holder] = dots(found);
-		expect(styles(holder!)).toMatchObject({ width: "12px", color: "var(--duvet-bg)" });
-		expect(found.some((tag) => classes(tag).includes("aspect-[2/3]"))).toBe(true);
+	test("someone only on their phone gets the phone, as wide as the dot and ringed as it is", async () => {
+		const [holder, phone] = presenceOf(await tags(Avatar, { size: 40, status: "online", mobileOnly: true }));
+		expect(styles(holder!)).toMatchObject({ right: "-3px", bottom: "-3px", color: "var(--duvet-bg)" });
+		expect(classes(phone!)).toContain("aspect-[2/3]");
+		expect(styles(phone!)).toMatchObject({ width: "13px", "border-width": "2px" });
 	});
 });
 

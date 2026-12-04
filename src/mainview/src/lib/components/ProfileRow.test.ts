@@ -1,6 +1,21 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { render } from "svelte/server";
+// oxlint-disable-next-line import/no-unassigned-import -- it has Bun load .svelte files compiled for the server
+import "./server-render";
+import type { CustomStatus } from "$lib/custom-status";
+
+// UserAvatar draws with facehash-sv, whose package names its entry for the "svelte" condition alone, which Bun doesn't read.
+const facehash = await import(join(import.meta.dir, "../../../node_modules/facehash-sv/dist/index.js"));
+void mock.module("facehash-sv", () => facehash);
+// The stores' .svelte.ts modules use runes, which only Svelte's compiler knows: the value itself, and no effects.
+Object.assign(globalThis, {
+	$state: <T>(value: T) => value,
+	$effect: Object.assign(() => {}, { root: () => () => {} }),
+});
+const { currentUser } = await import("$lib/stores.svelte");
+const { default: ProfileRow } = await import("./ProfileRow.svelte");
 
 // The redesign (#357) split UserStatusBar into the profile row (the shell's), the user's own bar (the microphone,
 // deafen and Settings) and the media controls (calls and media's), which grow into the call panel in voice. These keep
@@ -209,4 +224,76 @@ test("the profile row is 48 px, as tall as the message box's field with one line
 	expect(box).toMatch(/contenteditable="true"[^]*?\bpy-\[12\.4px\] text-\[16px\] leading-\[1\.45\]/);
 	expect(box.match(/my-\[7px\] grid size-\[34px\]/g)).toHaveLength(8);
 	expect(box).not.toContain("my-1 grid size-[34px]");
+});
+
+// #774: the row's line is the custom status the user set, in Do not disturb as when online, as the avatar's dot says
+// which (ui/Avatar.svelte); without one, it's the status they chose. The status menu's button reads the row for a screen
+// reader, with Do not disturb before the custom status, since the row shows it only by the dot.
+describe("the profile row's status line", () => {
+	const drawn = (chosen: 1 | 2, custom: CustomStatus = {}) => {
+		currentUser.set({
+			id: "me",
+			username: "ana",
+			alias: "Ana",
+			avatar: null,
+			banner: null,
+			email_verified: true,
+			bio: null,
+			flags: 0,
+			badges: 0,
+			is_bot: false,
+			created_at: "",
+			updated_at: "",
+			status: chosen,
+			...custom,
+		});
+		try {
+			const body = render(ProfileRow, { props: {} }).body;
+			const line = /<span class="text-duvet-ink2 truncate text-\[12px\] leading-\[1\.3\]">([\s\S]*?)<\/span>/.exec(
+				body,
+			);
+			return {
+				// What the line says: its words, its emoji by its alternative text.
+				line: (line?.[1] ?? "")
+					.replace(/<!--[\s\S]*?-->/g, "")
+					.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, "$1 ")
+					.trim(),
+				label: /<button class="[^"]*" aria-label="([^"]*)"[^>]*\baria-haspopup="menu"/.exec(body)?.[1],
+				// The avatar's dot in Do not disturb's colour, whatever else draws it (#773 gives it a ring of its own).
+				dnd: /<span class="[^"]*\brounded-full\b[^"]*\bbg-duvet-danger\b/.test(body),
+			};
+		} finally {
+			currentUser.set(null);
+		}
+	};
+
+	test("shows the custom status in Do not disturb, as when online, the avatar's dot saying which", () => {
+		const custom = { status_text: "Away", status_emoji: "🌴" };
+		expect(drawn(1, custom)).toEqual({ line: "🌴 Away", label: "Ana, 🌴 Away", dnd: false });
+		expect(drawn(2, custom)).toEqual({ line: "🌴 Away", label: "Ana, Do not disturb, 🌴 Away", dnd: true });
+	});
+
+	test("shows a custom status that is a text alone or an emoji alone in Do not disturb too", () => {
+		expect(drawn(2, { status_text: "Away", status_emoji: null })).toEqual({
+			line: "Away",
+			label: "Ana, Do not disturb, Away",
+			dnd: true,
+		});
+		expect(drawn(2, { status_text: null, status_emoji: "🌴" })).toEqual({
+			line: "🌴",
+			label: "Ana, Do not disturb, 🌴",
+			dnd: true,
+		});
+	});
+
+	test("without a custom status, says the status the user chose", () => {
+		expect(drawn(1)).toEqual({ line: "Online", label: "Ana, Online", dnd: false });
+		expect(drawn(2)).toEqual({ line: "Do not disturb", label: "Ana, Do not disturb", dnd: true });
+		// A cleared one, as the API keeps it.
+		expect(drawn(2, { status_text: null, status_emoji: null })).toEqual({
+			line: "Do not disturb",
+			label: "Ana, Do not disturb",
+			dnd: true,
+		});
+	});
 });
