@@ -261,7 +261,9 @@ describe("the sidebar's filter", () => {
 });
 
 // The profile row is the last of the sidebar's foot, and stands beside the message box across the column's edge as
-// its equal: the same line over each, the same room over and under (8 px and 14 px), and the same 48 px.
+// its equal: the same line over each, the same room over and under, and the same 48 px. Under the message box's field
+// the room is the strip that says who's typing (#769), 20 px whether or not anyone types, as the bar has no padding of
+// its own there: the foot keeps 20 px under the row, so the field and the row stay level.
 test("the profile row is the foot's last row, level with the message box", () => {
 	const foot = nav.slice(nav.indexOf("<!-- The sidebar's bottom (S-07)"), nav.indexOf("</nav>"));
 	const order = ["<VoiceNoteBar />", "<MediaControls />", "<ProfileRow />"].map((part) => foot.indexOf(part));
@@ -273,9 +275,16 @@ test("the profile row is the foot's last row, level with the message box", () =>
 	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
 	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
 	for (const bar of [footBar, chatBar]) {
-		expect(bar).toEqual(expect.arrayContaining(["pt-2", "pb-3.5"]));
+		expect(bar).toContain("pt-2");
 		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
 	}
+	// Under the row, 20 px of padding; under the field, the bar's last row, the strip of 20 px, and no padding.
+	expect(footBar).toContain("pb-5");
+	expect(chatBar.filter((each) => /^(pb|py|p)-/.test(each))).toEqual([]);
+	const bar = chat.slice(chat.indexOf("bind:this={composerEl}"), chat.indexOf("<!-- Over a message box"));
+	expect(bar.trimEnd()).toMatch(/<TypingIndicator \{channelId\} \/>\s*<\/div>\s*<\/div>$/);
+	const indicator = readFileSync(join(import.meta.dir, "TypingIndicator.svelte"), "utf8");
+	expect(classes(/<div class="([^"]*)" data-typing-strip/.exec(indicator))).toContain("h-5");
 });
 
 // Hidden, the column stays mounted (and isn't drawn) beside the folded edge, which has the user's own profile row. A

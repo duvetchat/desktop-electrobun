@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "svelte/server";
-import { tags, type Tag } from "./server-render";
+import { drawnHeight, tags, type Tag } from "./server-render";
 import { GHOST_BODY } from "$lib/ghost";
 import type { TypingUser } from "$lib/stores.svelte";
 
@@ -14,8 +14,9 @@ const { default: GhostMark } = await import("./GhostMark.svelte");
 const { default: TypingIndicator } = await import("./TypingIndicator.svelte");
 
 // #418: who's typing shows as on mobile (mobile/lib/chat/bubble.dart's _TypingLine): the Duvet ghost, its violet
-// typing dots, then the sentence, where the desktop had the typers' avatars and three grey dots. What the component
-// draws, as the server renders it; how it looks in the app was pictured against the local stack.
+// typing dots, then the sentence, where the desktop had the typers' avatars and three grey dots. Since #769 they are
+// in a strip under the message box, which is there, empty, while nobody types. What the component draws, as the
+// server renders it; how it looks in the app was pictured against the local stack.
 const css = readFileSync(join(import.meta.dir, "..", "..", "app.css"), "utf8");
 const CHAT = "chat";
 const ME = "id-me";
@@ -34,16 +35,16 @@ async function drawn(users: TypingUser[]) {
 	typingUsers.set({ [CHAT]: users });
 	const found = await tags(TypingIndicator, { channelId: CHAT });
 	const html = render(TypingIndicator, { props: { channelId: CHAT } }).body;
-	const pillAt = found.findIndex((tag) => classes(tag).includes("rounded-full") && classes(tag).includes("h-5"));
+	const stripAt = found.findIndex((tag) => "data-typing-strip" in tag.attributes);
 	return {
 		found,
 		html,
 		status: found.find((tag) => tag.attributes.role === "status"),
 		/** What the line for screen readers says. */
 		said: /<span class="sr-only" role="status">([^<]*)<\/span>/.exec(html)?.[1],
-		pill: found[pillAt],
-		/** The pill's own elements, in order. */
-		inside: pillAt < 0 ? [] : found.slice(pillAt + 1),
+		strip: found[stripAt],
+		/** The strip's own elements, in order. */
+		inside: stripAt < 0 ? [] : found.slice(stripAt + 1),
 		dots: found.filter((tag) => classes(tag).includes("animate-ghost-dot")),
 	};
 }
@@ -53,10 +54,11 @@ beforeEach(() => {
 });
 
 describe("who's typing", () => {
-	test("the ghost leads the pill, then its dots and the sentence, with nobody's picture", async () => {
+	test("the ghost leads the strip, then its dots and the sentence, with nobody's picture", async () => {
 		const { inside, dots, html } = await drawn([user("ana")]);
 		expect(inside[0]!.name).toBe("svg");
-		expect(inside[0]!.attributes).toMatchObject({ "data-ghost-mark": "", height: "20" });
+		// 16 px, in the strip's 20.
+		expect(inside[0]!.attributes).toMatchObject({ "data-ghost-mark": "", height: "16" });
 		// Then the dots, before the words.
 		const dotsAt = inside.findIndex((tag) => "data-typing-dots" in tag.attributes);
 		const wordsAt = inside.findIndex((tag) => classes(tag).includes("truncate"));
@@ -101,14 +103,26 @@ describe("who's typing", () => {
 		const nobody = await drawn([]);
 		expect(nobody.status).toBeDefined();
 		expect(nobody.said).toBe("");
-		expect(nobody.pill).toBeUndefined();
 
 		const both = await drawn([user("ana"), user("bob", true)]);
 		expect(both.said).toBe("ana is typing… · bob is recording a voice note");
 		expect(classes(both.status)).toContain("sr-only");
-		// The pill, its ghost and its dots are for the eye alone.
-		expect(both.pill!.attributes["aria-hidden"]).toBe("true");
+		// The strip, its ghost and its dots are for the eye alone.
+		expect(both.strip!.attributes["aria-hidden"]).toBe("true");
 		expect(both.inside[0]!.attributes["aria-hidden"]).toBe("true");
+	});
+
+	// #769: the strip keeps its height while nobody types, so the message box over it and the list over that stay
+	// put as it fills and empties; it holds nothing then, and has no ground of its own to show.
+	test("is there with nobody typing, 20 px tall and empty", async () => {
+		const nobody = await drawn([]);
+		expect(nobody.strip).toBeDefined();
+		expect(drawnHeight(nobody.strip)).toBe(20);
+		expect(nobody.inside).toEqual([]);
+		expect(nobody.html).not.toContain("is typing");
+		const ana = await drawn([user("ana")]);
+		expect(drawnHeight(ana.strip)).toBe(20);
+		expect(classes(ana.strip).filter((name) => /^(bg|border|shadow|rounded|ring|backdrop)-/.test(name))).toEqual([]);
 	});
 
 	test("recording a voice message keeps its microphone, and has no typing dots of its own", async () => {
@@ -141,9 +155,9 @@ describe("who's typing", () => {
 			updated_at: "",
 		});
 		const own = await drawn([user("me")]);
-		expect(own.pill).toBeUndefined();
+		expect(own.inside).toEqual([]);
 		expect(own.said).toBe("");
-		expect((await drawn([user("ana", false, 5000)])).pill).toBeUndefined();
+		expect((await drawn([user("ana", false, 5000)])).inside).toEqual([]);
 		expect((await drawn([user("me"), user("ana")])).said).toBe("ana is typing…");
 	});
 });

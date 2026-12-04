@@ -97,3 +97,19 @@ describe("a room's list cut back to its newest page", () => {
 		expect(pane).toContain("if (list && (list.length > 0 || !hasServerMsgs)) return;");
 	});
 });
+
+// #769, #778: the line under the pane's title said who was typing in place of what it says of the chat, as the strip
+// under the message box says it too: the header jumped as people typed. It says what it says of the chat alone. The
+// typing dots in place of the chat's icon (TabIcon) stay.
+test("the line under the pane's title never says who's typing", () => {
+	const pane = source("PaneView.svelte");
+	const start = pane.indexOf("const activeTabLine = $derived.by(");
+	const line = pane.slice(start, pane.indexOf("</script>", start));
+	expect(line).not.toMatch(/typing/i);
+	expect(pane).not.toContain("typingSentence");
+	expect(pane).not.toContain("typingNow");
+	expect(line).toContain('return t("shell_chat_kind_dm");');
+	expect(line).toContain('return t("shell_group_members", { count: activeConversation.members.length });');
+	expect(line).toContain('return [activeTabSpace?.name, activeRoomDescription].filter(Boolean).join(" · ") || null;');
+	expect(pane).toContain("<TabIcon tab={activeTab} size={24} space={activeTabSpaceIcon} />");
+});

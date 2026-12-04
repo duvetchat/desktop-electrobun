@@ -916,13 +916,15 @@
 	/>
 
 	<!-- The message box: a glass bar docked over the list's foot, which scrolls under it. Its height is the list's
-	     bottom padding (--composer-h), so no message hides behind it. -->
+	     bottom padding (--composer-h), so no message hides behind it. Its last row is the strip that says who's typing
+	     (TypingIndicator, #769), 20 px whether or not anyone types: it is the room under the field, where the bar has
+	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. -->
 	<div
 		bind:this={composerEl}
-		class="bg-duvet-glass absolute inset-x-0 bottom-0 z-4 flex flex-col px-(--duvet-pad-x) pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-line)] backdrop-blur-[20px] backdrop-saturate-[1.8]"
+		class="bg-duvet-glass absolute inset-x-0 bottom-0 z-4 flex flex-col px-(--duvet-pad-x) pt-2 shadow-[0_-1px_0_var(--duvet-line)] backdrop-blur-[20px] backdrop-saturate-[1.8]"
 	>
 		{@render notice?.()}
-		{@render draftBars(channelId, () => chatInputRef?.focus(), true)}
+		{@render draftBars(channelId, () => chatInputRef?.focus())}
 		{#if command}
 			{@const active = command}
 			<CommandOptions
@@ -969,20 +971,14 @@
 				/>
 			{/key}
 		{/if}
+		<TypingIndicator {channelId} />
 	</div>
 </div>
 
-<!-- Over a message box, the chat's or a thread's (key). Who's typing in the chat (typing) hangs over the list's bottom,
-     out of the box's own height: it shows in the 24 px the list leaves under its newest message, so it covers none and
-     moves none as it comes and goes. The draft's strips are the box's own: the message it replies to, and its files.
+<!-- Over a message box, the chat's or a thread's (key): the draft's strips, the message it replies to and its files.
      focus gives the box the focus back. -->
-{#snippet draftBars(key: string, focus: () => void, typing = false)}
+{#snippet draftBars(key: string, focus: () => void)}
 	{@const pending = draftOf($chatDrafts, key)}
-	{#if typing}
-		<div class="pointer-events-none absolute right-0 bottom-full left-0 flex flex-col px-(--duvet-pad-x)">
-			<TypingIndicator channelId={key} />
-		</div>
-	{/if}
 	{#if pending.replyTo}
 		{@const replyTo = pending.replyTo}
 		{@const own = pending.replyTo.author_id === $currentUser?.id}
