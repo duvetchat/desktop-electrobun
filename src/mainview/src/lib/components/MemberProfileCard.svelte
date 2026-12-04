@@ -164,7 +164,8 @@
 			<StatusDot
 				status={member.status}
 				mobileOnly={member.mobile_only}
-				class="text-duvet-bg absolute right-0 bottom-0 w-6 border-4"
+				avatar={80}
+				class="text-duvet-bg absolute right-0 bottom-0"
 			/>
 		</div>
 

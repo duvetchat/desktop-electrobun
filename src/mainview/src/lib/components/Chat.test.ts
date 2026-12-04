@@ -62,50 +62,63 @@ test("the reply and edit shortcuts go to one chat: the one with the focus, or el
 
 // #310: who's typing showed in the chat's column, between the list and the message box, only while someone typed: the
 // list lost its 26 px and, as it keeps its newest message at its bottom, every message moved up, then down as the
-// notice ended. What a browser checked against a running app (the newest message stays put while someone types), kept
-// here. Since the redesign (#357) the message box is a glass bar over the list's foot, and the list's bottom padding
-// is the bar's height plus the room for this line, which hangs above the bar.
+// notice ended. Since #769 it is a strip under the message box's field, the bar's last row, whose 20 px are there
+// whether or not anyone types: neither the box nor the list moves as it comes and goes.
 describe("who's typing", () => {
 	const chat = source("Chat.svelte");
 	const indicator = source("TypingIndicator.svelte");
+	const classes = (found: RegExpExecArray | null) => found?.[1]?.split(/\s+/) ?? [];
+	const bar = chat.slice(chat.indexOf("bind:this={composerEl}"), chat.indexOf("<!-- Over a message box"));
 
-	test("shows over the list's bottom, out of the message box's own height", () => {
+	test("shows under the message box, as the bar's last row, and nowhere over the list", () => {
 		expect(chat.match(/<TypingIndicator\b/g)).toHaveLength(1);
-		expect(chat).toMatch(
-			/\{#if typing\}\s*<div class="pointer-events-none absolute right-0 bottom-full left-0 flex flex-col[^"]*">\s*<TypingIndicator channelId=\{key\} \/>/,
-		);
-		expect(chat).toContain("{@render draftBars(channelId, () => chatInputRef?.focus(), true)}");
-		// The thread's box has its draft's strips alone.
+		expect(bar.trimEnd()).toMatch(/\{\/if\}\s*<TypingIndicator \{channelId\} \/>\s*<\/div>\s*<\/div>$/);
+		expect(chat).not.toContain("bottom-full");
+		// The draft's strips, over each box, have nobody's typing: the thread's box has them alone too, as nothing
+		// tells a thread's typing from its room's.
+		expect(chat).toContain("{#snippet draftBars(key: string, focus: () => void)}");
+		expect(chat).toContain("{@render draftBars(channelId, () => chatInputRef?.focus())}");
 		expect(chat).toContain("{@render draftBars(key, () => threadInputRef?.focus())}");
 	});
 
-	test("fits the 24 px the list leaves under its newest message, over the message box, which it doesn't cover", () => {
-		// The list's bottom padding: the box's height, which the chat measures, and 24 px.
-		expect(source("MessageList.svelte")).toContain("pb-[calc(var(--composer-h,70px)+24px)]");
+	test("keeps its 20 px with nobody typing, as the room under the field, where the bar has no padding", () => {
+		const strip = classes(/<div class="([^"]*)" data-typing-strip/.exec(indicator));
+		expect(strip).toEqual(expect.arrayContaining(["h-5", "shrink-0"]));
+		// Drawn whoever types: only what it holds comes and goes.
+		const opens = indicator.indexOf("data-typing-strip");
+		expect(indicator.lastIndexOf("{#if", opens)).toBe(-1);
+		expect(indicator.indexOf("{#if active.length > 0}")).toBeGreaterThan(opens);
+		const barClasses = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
+		expect(barClasses).toContain("pt-2");
+		expect(barClasses.filter((name) => /^(pb|py|p)-/.test(name))).toEqual([]);
+		// Nothing in it makes it taller: a ghost of 16 px, and one line whatever the names, as a narrow pane would
+		// wrap a long one out of the 20 px: an ellipsis instead.
+		expect(indicator).not.toMatch(/\b(min-h|py|pt|pb|my|mt|mb)-/);
+		expect(indicator).toContain("<GhostMark size={16}");
+		const phrases = [...indicator.matchAll(/<span\s+class="([^"]*)"[^>]*>\s*\{(?:typingPhrase|recordingPhrase)\(/g)];
+		expect(phrases).toHaveLength(2);
+		for (const [, names] of phrases)
+			expect(names!.split(/\s+/)).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
+	});
+
+	test("has no surface, border or fill of its own: it is the bar's ground", () => {
+		const strip = /<div class="([^"]*)" data-typing-strip/.exec(indicator)?.[1] ?? "";
+		expect(strip).not.toMatch(/\b(bg|border|shadow|rounded|ring|backdrop)-/);
+		expect(indicator).not.toContain("bg-duvet-glass");
+	});
+
+	test("the list leaves no room of its own for it, and clears the box, strip and all", () => {
+		// The list's bottom padding: the box's height, which the chat measures, and 14 px.
+		expect(source("MessageList.svelte")).toContain("pb-[calc(var(--composer-h,76px)+14px)]");
 		// The chat measures the box and hands the height to the list, which sets it on the two things that read it. The
 		// property doesn't inherit, so a box that grows restyles no row.
 		expect(chat).toContain("composerHeight = bar.offsetHeight");
 		expect(chat).not.toContain('style.setProperty("--composer-h"');
 		expect(source("MessageList.svelte").match(/style:--composer-h=\{composerH\}/g)).toHaveLength(2);
+		// Its default: 8 px over a field of one line, 48 px, and the strip's 20 under it.
 		expect(readFileSync(join(import.meta.dir, "..", "..", "app.css"), "utf8")).toMatch(
-			/@property --composer-h \{\s*syntax: "<length>";\s*inherits: false;\s*initial-value: 70px;\s*\}/,
+			/@property --composer-h \{\s*syntax: "<length>";\s*inherits: false;\s*initial-value: 76px;\s*\}/,
 		);
-		// 20 px tall and 2 px off the box, with nothing that makes it taller: the ghost that leads it (#418) is the
-		// pill's own 20 px.
-		const pill = /\{#if active\.length > 0\}\s*<div\s+class="([^"]*)"/.exec(indicator)?.[1]?.split(/\s+/) ?? [];
-		expect(pill).toEqual(expect.arrayContaining(["h-5", "mb-0.5"]));
-		expect(indicator).not.toMatch(/\b(min-h|py|pt|pb)-/);
-		expect(indicator).toContain("<GhostMark size={20}");
-		// One line whatever the names, as a narrow pane would wrap a long one out of the 20 px: an ellipsis instead.
-		const phrases = [...indicator.matchAll(/<span\s+class="([^"]*)"[^>]*>\s*\{(?:typingPhrase|recordingPhrase)\(/g)];
-		expect(phrases).toHaveLength(2);
-		for (const [, classes] of phrases)
-			expect(classes!.split(/\s+/)).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
-	});
-
-	test("keeps its words clear of the messages that pass under it as the list scrolls", () => {
-		// A glass pill: a tinted fill over a blur of what's behind it.
-		expect(indicator).toMatch(/class="[^"]*\bbg-duvet-glass\b[^"]*\bbackdrop-blur-\[20px\]/);
 	});
 });
 

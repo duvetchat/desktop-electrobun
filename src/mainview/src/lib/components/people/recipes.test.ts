@@ -5,9 +5,9 @@ import { FRIEND_ROW_TRIGGER, MEMBER_ROW_TRIGGER } from "./recipes";
 const classes = (list: string) => list.split(/\s+/);
 
 describe("a person's row", () => {
-	test("the members column's takes the row radius, its margin and the sidebar's hover", () => {
+	test("the members column's is 44 px, with the row radius, its margin and the sidebar's hover", () => {
 		expect(classes(MEMBER_ROW_TRIGGER)).toEqual(
-			expect.arrayContaining(["mx-2", "h-12", "rounded-row", "px-2", "hover:bg-duvet-hover"]),
+			expect.arrayContaining(["mx-2", "h-11", "rounded-row", "px-2", "hover:bg-duvet-hover"]),
 		);
 	});
 

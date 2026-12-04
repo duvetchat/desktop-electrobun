@@ -146,6 +146,7 @@ import { sendAgain } from "$lib/resend";
 import { dropReplyTo, takeBack } from "$lib/drafts";
 import { sentBeforeCancel } from "$lib/uploads";
 import { forgetLists, knowMessage, newestKnownIn } from "$lib/jumps";
+import { noteCame } from "$lib/arrivals";
 import { markStartup } from "$lib/startup-timing";
 import { reactionChanged, withReaction, type ReactionChange } from "$lib/reactions";
 import { banAdded, banLifted, forgetBans } from "$lib/bans";
@@ -210,6 +211,11 @@ let lastSeq = 0;
 
 // Set by wantFreshSession until a READY comes: identify starts a new session instead of resuming this one.
 let freshSessionWanted = false;
+
+// Set while a resumed session's replay comes: from an identify that asks to resume until the answer to the heartbeat the
+// gateway queues behind the replay, or a new session's READY. Its messages came while the connection was down: none of
+// them fades up as its list draws it (lib/arrivals.ts, #781).
+let replaying = false;
 
 /** The lists a session shows, asked for together. Each has a handler already: one that fails before READY reports
  * nothing then, and READY's own handlers say why. */
@@ -1158,9 +1164,13 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 			});
 			if (raw.author_id === get(currentUser)?.id) endOwnTyping(roomId);
 			if (ephemeral) {
+				// It comes too, as a room's message does (below).
+				if (!replaying) noteCame(message.id);
 				keepEphemeral(roomId, message);
 				break;
 			}
+			// Whether it went into its room's list as a message of its own, rather than in the place of a copy there.
+			let added = false;
 			channelMessages.update((all) => {
 				// Only into a list the store has, or one a view holds while its first page is on its way: a room nobody loaded
 				// gets its newest page, this message among them, as it's shown (#326).
@@ -1190,11 +1200,14 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 					newMessages[listed] = message;
 					return { ...all, [roomId]: newMessages };
 				}
+				added = true;
 				return {
 					...all,
 					[roomId]: [...existing, message],
 				};
 			});
+			// A message that comes, unless the replay of a resumed session brings it: it fades up as its list draws it.
+			if (added && !replaying) noteCame(message.id);
 			// A message this window cancelled, which the API posted all the same: what the Cancel put back in the room's
 			// draft leaves it, and a notice says so.
 			if (raw.nonce && raw.author_id === get(currentUser)?.id && takeBack(roomId, raw.nonce)) toast(sentBeforeCancel());
@@ -1910,6 +1923,8 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 				};
 			});
 			if (msg.author_id === get(currentUser)?.id) endOwnTyping(conversationId);
+			// As a room's (MESSAGE_CREATE): whether it went into the list as a message of its own.
+			let added = false;
 			dmMessages.update((all) => {
 				// As a room's (MESSAGE_CREATE): only into a list there is, or one a view holds. Never a row that's neither
 				// numbered nor a notice, which no member sent (#575).
@@ -1934,8 +1949,10 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 					updated[listed] = msg;
 					return { ...all, [conversationId]: updated };
 				}
+				added = true;
 				return { ...all, [conversationId]: [...existing, msg] };
 			});
+			if (added && !replaying) noteCame(msg.id);
 			// As a room's (MESSAGE_CREATE): a message this window cancelled, which the API posted all the same.
 			if (msg.nonce && msg.author_id === get(currentUser)?.id && takeBack(conversationId, msg.nonce)) {
 				toast(sentBeforeCancel());
@@ -2245,6 +2262,7 @@ export function createWebSocketConnection(): GatewayConnection {
 			// behind the session's replay; a session that can't resume sends READY before it.
 			if (identify.session_token) {
 				resumeProbe = true;
+				replaying = true;
 				socket.send(JSON.stringify({ type: "heartbeat", data: {} }));
 			}
 			startHeartbeat(socket);
@@ -2265,6 +2283,7 @@ export function createWebSocketConnection(): GatewayConnection {
 					// No READY before it: the session resumed, and its replay has been handled.
 					if (resumeProbe) {
 						resumeProbe = false;
+						replaying = false;
 						onResumed();
 					}
 					return;
@@ -2281,7 +2300,10 @@ export function createWebSocketConnection(): GatewayConnection {
 				if (msg.event === "payload") {
 					if (import.meta.env.DEV) console.log("[WS] Payload:", msg);
 					// The session couldn't resume: it's a new one, which READY tells the app about.
-					if (msg.d?.type === "READY") resumeProbe = false;
+					if (msg.d?.type === "READY") {
+						resumeProbe = false;
+						replaying = false;
+					}
 					handleEvent(msg);
 				}
 			} catch (err) {
@@ -2324,6 +2346,7 @@ export function createWebSocketConnection(): GatewayConnection {
 		socket.onclose = () => {
 			if (import.meta.env.DEV) console.log("[WS] Disconnected");
 			stopHeartbeat();
+			replaying = false;
 			currentSocket = null;
 			activeSocket = null;
 			if (!destroyed) {

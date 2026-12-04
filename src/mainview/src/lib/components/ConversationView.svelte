@@ -805,6 +805,8 @@
 		if (!get(currentUser)) return;
 		const convId = conversation.id;
 		const row = { ...pendingRow(convId, nonce, content, ref, stickerAttachmentId), attachments: pendingFiles(files) };
+		// It shows at once, with no fade (#781): the API's copy takes its row's place a frame or two later, as a row of its
+		// own, which would cut a fade short.
 		dmMessages.update((all) => ({ ...all, [convId]: [...(all[convId] ?? []), row] }));
 		dmRetryData.set(nonce, { ref, files, stickerAttachmentId, allowedMentions, draft });
 		await sendHere(convId, nonce, content, sentDraft(content, files, ref, allowedMentions));
@@ -1402,7 +1404,7 @@
 				{#if status}
 					<span class="flex items-center gap-1.5">
 						<!-- Online's dot, or the phone for someone only on mobile: no ring, its screen the pane's colour -->
-						{#if status === "online"}<StatusDot {status} {mobileOnly} class="text-duvet-bg w-2" />{/if}
+						{#if status === "online"}<StatusDot {status} {mobileOnly} class="text-duvet-bg" />{/if}
 						{t("people_conversation_status", { status })}
 					</span>
 				{/if}

@@ -61,6 +61,7 @@
 	import AddSpaceModal from "$lib/components/AddSpaceModal.svelte";
 	import CallHistory from "$lib/components/CallHistory.svelte";
 	import ChannelsSidebar from "$lib/components/ChannelsSidebar.svelte";
+	import CreateChooser, { type CreateChoice } from "$lib/components/CreateChooser.svelte";
 	import DMSidebar from "$lib/components/DMSidebar.svelte";
 	import FriendsMenuItems from "$lib/components/FriendsMenuItems.svelte";
 	import DragRegion from "$lib/components/DragRegion.svelte";
@@ -85,10 +86,10 @@
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
 	import { countBadgeClass, FOCUS_RING_INSET, iconButtonClass } from "$lib/components/ui/recipes";
 
-	// The sidebar (#357, S-03 to S-07, S-09): one column. Its header is half of the window's title line; under it the
-	// field that opens the quick switcher; then Chats and Spaces as two sections of one list, or one of them alone
-	// (the switch at its foot); then what is going on now; and at the bottom the playback bar, the media controls, the
-	// profile row and the All · Chats · Spaces switch. A Space is a tree under its row: its categories and rooms, each
+	// The sidebar (#357, S-03 to S-07, S-09): one column. Its header is half of the window's title line, with Create
+	// (#771) and the All · Chats · Spaces switch; under it the field that opens the quick switcher; then Chats and Spaces
+	// as two sections of one list, or one of them alone; then what is going on now; and at the bottom the playback bar,
+	// the media controls and the profile row. A Space is a tree under its row: its categories and rooms, each
 	// voice room with who's in it. Busy Spaces are open and quiet ones folded.
 	let {
 		guilds,
@@ -106,10 +107,13 @@
 		onFriendsSelect,
 		onConversationSelect,
 		onNewGroup,
+		onNewChat,
 		onAddFriend = undefined,
 		onOpenSwitcher,
 		onFriend,
 		forceExpand = false,
+		createOpen = $bindable(false),
+		createKeys = undefined,
 	}: {
 		guilds: Guild[];
 		/** The space the focused pane is in. */
@@ -130,7 +134,10 @@
 		onRoomSelect: (spaceId: string, roomId: string, how: OpenHow) => void;
 		onFriendsSelect: () => void;
 		onConversationSelect: (conversationId: string, how: OpenHow) => void;
+		/** Opens the new group dialog: Friends' menu's New group, and the Create chooser's Group. */
 		onNewGroup: () => void;
+		/** Opens the same dialog for a direct message, one friend to pick: the Create chooser's Chat (#771). */
+		onNewChat: () => void;
 		/** Opens the Friends page's Add friend: Friends' menu (#753). */
 		onAddFriend?: () => void;
 		onOpenSwitcher: () => void;
@@ -138,6 +145,10 @@
 		onFriend: (userId: string) => void;
 		/** An outside filter's override: every Space, category and quiet group shows its children, whatever was folded. */
 		forceExpand?: boolean;
+		/** Whether the Create chooser is open: its button opens it, and the page's ⌘N / Ctrl N too (#771). */
+		createOpen?: boolean;
+		/** The chooser's shortcut, as the page writes it for this system; none on the web, where the browser keeps it. */
+		createKeys?: string;
 	} = $props();
 
 	const shell = currentShell();
@@ -145,6 +156,15 @@
 	let callsOpen = $state(false);
 	// The quick switcher's shortcut, as the page writes it for this system; Ctrl K where it says none.
 	const switcherKeys = $derived(shortcutLabel ?? t("keys_ctrl_with", { key: "K" }));
+	// The Create button, while it's what opened the chooser: it has the focus back as the chooser closes.
+	let createOpener = $state<HTMLElement | null>(null);
+
+	// The chooser only routes (#771): each choice goes on into the dialog that makes it.
+	function createWhat(choice: CreateChoice) {
+		if (choice === "chat") onNewChat();
+		else if (choice === "group") onNewGroup();
+		else showAddSpace = true;
+	}
 
 	const newsBySpace = $derived(
 		Object.fromEntries(
@@ -600,8 +620,9 @@
 <nav class="bg-duvet-sb-bg text-duvet-ink flex h-full w-full min-w-0 flex-col" aria-label={t("shell_sidebar")}>
 	<p class="sr-only" role="status" aria-live="polite">{announcement}</p>
 	<!-- The sidebar's half of the window's title line (S-03): the corner macOS's traffic lights keep, or the logo
-	     elsewhere; room that drags the window; then the All · Chats · Spaces switch and Hide sidebar. -->
-	<div class="flex h-[52px] shrink-0 items-center gap-px pr-2">
+	     elsewhere; room that drags the window; then Create, the All · Chats · Spaces switch and Hide sidebar. A query
+	     container (`title`), for the switch's narrow form. -->
+	<div class="@container/title flex h-[52px] shrink-0 items-center gap-px pr-2">
 		{#if shell.chrome === "mac"}
 			<WindowControls side="start" />
 		{:else}
@@ -612,6 +633,25 @@
 		{/if}
 		<DragRegion class="h-full flex-1" />
 		<div class="titlebar-actions flex min-w-0 shrink items-center gap-1">
+			<!-- Create (#771): a chooser of what to make, a chat, a group or a Space, in place of the New chat button that
+			     took a row of its own over the search field. -->
+			<Tooltip text={t("shell_create")} keys={createKeys}>
+				{#snippet trigger(props)}
+					<IconButton
+						{...props}
+						label={t("shell_create")}
+						aria-haspopup="dialog"
+						aria-keyshortcuts={createKeys ? (mac ? "Meta+N" : "Control+N") : undefined}
+						onclick={(e) => {
+							createOpener = e.currentTarget;
+							createOpen = true;
+						}}
+						data-create
+					>
+						<SquarePenIcon size={16} />
+					</IconButton>
+				{/snippet}
+			</Tooltip>
 			<!-- What the sidebar lists: Chats and Spaces, or one of them alone. -->
 			<SidebarFilterSwitch options={filterOptions} bind:value={sidebar.filter} label={t("shell_sidebar_filter")} />
 			{#if onHideSidebar}
@@ -626,19 +666,9 @@
 		</div>
 	</div>
 
-	<!-- New group, a button of its own above the search field: a direct message or a group (the new group dialog). Then
-	     the search field (S-04), which opens the quick switcher. -->
+	<!-- The search field (S-04), which opens the quick switcher, right under the title line: Create took the New group
+	     button that stood over it to the title line (#771). -->
 	<div class="flex shrink-0 flex-col gap-2 px-2.5 pb-2">
-		<button
-			type="button"
-			class="bg-duvet-card text-duvet-ink shadow-duvet-raised ring-duvet-line hover:bg-duvet-hover flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] font-medium ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
-			onclick={onNewGroup}
-			aria-haspopup="dialog"
-			data-new-chat
-		>
-			<SquarePenIcon class="size-[15px] shrink-0" />
-			<span class="min-w-0 flex-1 truncate">{t("shell_new_chat")}</span>
-		</button>
 		<button
 			type="button"
 			class="bg-duvet-sb-field text-duvet-ink2 ring-duvet-sb-edge hover:text-duvet-ink flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
@@ -911,9 +941,10 @@
 	<!-- The sidebar's bottom (S-07), top to bottom: the playback bar, the media controls when there is a voice, and the
 	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
 	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
-	     8 px and 14 px), and the same 48 px (ProfileRow.svelte's row, ChatInput.svelte's field). While the sidebar is
-	     hidden it stays mounted, unseen: its Settings still answers Settings' shortcut and the menu bar's Settings…. -->
-	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-3.5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
+	     8 px over the field, and under it the 20 px of the strip that says who's typing, #769), and the same 48 px
+	     (ProfileRow.svelte's row, ChatInput.svelte's field). While the sidebar is hidden it stays mounted, unseen: its
+	     Settings still answers Settings' shortcut and the menu bar's Settings…. -->
+	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
 		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
 		     nothing plays. -->
 		<VoiceNoteBar />
@@ -941,3 +972,4 @@
 {/if}
 
 <AddSpaceModal bind:open={showAddSpace} />
+<CreateChooser bind:open={createOpen} bind:opener={createOpener} onPick={createWhat} />

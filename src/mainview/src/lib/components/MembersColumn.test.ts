@@ -71,16 +71,27 @@ test("on the pane, the list takes the pane's colour; in the popover, the popover
 	}
 	for (const cls of await classes({}, "sticky")) expect(cls).toContain("bg-duvet-pop-ring");
 	// The status dots' rings, one for each member.
-	const rings = await classes({ surface: "pane" }, "-bottom-0.5 w-2.5");
+	const rings = await classes({ surface: "pane" }, "absolute -right-0.5 -bottom-0.5");
 	expect(rings).toHaveLength(crew.length);
 	for (const cls of rings) expect(cls).toMatch(/(^|\s)text-duvet-bg(\s|$)/);
-	for (const cls of await classes({}, "-bottom-0.5 w-2.5")) expect(cls).toMatch(/(^|\s)text-duvet-pop-ring(\s|$)/);
+	for (const cls of await classes({}, "absolute -right-0.5 -bottom-0.5"))
+		expect(cls).toMatch(/(^|\s)text-duvet-pop-ring(\s|$)/);
 
 	const inColumn = (await tags(MembersColumn, { members: crew, channelId: "group-1" }))
 		.map((tag) => tag.attributes.class ?? "")
 		.filter((cls) => cls.includes("sticky"));
 	expect(inColumn.length).toBeGreaterThan(0);
 	for (const cls of inColumn) expect(cls).toContain("bg-duvet-bg");
+});
+
+// #773: a member's dot is the one every 35 px avatar has, the profile row's too: 12 px across with its 2 px ring, 8 of
+// them colour (it was 10 across, 6 of colour, too small beside the rest).
+test("a member's status dot is 12 px across, ringed 2 px", async () => {
+	const dots = (await tags(MemberList, { members: crew, channelId: "group-1" })).filter((tag) =>
+		(tag.attributes.class ?? "").includes("absolute -right-0.5 -bottom-0.5"),
+	);
+	expect(dots).toHaveLength(crew.length);
+	for (const dot of dots) expect(dot.attributes.style).toBe("width: 12px; border-width: 2px;");
 });
 
 // What a webview does with it, which a server's render leaves out: the column scrolls on its own, and a Space's members

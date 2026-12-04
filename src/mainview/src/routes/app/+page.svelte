@@ -15,6 +15,7 @@
 	import { getApiError } from "$lib/api/api";
 	import { layoutPrefs } from "$lib/layout-prefs.svelte";
 	import { firstTextRoom, type OpenChats } from "$lib/nav";
+	import type { NewChatKind } from "$lib/groups";
 	import { currentShell } from "$lib/platform";
 	import { VIBRANT_SIDEBAR } from "$lib/vibrancy";
 	import {
@@ -214,6 +215,15 @@
 	let showFriendsView = $state(true);
 	let activeDMId = $state<string | null>(null);
 	let showGroupModal = $state(false);
+	// What the new group dialog opens for: a direct message from the Create chooser's Chat, a group from anywhere else
+	// (#771).
+	let newChatKind = $state<NewChatKind>("group");
+	function openNewChat(kind: NewChatKind) {
+		newChatKind = kind;
+		showGroupModal = true;
+	}
+	// The Create chooser, in the sidebar (SpaceNav.svelte): its button, or ⌘N / Ctrl N, opens it (#771).
+	let createOpen = $state(false);
 	// What the Friends page shows: a list, or Add friend, which Friends' menu opens (#753).
 	let friendsTab = $state<FriendsTab>("friends");
 	// The panels' visibility and the spaces column's and open chats' modes live in layoutPrefs, saved as they change.
@@ -510,6 +520,8 @@
 			toggleSidebar();
 		} else if (command === "new-tab") {
 			openSwitcher("tab");
+		} else if (command === "create") {
+			createOpen = true;
 		} else if (command === "close-tab") {
 			if (!showFriendsView && sidebarActiveChannelId) closeTab(sidebarActiveChannelId);
 		} else {
@@ -960,9 +972,10 @@
 					onFriendsSelect={handleFriendsSelect}
 					onAddFriend={handleAddFriend}
 					onConversationSelect={openConversationTab}
-					onNewGroup={() => {
-						showGroupModal = true;
-					}}
+					onNewGroup={() => openNewChat("group")}
+					onNewChat={() => openNewChat("chat")}
+					bind:createOpen
+					createKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.create) : undefined}
 					onOpenSwitcher={() => openSwitcher()}
 					onFriend={(userId) => void openFriendDM(userId)}
 				/>
@@ -1013,6 +1026,7 @@
 						<FriendsView
 							bind:activeConversationId={activeDMId}
 							bind:showGroupModal
+							{newChatKind}
 							bind:tab={friendsTab}
 							onOpenConversation={openConversationTab}
 							onOpenMessage={openMentioned}
