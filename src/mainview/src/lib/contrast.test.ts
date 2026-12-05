@@ -186,7 +186,7 @@ describe("text contrast", () => {
 					// The call buttons' glyphs, and Windows' Close.
 					["white", ["call-red", "win-close"]],
 					// A held mute's or deafen's glyph on its tint, at rest and hovered: in the sidebar's foot and the
-					// pop-out, in the call panel, and on a voice room's glass bar (MediaButton.svelte).
+					// pop-out, in the call panel, and on a voice room's bar, the card (MediaButton.svelte).
 					[
 						"danger",
 						[
@@ -194,8 +194,8 @@ describe("text contrast", () => {
 							"danger/25>sb-bg",
 							"danger/15>sb-card>sb-bg",
 							"danger/25>sb-card>sb-bg",
-							"danger/15>glass>bg",
-							"danger/25>glass>bg",
+							"danger/15>card>bg",
+							"danger/25>card>bg",
 						],
 					],
 					// Presence dots, the voice mark, a progress bar.
