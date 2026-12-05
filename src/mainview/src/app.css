@@ -4,6 +4,30 @@
 @import "tailwindcss";
 @plugin "tailwindcss-animate";
 
+/* Reduced motion as Appearance picks it (#821, lib/motion.ts): a class on <html>, which app.html's script sets before
+   anything paints, and the system's setting only while the pick is System, which sets neither class. Tailwind's own
+   motion-reduce: and motion-safe: give way to these, and so does every rule below that moves something. */
+@custom-variant motion-reduce {
+	&:where(.duvet-reduce-motion, .duvet-reduce-motion *) {
+		@slot;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		&:not(:where(.duvet-full-motion, .duvet-full-motion *)) {
+			@slot;
+		}
+	}
+}
+@custom-variant motion-safe {
+	&:where(.duvet-full-motion, .duvet-full-motion *) {
+		@slot;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		&:not(:where(.duvet-reduce-motion, .duvet-reduce-motion *)) {
+			@slot;
+		}
+	}
+}
+
 /* Duvet's palette (docs/redesign/DESIGN-MAP.md §1, from mobile's theme.dart): dark here, the light values in
    .duvet-light, which app.html's script puts on <html> before anything paints (lib/theme.ts). The names are the app's
    own where it had one; the prototype's name is noted where it differs. */
@@ -738,12 +762,12 @@
 	}
 }
 
-/* Reduced motion, as the system asks: nothing of the above moves. What arrives is simply there, the loops rest (their
-   state shows without them), and Prism's light is lit at once. Transitions are each component's to drop
-   (motion-reduce:transition-none), and a Svelte transition takes its duration from motionMs (lib/motion.ts):
-   lib/motion.test.ts holds every one of them to it. */
-@media (prefers-reduced-motion: reduce) {
-	:root {
+/* Reduced motion, as Appearance picks it or the system asks (the motion-reduce: variant above): nothing of the above
+   moves. What arrives is simply there, the loops rest (their state shows without them), and Prism's light is lit at
+   once. Transitions are each component's to drop (motion-reduce:transition-none), and a Svelte transition takes its
+   duration from motionMs (lib/motion.ts): lib/motion.test.ts holds every one of them to it. */
+:root {
+	@variant motion-reduce {
 		--animate-accordion-down: none;
 		--animate-accordion-up: none;
 		--animate-caret-blink: none;
@@ -785,10 +809,12 @@
 		--animate-marquee: none;
 		--animate-prism-arrive: prism-arrive 0.01ms both;
 	}
+}
 
-	/* app.css's own transitions: a code block's Copy button and a spoiler. */
-	.msg-code-copy,
-	.msg-spoiler {
+/* app.css's own transitions: a code block's Copy button and a spoiler. */
+.msg-code-copy,
+.msg-spoiler {
+	@variant motion-reduce {
 		transition: none;
 	}
 }
@@ -878,6 +904,22 @@
 	a {
 		color: var(--duvet-accent-text);
 		text-decoration: underline;
+	}
+
+	/* A picture kept still while motion is reduced (lib/still-images.ts): a canvas before it shows its first frame. The
+	   canvas takes the picture's classes and style, and is laid out as the picture would be, under them: no wider than
+	   what holds it, at the picture's own width and ratio. The picture itself shows, and moves, while the pointer is on
+	   what holds them both, or the keyboard's focus is. */
+	canvas[data-frozen-frame] {
+		max-width: 100%;
+		height: auto;
+		width: var(--frozen-width);
+		aspect-ratio: var(--frozen-ratio);
+	}
+
+	img[data-frozen]:not(:is(:hover, :focus-visible) > *),
+	:is(:hover, :focus-visible) > canvas[data-frozen-frame] {
+		display: none !important;
 	}
 }
 

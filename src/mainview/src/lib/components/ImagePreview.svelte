@@ -200,6 +200,7 @@
 			<img
 				{src}
 				{alt}
+				data-own-motion
 				class="max-h-[90vh] max-w-[90vw] object-contain select-none"
 				style="transform: scale({scale}) rotate({rotation}deg) translate({translateX / scale}px, {translateY /
 					scale}px); cursor: {dragging ? 'grabbing' : 'grab'}; transition: {dragging

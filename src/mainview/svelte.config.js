@@ -12,9 +12,9 @@ import adapter from "@sveltejs/adapter-static";
 //  - "wasm-unsafe-eval": Shiki's Oniguruma highlighter and RNNoise (compiled on the main thread for the
 //    noise-suppression worklet) both compile WebAssembly; without it WebAssembly.compile and instantiate throw,
 //    code blocks break and the microphone goes out without noise suppression.
-//  - The two script-src hashes are the inline bootstrap in app.html (the light theme's class, set before the
-//    first paint, and the pre-hydration redirect). The HTML parser normalises CRLF to LF before hashing,
-//    so the LF hash is the one browsers check; the CRLF hash is kept as a belt-and-suspenders fallback.
+//  - The two script-src hashes are the inline bootstrap in app.html (the light theme's and reduced motion's
+//    classes, set before the first paint, and the pre-hydration redirect). The HTML parser normalises CRLF to LF
+//    before hashing, so the LF hash is the one browsers check; the CRLF hash is kept as a belt-and-suspenders fallback.
 //    src/mainview/src/lib/csp.test.ts recomputes them from app.html and fails if either drifts.
 //  - script-src-attr allows no inline event handler: the app renders none. A custom emoji's image that fails is
 //    tried again by a listener on the document (lib/emoji-retry.ts), and csp.test.ts checks that markdown.ts
@@ -87,8 +87,8 @@ const csp = {
     "script-src": [
       "self",
       "wasm-unsafe-eval", // Shiki (Oniguruma) + rnnoise compile WebAssembly
-      "sha256-VDPut/6DO1Syk6GXvsZb64s9K1M8hKX0Ic8oEDCgxJM=", // app.html bootstrap, LF-normalised (what browsers hash)
-      "sha256-xgMYxk1WHHFUq6eww5fymMrIYUU+aAuZTrmlBm33YhY=", // app.html bootstrap, CRLF fallback
+      "sha256-efJBu4UfdP1EDbkFwcjq/zKEdvLb2afEsHPI5bonsC8=", // app.html bootstrap, LF-normalised (what browsers hash)
+      "sha256-cgA4Svu/YUZG5Umv3WLKRCzIeavObvhQNBnD/D4ckuo=", // app.html bootstrap, CRLF fallback
     ],
     // No inline event handler: the app renders none.
     "script-src-attr": ["none"],

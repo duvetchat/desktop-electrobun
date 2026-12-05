@@ -41,7 +41,7 @@
 		Scale as LicensesIcon,
 	} from "@lucide/svelte";
 	import { slide } from "svelte/transition";
-	import { motionMs } from "$lib/motion";
+	import { motionMs, motionPref, parseMotionPref, setMotionPref, type MotionPref } from "$lib/motion";
 	import { currentUser } from "$lib/stores.svelte";
 	import MemberProfileCard from "$lib/components/MemberProfileCard.svelte";
 	import ImageCropModal from "$lib/components/ImageCropModal.svelte";
@@ -1605,6 +1605,12 @@
 		{ value: "off", label: t("settings_keyboard_off") },
 		{ value: "on", label: t("settings_keyboard_on") },
 	]);
+	// Reduced motion, saved on this device (lib/motion.ts): as the system asks, or on or off whatever it asks.
+	const motionChoices = $derived<readonly { value: MotionPref; label: string }[]>([
+		{ value: "system", label: t("settings_motion_system") },
+		{ value: "reduce", label: t("settings_motion_on") },
+		{ value: "full", label: t("settings_motion_off") },
+	]);
 	// Each sound's name, drawn where it's shown.
 	const sounds: { key: SoundEvent; label: MessageKey }[] = [
 		{ key: "notification", label: "settings_sound_notification" },
@@ -2089,6 +2095,17 @@
 					options={keyboardChoices}
 					value={layoutPrefs.keyboardNavigation ? "on" : "off"}
 					onValueChange={(picked) => (layoutPrefs.keyboardNavigation = picked === "on")}
+				/>
+			</SettingsRow>
+		</SettingsGroup>
+
+		<SettingsGroup title={t("settings_accessibility_title")}>
+			<SettingsRow label={t("settings_motion_label")} line={t("settings_motion_line")}>
+				<Segmented
+					label={t("settings_motion_label")}
+					options={motionChoices}
+					value={motionPref()}
+					onValueChange={(picked) => setMotionPref(parseMotionPref(picked))}
 				/>
 			</SettingsRow>
 		</SettingsGroup>

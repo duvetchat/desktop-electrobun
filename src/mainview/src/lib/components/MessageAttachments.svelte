@@ -24,6 +24,7 @@
 	import { displayName, isSpoiler } from "$lib/spoilers";
 	import { MessageType, type Message } from "$lib/types";
 	import { allUp, cancelUpload, chatFileSize, fileShare, messageUploadNote, messageUploads } from "$lib/uploads";
+	import { typeMayMove } from "$lib/still-images";
 	import {
 		MESSAGE_CARD,
 		MESSAGE_CARD_ACTION,
@@ -404,6 +405,7 @@
 			<img
 				src="{attachmentHost}{att.url ?? `/attachments/${att.id}`}"
 				alt={name}
+				data-static={typeMayMove(att.content_type) ? undefined : ""}
 				class="relative size-full text-transparent transition-transform duration-[350ms] group-hover/tile:scale-[1.03] motion-reduce:transition-none {fit} {hidden
 					? 'blur-xl'
 					: ''}"

@@ -109,7 +109,7 @@ describe("a profile's avatar while its banner is hovered", () => {
 		const frame = /<div\s+class="([^"]*)"\s+style=\{member\.banner_url/.exec(popover)?.[1]?.split(/\s+/);
 		expect(frame).toContain("peer/banner");
 		const avatar =
-			/style=\{member\.banner_url[^]*?><\/div>\s*<div class="relative px-\[15px\] pb-\[15px\]">\s*(?:<!--[^]*?-->\s*)?<div\s+class="([^"]*)"/.exec(
+			/style=\{member\.banner_url[^]*?<\/div>\s*<div class="relative px-\[15px\] pb-\[15px\]">\s*(?:<!--[^]*?-->\s*)?<div\s+class="([^"]*)"/.exec(
 				popover,
 			);
 		fadesAsMeant(avatar?.[1]?.split(/\s+/));

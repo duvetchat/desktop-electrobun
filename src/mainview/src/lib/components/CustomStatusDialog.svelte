@@ -110,7 +110,7 @@
 						disabled={!!saving}
 					>
 						{#if emoji}
-							<CustomStatus {emoji} class="leading-none [&_img]:mr-0" />
+							<CustomStatus {emoji} class="leading-none [&_:is(img,canvas)]:mr-0" />
 						{:else}
 							<SmilePlusIcon size={18} aria-hidden="true" />
 						{/if}

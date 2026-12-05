@@ -91,7 +91,7 @@ describe("who's typing", () => {
 	});
 
 	test("with reduced motion the dots stay still, one bright and two fainter, as mobile's do", async () => {
-		const reduced = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+		const reduced = /\n:root \{\n\t@variant motion-reduce \{([\s\S]*?)\n\t\}\n\}/.exec(css)?.[1] ?? "";
 		expect(reduced).toContain("--animate-ghost-dot: none;");
 		// What each dot is styled as, which shows once nothing animates it: mobile's 1, 0.6 and 0.35.
 		const { dots } = await drawn([user("ana")]);

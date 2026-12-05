@@ -138,22 +138,38 @@ export function searchDefaultStickers(m: DefaultStickerManifest | null | undefin
 // Each file's picture, by its path (with its ?v=, so a changed picture is another path): a blob: URL, made once.
 const pictures = new Map<string, Promise<string>>();
 
+/** One of a default sticker's files: its SVG, its animated WebP, or its still picture. */
+export type StickerFile = keyof DefaultSticker["files"];
+
 /**
- * The picture of a default sticker for a light or a dark background, as a URL to draw: its SVG, fetched once and kept
- * as a blob: URL. A failure isn't kept, so the next call fetches again.
+ * Which of a default sticker's files draws it. Its SVG plays its own animation, which holds still for the system's
+ * setting alone (its own media query). With motion reduced (Appearance's, or the system's), its still picture, and its
+ * animated WebP while the pointer is on it; with full motion picked while the system asks for less, the animated WebP,
+ * which the system's setting doesn't stop.
+ */
+export function stickerFile(reduced: boolean, systemReduces: boolean, pointed: boolean): StickerFile {
+	if (reduced) return pointed ? "webp" : "still";
+	return systemReduces ? "webp" : "svg";
+}
+
+/**
+ * The picture of a default sticker for a light or a dark background, as a URL to draw: one of its files (its SVG
+ * unless asked), fetched once and kept as a blob: URL. A failure isn't kept, so the next call fetches again.
  */
 export function stickerPicture(
 	sticker: DefaultSticker,
 	theme: "light" | "dark",
 	fetcher: typeof fetch = fetch,
+	file: StickerFile = "svg",
 ): Promise<string> {
-	const path = sticker.files.svg[theme];
+	const path = sticker.files[file][theme];
 	let picture = pictures.get(path);
 	if (!picture) {
 		picture = fetcher(`${getHostURL()}${path}`)
 			.then(async (res) => {
 				if (!res.ok) throw new Error(`sticker ${sticker.id}: ${res.status}`);
-				const blob = new Blob([await res.arrayBuffer()], { type: "image/svg+xml" });
+				const type = file === "svg" ? "image/svg+xml" : "image/webp";
+				const blob = new Blob([await res.arrayBuffer()], { type });
 				return URL.createObjectURL(blob);
 			})
 			.catch((e) => {
