@@ -283,12 +283,13 @@
 								class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-12 left-[15px] rounded-full border-4 transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none"
 							>
 								<UserAvatar src={member.avatar_url} name={member.username} size={80} />
-								<!-- Coloured as every status dot (statusDotClass, lib/status.ts): online in the theme's colour -->
+								<!-- Coloured as every status dot (statusDotClass, lib/status.ts): online in the theme's colour. Ringed
+								     in the card's colour, as the avatar is (#773). -->
 								<StatusDot
 									status={member.status}
 									mobileOnly={member.mobile_only}
 									avatar={80}
-									class="text-duvet-bg absolute right-0 bottom-0"
+									class="text-duvet-pop-ring absolute right-0 bottom-0"
 								/>
 							</div>
 

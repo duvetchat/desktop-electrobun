@@ -2,7 +2,7 @@
 	import type { Snippet } from "svelte";
 	import type { MemberOnSidebar } from "$lib/types";
 	import StatusDot from "$lib/components/StatusDot.svelte";
-	import { PRESENCE_DOTS, type PresenceAvatar } from "./recipes";
+	import type { PresenceAvatar } from "./recipes";
 
 	// A person's picture, a circle (a bot's is a rounded square), with their presence at its bottom right when
 	// `status` is given: the dot every avatar of its size has (PRESENCE_DOTS: recipes.ts, #773), its colour reaching
@@ -33,8 +33,6 @@
 		class?: string;
 		children?: Snippet;
 	} = $props();
-
-	const dot = $derived(PRESENCE_DOTS[size]);
 </script>
 
 <span class="relative inline-block shrink-0 align-middle {className}" style="width: {size}px; height: {size}px;">
@@ -50,14 +48,7 @@
 		     and 1 px more, so its colour reaches 1 px past the avatar's edge. shortcut: one place for a 2 px ring, which
 		     every avatar but a profile's 80 px one has; give the place its ring's width if an Avatar ever draws that one. -->
 		<span class="absolute -right-[3px] -bottom-[3px] flex" style="color: {ring};">
-			{#if status === "offline" && !mobileOnly}
-				<!-- A hollow ring of the second ink, inside the ring of what's behind the avatar -->
-				<span
-					class="aspect-square rounded-full border-current bg-current shadow-[inset_0_0_0_2px_var(--duvet-ink2)] {dot}"
-				></span>
-			{:else}
-				<StatusDot {status} {mobileOnly} avatar={size} />
-			{/if}
+			<StatusDot {status} {mobileOnly} avatar={size} />
 		</span>
 	{/if}
 </span>

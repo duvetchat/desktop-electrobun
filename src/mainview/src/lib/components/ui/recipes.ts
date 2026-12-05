@@ -157,9 +157,10 @@ export function menuItemClass(danger = false): string {
  * are. Written out whole, as Tailwind only makes the classes it finds in the source.
  */
 export const PRESENCE_DOTS = {
-	// The Now section's online friends and the chats list: 12 px, 8 of them colour.
+	// The Now section's online friends: 12 px, 8 of them colour.
 	26: "w-3 border-2",
-	32: "w-3 border-2",
+	// The chats list, as the members list beside it: 14 px, 10 of colour.
+	32: "w-3.5 border-2",
 	// The members list: 14 px, 10 of colour.
 	35: "w-3.5 border-2",
 	// The profile row: 16 px, 12 of colour.
@@ -176,6 +177,23 @@ export type PresenceAvatar = keyof typeof PRESENCE_DOTS;
 /** A presence dot with no avatar under it, so with no ring, beside a status's name: in a line (a DM's header), 8 px;
  * in the status menu, centred on the status's name and the line under it, 14 px, the members list's dot's width. */
 export const PRESENCE_DOTS_ALONE = { line: "w-2", menu: "w-3.5" } as const;
+
+/** Offline's dot is hollow (#773): a ring of the second ink inside the dot's own ring, round a hole of what's behind it,
+ * a quarter of the dot's colour across (rounded), by the avatar the dot sits on as PRESENCE_DOTS sizes it. */
+export const PRESENCE_HOLLOW = {
+	26: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+	32: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
+	35: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
+	36: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
+	40: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+	80: "shadow-[inset_0_0_0_5px_var(--duvet-ink2)]",
+} as const satisfies Record<PresenceAvatar, string>;
+
+/** The same hollow for a dot alone, which has no ring of its own: a quarter of its width. */
+export const PRESENCE_HOLLOW_ALONE = {
+	line: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+	menu: "shadow-[inset_0_0_0_4px_var(--duvet-ink2)]",
+} as const satisfies Record<keyof typeof PRESENCE_DOTS_ALONE, string>;
 
 /** A Space icon's corner radius for its size: a rounded square, never a circle. */
 export function spaceIconRadius(size: number): number {
