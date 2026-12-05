@@ -872,11 +872,9 @@
 	aria-label={t("chat_region_label")}
 >
 	{#if fileDragOver}
-		<div
-			class="bg-duvet-scrim pointer-events-none absolute inset-0 z-50 flex items-center justify-center backdrop-blur-sm"
-		>
+		<div class="bg-duvet-scrim pointer-events-none absolute inset-0 z-50 flex items-center justify-center">
 			<div
-				class="border-duvet-accent bg-duvet-glass-strong text-duvet-accent-text flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-10 py-8"
+				class="border-duvet-accent bg-duvet-card text-duvet-accent-text flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-10 py-8"
 			>
 				<UploadIcon size={36} strokeWidth={1.5} />
 				<span class="text-sm font-medium">{t("chat_drop_files")}</span>
@@ -919,7 +917,7 @@
 		onThreadReply={replyInThread}
 	/>
 
-	<!-- The message box: a glass bar docked over the list's foot, which scrolls under it. Its height is the list's
+	<!-- The message box: a bar docked over the list's foot, which scrolls under it. Its height is the list's
 	     bottom padding (--composer-h), so no message hides behind it. Its last row is the strip that says who's typing
 	     (TypingIndicator, #769), 20 px whether or not anyone types: it is the room under the field, where the bar has
 	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. The
@@ -929,7 +927,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		bind:this={composerEl}
-		class="bg-duvet-glass border-duvet-line absolute inset-x-0 bottom-0 z-4 flex flex-col border-t px-(--duvet-pad-x) pt-2 backdrop-blur-[20px] backdrop-saturate-[1.8]"
+		class="bg-duvet-bg border-duvet-line absolute inset-x-0 bottom-0 z-4 flex flex-col border-t px-(--duvet-pad-x) pt-2"
 		onmousedown={(e) => {
 			if (e.target === e.currentTarget || (e.target as Element).closest("[data-typing-strip]"))
 				chatInputRef?.takePress(e);

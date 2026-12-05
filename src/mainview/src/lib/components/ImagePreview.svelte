@@ -123,7 +123,7 @@
 	<Dialog.Portal>
 		<Dialog.Content
 			style={layerStyle(layer)}
-			class="bg-duvet-viewer animate-scrim-in fixed inset-0 z-200 flex items-center justify-center backdrop-blur-sm outline-none"
+			class="bg-duvet-viewer animate-scrim-in fixed inset-0 z-200 flex items-center justify-center outline-none"
 			onclick={handleBackdropClick}
 			onkeydown={handleKeyDown}
 			onwheel={handleWheel}
@@ -131,9 +131,7 @@
 			<Dialog.Title class="sr-only">{alt ? t("media_image_named", { name: alt }) : t("media_image")}</Dialog.Title>
 
 			<!-- Toolbar -->
-			<div
-				class="bg-duvet-media-scrim absolute top-4 right-4 z-10 flex items-center gap-0.5 rounded-xl p-1 backdrop-blur-md"
-			>
+			<div class="bg-duvet-media-scrim absolute top-4 right-4 z-10 flex items-center gap-0.5 rounded-xl p-1">
 				<button
 					class="text-duvet-media-ink/80 hover:text-duvet-media-ink hover:bg-fixed-white/12 rounded-lg p-1.5 transition-colors motion-reduce:transition-none"
 					onclick={zoomIn}
@@ -192,7 +190,7 @@
 			<!-- Zoom label -->
 			{#if scale !== 1}
 				<div
-					class="bg-duvet-media-scrim text-duvet-media-ink absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg px-2.5 py-1 text-[11px] font-semibold tabular-nums backdrop-blur-md select-none"
+					class="bg-duvet-media-scrim text-duvet-media-ink absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg px-2.5 py-1 text-[11px] font-semibold tabular-nums select-none"
 				>
 					{formatNumber(scale, { style: "percent", maximumFractionDigits: 0 })}
 				</div>

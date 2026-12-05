@@ -41,8 +41,8 @@
 		<span class="min-w-0 flex-1 truncate">{label}</span>
 		<ChevronRight size={14} class="text-duvet-ink2 shrink-0" />
 	</DropdownMenu.SubTrigger>
-	<!-- In the page's root, as the menu is: the menu's glass (its backdrop-filter) would otherwise be what this
-	     panel's fixed position is measured from, and it would land beside the wrong item. -->
+	<!-- In the page's root, as the menu is: the menu's positioner, which moves it with a transform, would otherwise be
+	     what this panel's fixed position is measured from, and it would land beside the wrong item. -->
 	<DropdownMenu.Portal>
 		{#if layer}
 			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->

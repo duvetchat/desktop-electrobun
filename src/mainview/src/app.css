@@ -48,10 +48,7 @@
 	/* A warning: an email not verified, storage nearly full, an idle status. The app's own: the design has none. */
 	--duvet-warn: #f0c47a;
 
-	/* Glass: popovers, menus, notices, sheets */
-	--duvet-glass: rgba(17, 17, 22, 0.8);
-	--duvet-glass-strong: rgba(17, 17, 22, 0.92);
-	--duvet-glass-edge: rgba(255, 255, 255, 0.078);
+	/* What dims the page under a dialog, a sheet or the quick switcher */
 	--duvet-scrim: rgba(0, 0, 0, 0.5);
 
 	/* Shadows. raised is the resting card's (the prototype's --shadow-rest); lifted is its --shadow-raised, a hovered
@@ -99,8 +96,9 @@
 	--duvet-sb-card: rgba(255, 255, 255, 0.055);
 	--duvet-sb-edge: rgba(255, 255, 255, 0.06);
 
-	/* Smaller pieces */
-	--duvet-pop-ring: #16161c;
+	/* Smaller pieces. The pop ring is the colour of what floats, the card's (#808): what cuts into a floating surface
+	   or heads its list takes it, so it doesn't show. */
+	--duvet-pop-ring: #111116;
 	--duvet-tip-bg: #2b2c3a;
 	--duvet-tip-ink: #ffffff;
 	--duvet-tip-dim: rgba(255, 255, 255, 0.5);
@@ -154,9 +152,6 @@
 	--duvet-crown: #b7791f;
 	--duvet-warn: #9a5f0a;
 
-	--duvet-glass: rgba(245, 247, 255, 0.78);
-	--duvet-glass-strong: rgba(246, 248, 255, 0.9);
-	--duvet-glass-edge: rgba(21, 23, 43, 0.059);
 	--duvet-scrim: rgba(7, 7, 10, 0.3);
 
 	--duvet-shadow-raised: 0 1px 2px rgba(21, 23, 43, 0.039), 0 4px 12px rgba(47, 76, 255, 0.059);
@@ -198,7 +193,7 @@
 	--duvet-sb-card: rgba(255, 255, 255, 0.78);
 	--duvet-sb-edge: rgba(21, 23, 43, 0.07);
 
-	--duvet-pop-ring: #f3f5fe;
+	--duvet-pop-ring: #ffffff;
 	--duvet-tip-bg: #15172b;
 	--duvet-tip-dim: rgba(255, 255, 255, 0.55);
 	--duvet-mark: rgba(255, 210, 60, 0.5);
@@ -238,9 +233,6 @@
 	--color-duvet-on-danger: var(--duvet-on-danger);
 	--color-duvet-crown: var(--duvet-crown);
 	--color-duvet-warn: var(--duvet-warn);
-	--color-duvet-glass: var(--duvet-glass);
-	--color-duvet-glass-strong: var(--duvet-glass-strong);
-	--color-duvet-glass-edge: var(--duvet-glass-edge);
 	--color-duvet-scrim: var(--duvet-scrim);
 	--color-duvet-prism-gem: var(--duvet-prism-gem);
 	--color-duvet-prism-cool: var(--duvet-prism-cool);

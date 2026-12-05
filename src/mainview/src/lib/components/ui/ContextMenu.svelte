@@ -4,7 +4,7 @@
 	import { ContextMenu } from "bits-ui";
 	import { MENU_PANEL } from "./recipes";
 
-	// A menu on a right-click: the same glass panel and items as Menu (MenuItem, MenuSeparator, MenuSub), opened at
+	// A menu on a right-click: the same panel and items as Menu (MenuItem, MenuSeparator, MenuSub), opened at
 	// the pointer. What is right-clicked is the `target` snippet, which spreads the props it gets on its element.
 	let {
 		open = $bindable(false),

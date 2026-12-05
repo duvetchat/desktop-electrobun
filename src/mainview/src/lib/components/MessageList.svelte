@@ -136,7 +136,7 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import MenuSub from "$lib/components/ui/MenuSub.svelte";
-	import { buttonClass, countBadgeClass, GLASS, MENU_PANEL } from "$lib/components/ui/recipes";
+	import { buttonClass, countBadgeClass, FLOATING_CARD, MENU_PANEL } from "$lib/components/ui/recipes";
 	import EmojiPicker from "$lib/components/EmojiPicker.svelte";
 	import ImagePreview from "$lib/components/ImagePreview.svelte";
 	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
@@ -1255,7 +1255,7 @@
 </script>
 
 <!-- The list keeps to its bottom (flex-col-reverse, around one column of the rows in their order) while pictures, fonts
-     and the message box settle, and its newest message clears the glass message box over its foot by the box's height
+     and the message box settle, and its newest message clears the message box over its foot by the box's height
      (--composer-h, which Chat sets), plus 14 px. Who's typing shows inside the box's height, under its field (#769),
      so it needs no room here. A pane's header that floats over the list says how tall it is (--pane-header-h). The
      space under the newest message is the list's padding, not that message's margin: a margin that changes when
@@ -1442,7 +1442,7 @@
 									<span class="ml-1 text-[11px] tabular-nums opacity-75">{clockTime(message.created_at)}</span>
 								</p>
 								{#if canDeleteNotices && (hoveredMessageId === message.id || focusedMessageId === message.id)}
-									<div class="{GLASS} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-0.5">
+									<div class="{FLOATING_CARD} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-0.5">
 										{@render deleteButton(message)}
 									</div>
 								{/if}
@@ -1646,7 +1646,7 @@
 	<button
 		type="button"
 		style:--composer-h={composerH}
-		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
+		class="{FLOATING_CARD} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
 		title={t("chat_jump_newest")}
 		aria-label={unreadCount > 0 ? t("chat_jump_newest_count", { count: unreadCount }) : t("chat_jump_newest")}
 		onclick={jumpToNewest}
@@ -1840,7 +1840,7 @@
 {#snippet cursorHint(message: Message, mine: boolean, bare: boolean)}
 	{#if keyboard.cursor === message.id && !bare}
 		<span
-			class="{GLASS} text-duvet-ink2 pointer-events-none absolute right-3 -bottom-3 z-10 flex items-center gap-2 rounded-lg px-[7px] py-px text-[11px] font-medium"
+			class="{FLOATING_CARD} text-duvet-ink2 pointer-events-none absolute right-3 -bottom-3 z-10 flex items-center gap-2 rounded-lg px-[7px] py-px text-[11px] font-medium"
 			aria-hidden="true"
 		>
 			<span><Rich key="chat_cursor_reply" values={{ key: "r" }} tags={{ kbd: hintKey }} /></span>
@@ -1855,7 +1855,7 @@
 {#snippet failedBar(message: Message, mine: boolean)}
 	<div
 		use:fitBar
-		class="{GLASS} pointer-events-auto absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
+		class="{FLOATING_CARD} pointer-events-auto absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
 			? '-top-4 right-3.5'
 			: mine
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'
@@ -1883,7 +1883,7 @@
 {#snippet hoverBar(message: Message, mine: boolean, time: string | null)}
 	<div
 		use:fitBar
-		class="{GLASS} animate-tip-in absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
+		class="{FLOATING_CARD} animate-tip-in absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
 			? '-top-4 right-3.5'
 			: mine
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 flex-row-reverse data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'

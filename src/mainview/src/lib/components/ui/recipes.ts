@@ -1,5 +1,5 @@
 // The design system's recipes (#357, docs/redesign/DESIGN-MAP.md §1 and S-42 to S-47): the classes and the small sums
-// the primitives in this folder share. Solid fills for controls, glass for what floats, circles for people only.
+// the primitives in this folder share. Solid fills for controls, the card for what floats, circles for people only.
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "warn" | "quiet";
 export type ControlSize = "md" | "sm";
@@ -84,13 +84,10 @@ export function cardIconButtonClass(danger = false): string {
 	);
 }
 
-/** Glass: a tinted fill over a blur of what's behind, with its float shadow and a 1 px edge, a border inside its box:
- *  a surface with padding takes 1 px less of it, so what's inside stays where it was. */
-export const GLASS =
-	"bg-duvet-glass border-duvet-glass-edge border shadow-duvet-float backdrop-blur-[32px] backdrop-saturate-[1.8]";
-/** The stronger glass of sheets and ⌘K. */
-export const GLASS_STRONG =
-	"bg-duvet-glass-strong border-duvet-glass-edge border shadow-duvet-float backdrop-blur-[32px] backdrop-saturate-[1.8]";
+/** What floats over the page (a menu, a popover, a picker, a sheet, a notice, a toast, the hover bar): the card, opaque,
+ *  with its float shadow and a 1 px edge in the line's colour, a border inside its box: a surface with padding takes
+ *  1 px less of it, so what's inside stays where it was. Nothing shows through it (#808: no glass, no backdrop blur). */
+export const FLOATING_CARD = "bg-duvet-card border-duvet-line border shadow-duvet-float";
 
 /** What dims the page under a dialog, a sheet or the quick switcher. */
 export const SCRIM = "bg-duvet-scrim animate-scrim-in fixed inset-0 z-[900]";
@@ -140,8 +137,8 @@ export function pillClass(picked = false): string {
 	);
 }
 
-/** A menu's panel: glass, 224 to 320 wide. */
-export const MENU_PANEL = `${GLASS} z-[1000] min-w-56 max-w-80 rounded-panel p-[5px] outline-none animate-float-in`;
+/** A menu's panel: the floating card, 224 to 320 wide. */
+export const MENU_PANEL = `${FLOATING_CARD} z-[1000] min-w-56 max-w-80 rounded-panel p-[5px] outline-none animate-float-in`;
 
 /** A menu item's classes; the one under the pointer or the keys, and an open submenu's, take the accent tint. */
 export function menuItemClass(danger = false): string {

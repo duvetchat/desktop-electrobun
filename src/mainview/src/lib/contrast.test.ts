@@ -96,8 +96,6 @@ const NEUTRAL = [
 	"code-bg",
 	"accent-tint>card",
 	"accent-tint>bg",
-	"glass>bg",
-	"glass-strong>bg",
 	"field>card",
 	"field>bg",
 	"sb-field>sb-bg",
@@ -123,11 +121,11 @@ describe("text contrast", () => {
 		expect(
 			failing(
 				[
-					["accent-text", ["bg", "card", "sb-bg", "sunk", "secondary-fill", "glass>bg", "hover>card"]],
+					["accent-text", ["bg", "card", "sb-bg", "sunk", "secondary-fill", "hover>card"]],
 					["accent-text", ["accent-tint>card", "accent-tint>bg"]],
-					["danger", ["bg", "card", "sb-bg", "sunk", "secondary-fill", "glass>bg", "hover>card"]],
-					["danger", ["danger/15>card", "danger/10>card", "danger/10>bg", "danger/10>glass-strong>bg"]],
-					["warn", ["bg", "card", "sb-bg", "glass>bg"]],
+					["danger", ["bg", "card", "sb-bg", "sunk", "secondary-fill", "hover>card"]],
+					["danger", ["danger/15>card", "danger/10>card", "danger/10>bg"]],
+					["warn", ["bg", "card", "sb-bg"]],
 					["chosen-ink", ["chosen", "card", "bg"]],
 					// A mention's violet in a bubble Prism lights: on the card, and on the light where it is strongest.
 					["mention-lit", ["card", "prism-gem>card", "prism-gem>bg"]],
@@ -152,13 +150,10 @@ describe("text contrast", () => {
 			"sunk",
 			"hover>sunk",
 			"secondary-fill",
-			"glass>bg",
-			"glass-strong>bg",
 			"sb-hover>sb-bg",
 			"sb-card>sb-bg",
 			"alive/20>card",
 			"alive/15>card",
-			"alive/15>glass-strong>bg",
 			"alive/14>bg",
 			"alive/14>sb-bg",
 			"alive/14>sb-card>sb-bg",
@@ -191,7 +186,7 @@ describe("text contrast", () => {
 					// The call buttons' glyphs, and Windows' Close.
 					["white", ["call-red", "win-close"]],
 					// A held mute's or deafen's glyph on its tint, at rest and hovered: in the sidebar's foot and the
-					// pop-out, in the call panel, and on a voice room's glass bar (MediaButton.svelte).
+					// pop-out, in the call panel, and on a voice room's bar, the card (MediaButton.svelte).
 					[
 						"danger",
 						[
@@ -199,15 +194,15 @@ describe("text contrast", () => {
 							"danger/25>sb-bg",
 							"danger/15>sb-card>sb-bg",
 							"danger/25>sb-card>sb-bg",
-							"danger/15>glass>bg",
-							"danger/25>glass>bg",
+							"danger/15>card>bg",
+							"danger/25>card>bg",
 						],
 					],
 					// Presence dots, the voice mark, a progress bar.
 					["alive", ["bg", "card", "sb-bg"]],
-					["crown", ["bg", "card", "sb-bg", "glass>bg"]],
-					// The typing ghost's dots, on its glass pill.
-					["chosen-ink", ["glass>bg"]],
+					["crown", ["bg", "card", "sb-bg"]],
+					// The typing ghost's dots, on the message box's bar (#808: the page's colour, no glass).
+					["chosen-ink", ["bg"]],
 				],
 				3,
 			),

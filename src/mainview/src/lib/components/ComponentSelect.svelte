@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import { listStep } from "$lib/focus-wrap";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import type { Snippet } from "svelte";
 	import { Popover } from "bits-ui";
 	import {
@@ -201,7 +201,7 @@
 					align="start"
 					sideOffset={6}
 					collisionPadding={10}
-					class="{GLASS} animate-float-in text-duvet-ink rounded-panel z-[1000] flex max-h-80 w-(--bits-popover-anchor-width) min-w-56 origin-(--bits-floating-transform-origin) flex-col overflow-hidden outline-none"
+					class="{FLOATING_CARD} animate-float-in text-duvet-ink rounded-panel z-[1000] flex max-h-80 w-(--bits-popover-anchor-width) min-w-56 origin-(--bits-floating-transform-origin) flex-col overflow-hidden outline-none"
 				>
 					{#if searchable}
 						<input

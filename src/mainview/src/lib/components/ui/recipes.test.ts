@@ -3,10 +3,9 @@ import { drawnBorder, drawnWidth } from "../server-render";
 import {
 	buttonClass,
 	cardIconButtonClass,
+	FLOATING_CARD,
 	FOCUS_RING,
 	FOCUS_RING_INSET,
-	GLASS,
-	GLASS_STRONG,
 	iconButtonClass,
 	iconTileClass,
 	marqueeRun,
@@ -107,26 +106,15 @@ describe("an icon button", () => {
 	});
 });
 
-describe("glass", () => {
-	test("is a tint over a 32 px blur, saturated, with the float shadow and its edge a border", () => {
-		for (const glass of [GLASS, GLASS_STRONG]) {
-			expect(classes(glass)).toEqual(
-				expect.arrayContaining([
-					"shadow-duvet-float",
-					"border",
-					"border-duvet-glass-edge",
-					"backdrop-blur-[32px]",
-					"backdrop-saturate-[1.8]",
-				]),
-			);
-		}
-		expect(classes(GLASS)).toContain("bg-duvet-glass");
-		expect(classes(GLASS_STRONG)).toContain("bg-duvet-glass-strong");
+// #808: what floats is the card, opaque, with nothing behind it blurred.
+describe("the floating card", () => {
+	test("is the card's fill with the float shadow, and its edge a border in the line's colour", () => {
+		expect(classes(FLOATING_CARD)).toEqual(["bg-duvet-card", "border-duvet-line", "border", "shadow-duvet-float"]);
 	});
 
-	test("a menu's panel is glass, 224 to 320 wide, above popovers' layer", () => {
+	test("a menu's panel is the floating card, 224 to 320 wide, above popovers' layer", () => {
 		expect(classes(MENU_PANEL)).toEqual(
-			expect.arrayContaining([...classes(GLASS), "min-w-56", "max-w-80", "rounded-panel", "z-[1000]"]),
+			expect.arrayContaining([...classes(FLOATING_CARD), "min-w-56", "max-w-80", "rounded-panel", "z-[1000]"]),
 		);
 	});
 });

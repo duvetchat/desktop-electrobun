@@ -74,7 +74,7 @@ the component-facing interface to those values.
 ### 2. Shared component recipes
 
 `components/ui/recipes.ts` defines shared interaction patterns such as buttons,
-icon buttons, fields, glass panels, pills, badges, and menus. Settings recipes
+icon buttons, fields, floating panels, pills, badges, and menus. Settings recipes
 build on these for the Settings and Space Settings information architecture.
 
 - Put a repeated pattern here when its meaning, geometry, and interaction
@@ -159,8 +159,8 @@ Choose a surface by its role, then choose its content and interaction:
 | Recessed/well          | `duvet-sunk` or `duvet-field`, according to the approved surface    |
 | Resting card           | `duvet-card`, with the approved radius and resting elevation        |
 | Secondary control/fill | `duvet-secondary-fill`; not a substitute for a card                 |
-| Floating overlay       | The shared glass recipe, including its edge, blur, and float shadow |
-| Sidebar material       | Sidebar tokens and platform variants; not the generic glass recipe  |
+| Floating overlay       | `FLOATING_CARD`: the opaque card, its line edge and float shadow    |
+| Sidebar material       | Sidebar tokens and platform variants; not the floating card recipe  |
 | Message content        | The message layout and ownership-specific message recipes           |
 
 Containers should communicate hierarchy. Avoid accidental card-in-card

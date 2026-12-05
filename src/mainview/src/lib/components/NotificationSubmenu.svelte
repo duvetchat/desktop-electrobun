@@ -73,9 +73,9 @@
 		<span class="min-w-0 flex-1 truncate">{t("shell_notifications")}</span>
 		<ChevronRightIcon size={14} class="text-duvet-ink2 shrink-0" />
 	</DropdownMenu.SubTrigger>
-	<!-- In the page's root, as MenuSub's panel is: a glass menu's backdrop filter would otherwise be what this panel's
-	     fixed position is measured from. It opens to the right, or the left at the window's edge, 2 px from the menu,
-	     its first item level with Notifications. -->
+	<!-- In the page's root, as MenuSub's panel is: the menu's positioner, which moves it with a transform, would
+	     otherwise be what this panel's fixed position is measured from. It opens to the right, or the left at the
+	     window's edge, 2 px from the menu, its first item level with Notifications. -->
 	<DropdownMenu.Portal>
 		{#if layer}
 			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->

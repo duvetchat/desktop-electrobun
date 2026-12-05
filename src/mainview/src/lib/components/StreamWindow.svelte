@@ -230,7 +230,7 @@
 				>
 					<StreamViewers {viewers} meId={$currentUser?.id} />
 					<span
-						class="bg-duvet-media-scrim text-duvet-media-ink min-w-0 truncate rounded-[10px] px-2.5 py-[5px] text-xs leading-[1.2] font-semibold backdrop-blur-[14px]"
+						class="bg-duvet-media-scrim text-duvet-media-ink min-w-0 truncate rounded-[10px] px-2.5 py-[5px] text-xs leading-[1.2] font-semibold"
 						>{title}</span
 					>
 					<span class="flex-1"></span>
@@ -240,7 +240,7 @@
 							type="button"
 							aria-label={t("call_full_screen")}
 							title={t("call_full_screen")}
-							class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 rounded-tile grid size-[26px] shrink-0 place-items-center backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+							class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 rounded-tile grid size-[26px] shrink-0 place-items-center transition-colors motion-reduce:transition-none"
 							onclick={() => enterFullScreen(sharer)}
 						>
 							<Maximize size={13} />
@@ -250,7 +250,7 @@
 						type="button"
 						aria-label={shown.own ? t("call_stop_sharing") : t("call_stop_watching")}
 						title={shown.own ? t("call_stop_sharing") : t("call_stop_watching")}
-						class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-fixed-white rounded-tile grid size-[26px] shrink-0 place-items-center backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+						class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-fixed-white rounded-tile grid size-[26px] shrink-0 place-items-center transition-colors motion-reduce:transition-none"
 						onclick={stop}
 					>
 						<X size={14} />

@@ -4,7 +4,7 @@
 	import { DropdownMenu } from "bits-ui";
 	import { MENU_PANEL } from "./recipes";
 
-	// A menu from a button: glass, against the button (6 px), below if it fits, else above, kept 10 px from the
+	// A menu from a button: a card, against the button (6 px), below if it fits, else above, kept 10 px from the
 	// window's edges. The button is the `trigger` snippet, which spreads the props it gets on its element. Its items
 	// are MenuItem, MenuSeparator and MenuSub.
 	let {
