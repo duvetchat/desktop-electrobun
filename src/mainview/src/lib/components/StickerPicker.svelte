@@ -10,7 +10,7 @@
 	import { t } from "$lib/i18n";
 	import PickerSearch from "$lib/components/PickerSearch.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
-	import { GLASS, OVERLINE } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, OVERLINE } from "$lib/components/ui/recipes";
 	import type { PickerGroup } from "$lib/space-emojis";
 	import DefaultStickerImage from "$lib/components/DefaultStickerImage.svelte";
 	import { loadDefaultStickers } from "$lib/default-stickers";
@@ -81,7 +81,7 @@
 
 <!-- A named group: the popover that holds it is the dialog (the message box's, or a message's Add reaction). -->
 <div
-	class="{GLASS} text-duvet-ink flex h-[440px] max-h-[calc(100vh-20px)] w-[372px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-[20px]"
+	class="{FLOATING_CARD} text-duvet-ink flex h-[440px] max-h-[calc(100vh-20px)] w-[372px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-[20px]"
 	role="group"
 	aria-label={t("media_sticker_picker")}
 >

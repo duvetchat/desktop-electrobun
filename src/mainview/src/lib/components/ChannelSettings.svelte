@@ -516,7 +516,7 @@
 						</IconButton>
 						{#if showAddMenu}
 							<div
-								class="bg-duvet-glass border-duvet-glass-edge shadow-duvet-float animate-float-in rounded-panel absolute top-full right-0 z-10 mt-1 max-h-48 w-48 overflow-y-auto border p-[5px] backdrop-blur-[32px]"
+								class="bg-duvet-card border-duvet-line shadow-duvet-float animate-float-in rounded-panel absolute top-full right-0 z-10 mt-1 max-h-48 w-48 overflow-y-auto border p-[5px]"
 							>
 								{#if availableRoles.length === 0}
 									<p class="text-duvet-ink2 px-2 py-1.5 text-xs">{t("room_overwrite_all_added")}</p>

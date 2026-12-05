@@ -274,7 +274,7 @@
 			{#if preview}
 				<video use:srcObject={preview} autoplay muted playsinline class="size-full -scale-x-100 object-cover"></video>
 				<span
-					class="bg-duvet-media-scrim text-duvet-media-ink absolute bottom-2 left-2 rounded-md px-2 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase backdrop-blur-md"
+					class="bg-duvet-media-scrim text-duvet-media-ink absolute bottom-2 left-2 rounded-md px-2 py-1 text-[11px] font-semibold tracking-[0.06em] uppercase"
 				>
 					{t("settings_camera_preview")}
 				</span>

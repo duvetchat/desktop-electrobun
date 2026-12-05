@@ -81,7 +81,7 @@
 		<img src={poster} alt="" class="absolute inset-0 size-full object-cover" loading="lazy" />
 	{/if}
 	<span
-		class="bg-duvet-media-scrim text-duvet-media-ink border-fixed-white/12 relative grid size-[52px] place-items-center rounded-full border backdrop-blur-[12px] transition-transform duration-200 group-hover:scale-[1.06] motion-reduce:transition-none"
+		class="bg-duvet-media-scrim text-duvet-media-ink border-fixed-white/12 relative grid size-[52px] place-items-center rounded-full border transition-transform duration-200 group-hover:scale-[1.06] motion-reduce:transition-none"
 	>
 		<PlayIcon class="translate-x-0.5" size={22} fill="currentColor" stroke="none" />
 	</span>

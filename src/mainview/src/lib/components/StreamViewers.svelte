@@ -2,7 +2,7 @@
 	import { Eye } from "@lucide/svelte";
 	import { LinkPreview } from "bits-ui";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
 	import type { VoicePerson } from "$lib/voice-place";
@@ -19,7 +19,7 @@
 				{...props}
 				type="button"
 				aria-label={t("call_stream_viewers_label", { count: viewers.length })}
-				class="bg-duvet-media-scrim text-duvet-media-ink flex shrink-0 items-center gap-1 rounded-[10px] px-2.5 py-[5px] text-xs leading-[1.2] font-semibold tabular-nums backdrop-blur-[14px]"
+				class="bg-duvet-media-scrim text-duvet-media-ink flex shrink-0 items-center gap-1 rounded-[10px] px-2.5 py-[5px] text-xs leading-[1.2] font-semibold tabular-nums"
 			>
 				<Eye size={13} />
 				{formatNumber(viewers.length)}
@@ -32,7 +32,7 @@
 			align="start"
 			sideOffset={6}
 			collisionPadding={10}
-			class="{GLASS} text-duvet-ink animate-float-in rounded-panel z-[1000] w-56 overflow-hidden p-[5px]"
+			class="{FLOATING_CARD} text-duvet-ink animate-float-in rounded-panel z-[1000] w-56 overflow-hidden p-[5px]"
 		>
 			{#if viewers.length}
 				<p class="text-duvet-ink2 px-2 pt-1 pb-1.5 text-[11.5px] leading-none font-semibold">

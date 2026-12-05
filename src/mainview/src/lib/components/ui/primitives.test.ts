@@ -9,23 +9,21 @@ import { buttonClass, iconButtonClass, pillClass } from "./recipes";
 // What each primitive of the design system (#357) draws, as the server renders it. What they do once open (keys,
 // placement, focus, what closes them) is bits-ui's own, checked in a browser on the foundation's gallery page.
 const load = async (name: string) => (await import(`./${name}.svelte`)).default;
-const [Avatar, Button, ContextMenu, Dialog, Glass, IconButton, Kbd, Menu, Pill, Popover, Segmented, Sheet] =
-	await Promise.all(
-		[
-			"Avatar",
-			"Button",
-			"ContextMenu",
-			"Dialog",
-			"Glass",
-			"IconButton",
-			"Kbd",
-			"Menu",
-			"Pill",
-			"Popover",
-			"Segmented",
-			"Sheet",
-		].map(load),
-	);
+const [Avatar, Button, ContextMenu, Dialog, IconButton, Kbd, Menu, Pill, Popover, Segmented, Sheet] = await Promise.all(
+	[
+		"Avatar",
+		"Button",
+		"ContextMenu",
+		"Dialog",
+		"IconButton",
+		"Kbd",
+		"Menu",
+		"Pill",
+		"Popover",
+		"Segmented",
+		"Sheet",
+	].map(load),
+);
 const [SpaceIcon, Toggle, Tooltip] = await Promise.all(["SpaceIcon", "Toggle", "Tooltip"].map(load));
 
 const text = (label: string) => createRawSnippet(() => ({ render: () => `<span data-label>${label}</span>` }));
@@ -99,23 +97,13 @@ describe("IconButton", () => {
 	});
 });
 
-describe("Kbd and Glass", () => {
+describe("Kbd", () => {
 	test("a key cap is a kbd, 18 px tall on the key fill", async () => {
 		const [kbd] = await tags(Kbd, { children: text("⌘K") });
 		expect(kbd!.name).toBe("kbd");
 		expect(classes(kbd!)).toEqual(
 			expect.arrayContaining(["bg-duvet-kbd", "text-duvet-ink2", "h-[18px]", "rounded-[5px]"]),
 		);
-	});
-
-	test("glass is a div in the glass recipe, the strong one when asked, with the caller's shape", async () => {
-		const [glass] = await tags(Glass, { class: "rounded-[18px]", children: text("A bar") });
-		expect(glass!.name).toBe("div");
-		expect(classes(glass!)).toEqual(
-			expect.arrayContaining(["bg-duvet-glass", "backdrop-blur-[32px]", "rounded-[18px]"]),
-		);
-		const [strong] = await tags(Glass, { strong: true, children: text("A sheet") });
-		expect(classes(strong!)).toContain("bg-duvet-glass-strong");
 	});
 });
 
@@ -431,12 +419,12 @@ describe("the floating panels' recipes", () => {
 		}
 	});
 
-	test("the sheet and the dialog are strong glass over the scrim, on the sheets' layer, with a Fraunces title", () => {
+	test("the sheet and the dialog are the floating card over the scrim, on the sheets' layer, with a Fraunces title", () => {
 		for (const name of ["Sheet", "Dialog"]) {
 			const panel = source(name);
 			for (const expected of [
 				"class={SCRIM}",
-				"{GLASS_STRONG} animate-sheet-in",
+				"{FLOATING_CARD} animate-sheet-in",
 				"rounded-3xl",
 				"font-serif-lg",
 				"text-[21px]",

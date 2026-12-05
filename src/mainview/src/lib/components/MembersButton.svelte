@@ -11,7 +11,7 @@
 	import { ensureMembers } from "$lib/stores/member-pages.svelte";
 	import { spaceMembers } from "$lib/components/MemberList.svelte";
 	import MembersPanel from "$lib/components/MembersPanel.svelte";
-	import { GLASS, iconButtonClass } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, iconButtonClass } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 
 	// The members of a room, or of a group, in a pane's bar: the members' icon alone, an icon button the size and look
@@ -121,7 +121,7 @@
 						updatePositionStrategy="always"
 						role="dialog"
 						aria-label={heading}
-						class="{GLASS} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(340px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] outline-none"
+						class="{FLOATING_CARD} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(340px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] outline-none"
 					>
 						<MembersPanel
 							{members}

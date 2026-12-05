@@ -2,9 +2,9 @@
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import type { Snippet } from "svelte";
 	import { Popover } from "bits-ui";
-	import { GLASS } from "./recipes";
+	import { FLOATING_CARD } from "./recipes";
 
-	// A popover: a glass panel against what opened it (8 px), below if it fits, else above, kept 10 px from the
+	// A popover: a card against what opened it (8 px), below if it fits, else above, kept 10 px from the
 	// window's edges. What opens it is the `trigger` snippet, which spreads the props it gets on its element. Its
 	// width is the caller's (class); its corners are 20 px unless the class says otherwise.
 	let {
@@ -59,7 +59,7 @@
 					{onOpenAutoFocus}
 					role="dialog"
 					aria-label={label}
-					class="{GLASS} animate-float-in z-[1000] origin-(--bits-floating-transform-origin) overflow-hidden outline-none {className}"
+					class="{FLOATING_CARD} animate-float-in z-[1000] origin-(--bits-floating-transform-origin) overflow-hidden outline-none {className}"
 				>
 					{@render children()}
 				</Popover.Content>

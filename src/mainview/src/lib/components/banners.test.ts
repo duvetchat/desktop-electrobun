@@ -16,7 +16,7 @@ test("profile banners are cropped at 5:2", () => {
 test("the profile card shows the banner at 5:2, and a block as tall without one", () => {
 	const card = source("MemberProfileCard.svelte");
 	const banner = card.slice(card.indexOf("<!-- Banner"), card.indexOf('<div class="relative px-[15px] pb-[15px]">'));
-	// The banner's frame, which holds the image, or else is the block of the member's role colour. It covers the glass's
+	// The banner's frame, which holds the image, or else is the block of the member's role colour. It covers the card's
 	// border, 1 px out on three sides (#800).
 	const frames = classLists(banner).filter((list) => list.includes("aspect-[5/2]"));
 	expect(frames).toHaveLength(1);

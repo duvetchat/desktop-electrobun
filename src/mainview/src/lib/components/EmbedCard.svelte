@@ -12,7 +12,7 @@
 	import { t } from "$lib/i18n";
 	import { renderMarkdown } from "$lib/markdown";
 	import { MESSAGE_CARD, MESSAGE_MEDIA, messageTextClass } from "$lib/message-styles";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { roomNames } from "$lib/stores.svelte";
 	import { formatShortDateTime } from "$lib/utils/time";
 	import { webEmbed } from "$lib/urls";
@@ -105,7 +105,7 @@
 {#snippet actions()}
 	{#if card.url}
 		<div
-			class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 flex-col gap-0.5 rounded-full p-px opacity-0 transition-opacity duration-150 group-focus-within/embed:opacity-100 group-hover/embed:opacity-100 motion-reduce:transition-none {GLASS}"
+			class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 flex-col gap-0.5 rounded-full p-px opacity-0 transition-opacity duration-150 group-focus-within/embed:opacity-100 group-hover/embed:opacity-100 motion-reduce:transition-none {FLOATING_CARD}"
 		>
 			<button
 				type="button"

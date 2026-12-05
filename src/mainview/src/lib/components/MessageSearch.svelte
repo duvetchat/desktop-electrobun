@@ -16,7 +16,7 @@
 	} from "@lucide/svelte";
 	import { Popover } from "bits-ui";
 	import { tick, untrack } from "svelte";
-	import { GLASS, iconButtonClass } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, iconButtonClass } from "$lib/components/ui/recipes";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import MentionProfile from "$lib/components/MentionProfile.svelte";
 	import MessagePreview from "$lib/components/MessagePreview.svelte";
@@ -652,7 +652,7 @@
 					}}
 					role="dialog"
 					aria-label={open && !hidden ? t("chat_search_results_label") : t("chat_search_suggestions")}
-					class="{GLASS} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(420px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[18px] font-normal outline-none"
+					class="{FLOATING_CARD} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(420px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[18px] font-normal outline-none"
 				>
 					<div bind:this={panel} class="contents">
 						{#if suggestions.length > 0}
