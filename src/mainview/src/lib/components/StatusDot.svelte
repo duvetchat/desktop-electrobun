@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { statusDotClass } from "$lib/status";
 	import type { MemberOnSidebar } from "$lib/types";
-	import { PRESENCE_DOTS, PRESENCE_DOTS_ALONE, type PresenceAvatar } from "$lib/components/ui/recipes";
+	import {
+		PRESENCE_DOTS,
+		PRESENCE_DOTS_ALONE,
+		PRESENCE_HOLLOW,
+		PRESENCE_HOLLOW_ALONE,
+		type PresenceAvatar,
+	} from "$lib/components/ui/recipes";
 
 	// A status: a dot, or a phone for someone connected only from the mobile app (isMobileOnly in lib/status.ts), drawn
 	// as the mobile app draws it. Do not disturb puts a bar across the dot, or across the phone's screen, so shape still
-	// tells it from online (#773). On an avatar (`avatar`, its size) it has the size and the ring every avatar of that
-	// size gives it (PRESENCE_DOTS: ui/recipes.ts), the ring a border inside its width; alone, beside a status's name, it
-	// has no ring, and the size of where it stands (`alone`, PRESENCE_DOTS_ALONE). class places it and gives its text
-	// colour, which is what's behind it (text-duvet-sunk): the colour of its ring, of the bar and of the phone's screen.
+	// tells it from online (#773), and offline is hollow: a ring of the second ink round a hole of what's behind it
+	// (PRESENCE_HOLLOW). On an avatar (`avatar`, its size) it has the size and the ring every avatar of that size gives
+	// it (PRESENCE_DOTS: ui/recipes.ts), the ring a border inside its width; alone, beside a status's name, it has no
+	// ring, and the size of where it stands (`alone`, PRESENCE_DOTS_ALONE). class places it and gives its text colour,
+	// which is what's behind it (text-duvet-sunk): the colour of its ring, of the bar, of the phone's screen and of the
+	// hollow's hole.
 	// The phone is as wide as the dot and half as tall again, in the status's colour, with a deeper edge below its screen
 	// than above.
 	let {
@@ -26,6 +34,7 @@
 	} = $props();
 
 	const size = $derived(avatar === undefined ? PRESENCE_DOTS_ALONE[alone] : PRESENCE_DOTS[avatar]);
+	const hollow = $derived(avatar === undefined ? PRESENCE_HOLLOW_ALONE[alone] : PRESENCE_HOLLOW[avatar]);
 </script>
 
 {#if mobileOnly}
@@ -37,6 +46,10 @@
 			</span>
 		</span>
 	</span>
+{:else if status === "offline"}
+	<!-- Hollow: its ring, then the second ink inside it (an inset shadow is drawn inside the border), round a hole of the
+	     ring's colour, what's behind it -->
+	<span class="flex aspect-square rounded-full border-current bg-current {hollow} {size} {className}"></span>
 {:else}
 	<!-- The status's colour stops inside the ring (bg-clip-padding), so none of it shows round the ring's edge -->
 	<span

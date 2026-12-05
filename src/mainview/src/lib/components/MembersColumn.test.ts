@@ -33,6 +33,8 @@ const person = (n: number, status: MemberOnSidebar["status"]): MemberOnSidebar =
 	status_emoji: null,
 });
 const crew = [person(1, "online"), person(2, "online"), person(3, "offline")];
+// The members with a dot in the list: an offline one has none, as its Offline heading says so (#773).
+const dotted = crew.filter((member) => member.status !== "offline");
 
 // #409: a chat's members are back in a column at the right of its pane, with the members list's rows as the popover
 // has them (virtualised, grouped, with who's typing), under the popover's head. An <aside>, whose role is complementary.
@@ -70,9 +72,9 @@ test("on the pane, the list takes the pane's colour; in the popover, the popover
 		expect(cls).not.toContain("bg-duvet-pop-ring");
 	}
 	for (const cls of await classes({}, "sticky")) expect(cls).toContain("bg-duvet-pop-ring");
-	// The status dots' rings, one for each member.
+	// The status dots' rings, one for each member but the offline one, whose dot the list leaves out (#773).
 	const rings = await classes({ surface: "pane" }, "absolute -right-0.5 -bottom-0.5");
-	expect(rings).toHaveLength(crew.length);
+	expect(rings).toHaveLength(dotted.length);
 	for (const cls of rings) expect(cls).toMatch(/(^|\s)text-duvet-bg(\s|$)/);
 	for (const cls of await classes({}, "absolute -right-0.5 -bottom-0.5"))
 		expect(cls).toMatch(/(^|\s)text-duvet-pop-ring(\s|$)/);
@@ -91,7 +93,7 @@ test("a member's status dot is 14 px across, ringed 2 px", async () => {
 		const dots = (await tags(MemberList, { members: crew, channelId: "group-1", surface })).filter((tag) =>
 			(tag.attributes.class ?? "").includes("absolute -right-0.5 -bottom-0.5"),
 		);
-		expect(dots).toHaveLength(crew.length);
+		expect(dots).toHaveLength(dotted.length);
 		for (const dot of dots)
 			expect([drawnWidth(dot), drawnBorder(dot), dot.attributes.style]).toEqual([14, 2, undefined]);
 	}

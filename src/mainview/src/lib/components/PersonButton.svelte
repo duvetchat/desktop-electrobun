@@ -26,6 +26,7 @@
 		typing = false,
 		recording = false,
 		dimOffline = false,
+		offlineDot = true,
 		statusClass = "",
 		typingBorderClass = "",
 		nameStyle = "",
@@ -50,6 +51,9 @@
 		recording?: boolean;
 		/** An offline member's avatar and name dim, as the members column shows them. */
 		dimOffline?: boolean;
+		/** Whether an offline member's presence shows: the members column leaves it out, as its Offline heading already
+		 * says so (#773). */
+		offlineDot?: boolean;
 		/** The presence's colour: the list's ground, which its ring is cut out of. */
 		statusClass?: string;
 		/** The typing bubble's border colour, the same ground. */
@@ -88,7 +92,7 @@
 						></span>
 					{/if}
 				</span>
-			{:else}
+			{:else if offlineDot || !offline}
 				<StatusDot
 					status={member.status}
 					mobileOnly={member.mobile_only}

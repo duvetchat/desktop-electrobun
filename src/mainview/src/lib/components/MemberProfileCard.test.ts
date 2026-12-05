@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { drawnBorder, drawnWidth, tags } from "./server-render";
+import { PRESENCE_HOLLOW } from "./ui/recipes";
 
 const { default: StatusDot } = await import("./StatusDot.svelte");
 const card = readFileSync(join(import.meta.dir, "MemberProfileCard.svelte"), "utf8");
@@ -21,7 +22,13 @@ test("the profile card's status dot is a StatusDot of the member's status, sized
 		class: /\sclass="([^"]*)"/.exec(dot)?.[1] ?? "",
 	});
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining(["bg-duvet-alive", "rounded-full", "aspect-square", "border-current", "text-duvet-bg"]),
+		expect.arrayContaining([
+			"bg-duvet-alive",
+			"rounded-full",
+			"aspect-square",
+			"border-current",
+			"text-duvet-pop-ring",
+		]),
 	);
 	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([27, 4, undefined]);
 });
@@ -37,7 +44,27 @@ test("the profile card draws a phone for a member only on mobile", async () => {
 		class: /\sclass="([^"]*)"/.exec(dot)?.[1] ?? "",
 	});
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", "text-duvet-bg"]),
+		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", "text-duvet-pop-ring"]),
 	);
 	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([27, 4, undefined]);
+});
+
+// #773: the dot's ring is the card's colour, as the ring round the avatar is, not the page's darker one; and offline
+// is hollow, a ring of the second ink round a hole of that colour, as every offline dot is.
+test("the profile card's dot is ringed in the card's colour, as its avatar is, and hollow while offline", async () => {
+	const dot = /<StatusDot\s[^>]*\/>/.exec(card)?.[0] ?? "";
+	const ring = /\sclass="([^"]*)"/.exec(dot)?.[1] ?? "";
+	expect(ring.split(/\s+/)).toContain("text-duvet-pop-ring");
+	expect(card).toMatch(/class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-12 /);
+	const [drawn, ...rest] = await tags(StatusDot, { status: "offline", avatar: 80, class: ring });
+	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
+		expect.arrayContaining([
+			"rounded-full",
+			"border-current",
+			"bg-current",
+			PRESENCE_HOLLOW[80],
+			"text-duvet-pop-ring",
+		]),
+	);
+	expect([drawnWidth(drawn), drawnBorder(drawn), rest]).toEqual([27, 4, []]);
 });
