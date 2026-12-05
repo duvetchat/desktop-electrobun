@@ -191,3 +191,19 @@ describe("an edit whose save waits", () => {
 		expect(list).toMatch(/<InlineMessageEditor\s+chat=\{channelId\}\s+message=\{message\.id\}/);
 	});
 });
+
+// #819: the reply bar over the box showed the message it replies to as its raw text: a custom emoji's <:id:>, a
+// mention's <@id>, a room's <#id> and the markdown's markers.
+describe("the reply bar", () => {
+	const chat = source("Chat.svelte");
+	const quote = source("MessageReference.svelte");
+
+	test("draws the message it replies to as a reply's quote draws it", () => {
+		expect(quote).toContain('<span class="msg-content font-content truncate {messageTextClass()}"');
+		expect(quote).toContain("{@html renderMarkdownLine(ref.content, mentionMap, customEmojiMap, $roomNames)}");
+		expect(chat).toContain('<span class="msg-content font-content min-w-0 flex-1 truncate {messageTextClass()}"');
+		expect(chat).toContain('{@html renderMarkdownLine(replyTo.content ?? "", replyNames, $everyEmoji, $roomNames)}');
+		expect(chat).toContain("const replyNames = $derived(mentionMapOf(members));");
+		expect(chat).not.toContain('{replyTo.content ?? ""}');
+	});
+});

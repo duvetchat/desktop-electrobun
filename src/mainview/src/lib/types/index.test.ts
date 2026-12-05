@@ -3,8 +3,10 @@ import type { DirectMessage } from "$lib/api/conversations";
 import {
 	authorLabel,
 	directMessageToMessage,
+	EmbedType,
 	gatewayMessageToMessage,
 	MessageType,
+	previewReplacesText,
 	type GatewayMessage,
 } from "$lib/types";
 
@@ -86,5 +88,31 @@ describe("an author the client doesn't know", () => {
 		};
 		const message = gatewayMessageToMessage({ ...raw, user }, []);
 		expect(authorLabel(message)).toBe("ana");
+	});
+});
+
+// #820: a message of only a link showed its preview without the link, whatever the preview was. Only a picture takes
+// the link's place, as a page's card, a video's player or a post says less than the link it previews.
+describe("a lone link's text", () => {
+	const link = "https://github.com/duvetchat/desktop-electrobun/issues/820";
+	const lone = (...types: string[]) => ({ content: ` ${link}\n`, embeds: types.map((type) => ({ type })) });
+
+	test("gives way to a picture: an image or a GIF", () => {
+		expect(previewReplacesText(lone(EmbedType.Image))).toBe(true);
+		expect(previewReplacesText(lone(EmbedType.Gifv))).toBe(true);
+		expect(previewReplacesText(lone(EmbedType.Image, EmbedType.Gifv))).toBe(true);
+	});
+
+	test("shows above any other preview, or a picture beside one", () => {
+		for (const type of [EmbedType.Rich, EmbedType.Video, EmbedType.Audio, EmbedType.Sticker, "link"])
+			expect(previewReplacesText(lone(type))).toBe(false);
+		expect(previewReplacesText(lone(EmbedType.Image, EmbedType.Rich))).toBe(false);
+		expect(previewReplacesText({ content: link, embeds: [{}] })).toBe(false);
+	});
+
+	test("shows with no preview, or with other text beside it", () => {
+		expect(previewReplacesText(lone())).toBe(false);
+		expect(previewReplacesText({ content: link, embeds: null })).toBe(false);
+		expect(previewReplacesText({ content: `see ${link}`, embeds: [{ type: EmbedType.Image }] })).toBe(false);
 	});
 });
