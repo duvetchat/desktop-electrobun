@@ -52,10 +52,11 @@ test("the profile popover draws a phone for a member only on mobile", async () =
 
 // #319: bits-ui's Portal mounts what it holds as it's created, open or not, so every message's author and every member
 // row mounted a closed profile under <body>. It mounts only while open, whether its owner opens it or its trigger does.
-test("mounts its portal only while it's open", () => {
+test("mounts its portal only while it's open, or while its card leaves", () => {
 	expect(popover).toContain("let shown = $derived(open);");
 	expect(popover).toMatch(/onOpenChange=\{\(o\) => \{\s*shown = o;/);
-	expect(popover).toMatch(/\{#if shown\}\s*<Popover\.Portal>/);
+	expect(popover).toMatch(/\{#if shown \|\| card\}\s*<Popover\.Portal>/);
+	expect(popover).toContain("bind:ref={card}");
 });
 
 // Send direct message, for whom a member's menu offers Message (canChatWith: a friend, or someone the user has a direct

@@ -181,8 +181,11 @@
 		}
 	}
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822): bits-ui takes the panel away once its exit has ended.
+	let panel = $state<HTMLElement | null>(null);
+	const shown = $derived(open || panel !== null);
+	const layer = $derived(shown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -197,9 +200,11 @@
 		<!-- It follows its button on every frame: opened from a focused search box, which then shrinks back and moves the
 		     button, it was left behind otherwise (#80). -->
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!open}>
 				<Popover.Content
+					bind:ref={panel}
 					side="bottom"
 					align="end"
 					sideOffset={8}
@@ -207,7 +212,7 @@
 					updatePositionStrategy="always"
 					role="dialog"
 					aria-label={t("chat_pins_title")}
-					class="{FLOATING_CARD} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(360px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] font-normal outline-none"
+					class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(360px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] font-normal outline-none"
 				>
 					<div class="flex shrink-0 items-baseline gap-2 px-[15px] pt-[13px] pb-1.5">
 						<span class="text-duvet-ink text-[13.5px] font-semibold">{t("chat_pins_title")}</span>

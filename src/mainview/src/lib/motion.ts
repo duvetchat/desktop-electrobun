@@ -4,6 +4,7 @@
 // Disclosure, a reaction's count) import it; reads are reactive through createSubscriber, as lib/i18n.ts's are.
 import { prefersReducedMotion } from "svelte/motion";
 import { createSubscriber } from "svelte/reactivity";
+import type { TransitionConfig } from "svelte/transition";
 
 /** The motion the user picked, saved on this device. app.html's inline script reads it too, before anything paints. */
 export const MOTION_KEY = "duvet.motion.v1";
@@ -82,4 +83,16 @@ export function systemReducesMotion(): boolean {
  * there, or gone. */
 export function motionMs(ms: number, reduced: boolean = reducedMotion()): number {
 	return reduced ? 0 : ms;
+}
+
+/** How long `held` keeps a closing panel's content: longer than any exit of app.css's (--animate-*-out). */
+export const HELD_MS = 400;
+
+/** An out: transition that moves nothing (#822): what it is on stays as it was while a closing panel leaves. bits-ui
+ * keeps a closing panel until its exit animation has ended, and what a panel shows often goes as it closes (a dialog's
+ * question); a block that is leaving doesn't update. So a panel's content goes in `{#if open}`, with this on its
+ * wrapper, and the panel's removal ends it sooner. A menu kept mounted while it leaves (forceMount) holds its layer by
+ * an empty mark with this, until its exit is over. */
+export function held(_node: Element): TransitionConfig {
+	return { duration: motionMs(HELD_MS) };
 }
