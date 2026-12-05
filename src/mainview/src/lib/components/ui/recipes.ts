@@ -150,25 +150,32 @@ export function menuItemClass(danger = false): string {
 	);
 }
 
-/** A presence dot's diameter where no avatar carries it, beside a status's name (the status menu, a DM's header): the
- * smallest an avatar's dot is (presenceSize). */
-export const PRESENCE_DOT = 8;
-
 /**
- * A presence dot's diameter for an avatar's size, its colour without its ring (#773): the dot and its ring
- * (presenceRing) are a third of the avatar, as the members column's 35 px avatar has them, 12 px across with 8 of
- * colour; never under PRESENCE_DOT. Every dot on an avatar (Avatar, StatusDot) takes its size from here, so avatars of
- * one size have the same dot wherever they are.
+ * A presence dot's size by the size of the avatar it sits on, for every avatar the app draws one on (#773): its width,
+ * its ring included, and the ring, a border inside that width in the colour of what's behind the avatar. Every dot on
+ * an avatar (Avatar, StatusDot) takes its classes from here, so avatars of one size have the same dot wherever they
+ * are. Written out whole, as Tailwind only makes the classes it finds in the source.
  */
-export function presenceSize(avatar: number): number {
-	return Math.max(PRESENCE_DOT, Math.round(avatar / 3) - 2 * presenceRing(avatar));
-}
+export const PRESENCE_DOTS = {
+	// The Now section's online friends and the chats list: 12 px, 8 of them colour.
+	26: "w-3 border-2",
+	32: "w-3 border-2",
+	// The members list: 14 px, 10 of colour.
+	35: "w-3.5 border-2",
+	// The profile row: 16 px, 12 of colour.
+	36: "w-4 border-2",
+	// The Friends page: 13 px, 9 of colour.
+	40: "w-[13px] border-2",
+	// A profile, its popover and its card: 27 px, its ring 4 as the ring round that avatar, 19 of colour.
+	80: "w-[27px] border-4",
+} as const;
 
-/** The width of the ring round a presence dot, in the colour of what's behind it: a twentieth of its avatar, 2 px at
- * least (4 on a profile's 80 px avatar, as the ring round that avatar). */
-export function presenceRing(avatar: number): number {
-	return Math.max(2, Math.round(avatar / 20));
-}
+/** The size of an avatar the app draws a presence dot on. */
+export type PresenceAvatar = keyof typeof PRESENCE_DOTS;
+
+/** A presence dot with no avatar under it, so with no ring, beside a status's name: in a line (a DM's header), 8 px;
+ * in the status menu, centred on the status's name and the line under it, 14 px, the members list's dot's width. */
+export const PRESENCE_DOTS_ALONE = { line: "w-2", menu: "w-3.5" } as const;
 
 /** A Space icon's corner radius for its size: a rounded square, never a circle. */
 export function spaceIconRadius(size: number): number {

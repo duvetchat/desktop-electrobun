@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { drawnBorder, drawnWidth } from "../server-render";
 import {
 	buttonClass,
 	cardIconButtonClass,
@@ -14,9 +15,8 @@ import {
 	monogramSize,
 	OVERLINE,
 	pillClass,
-	PRESENCE_DOT,
-	presenceRing,
-	presenceSize,
+	PRESENCE_DOTS,
+	PRESENCE_DOTS_ALONE,
 	SCRIM,
 	segmentIndex,
 	segmentTitle,
@@ -226,14 +226,26 @@ describe("a menu item", () => {
 });
 
 describe("the sums", () => {
-	// #773: the members column's 35 px avatar has a dot 12 px across with its ring, 8 of them colour; every avatar's
-	// dot and ring are a third of it, so the sidebar's, the members column's and the profile row's are the same dot.
-	test("a presence dot and its ring are a third of their avatar, the dot 8 px at least", () => {
-		const sizes = [16, 20, 26, 28, 32, 35, 36, 40, 48, 64, 80, 84];
-		expect(sizes.map(presenceSize)).toEqual([8, 8, 8, 8, 8, 8, 8, 9, 12, 15, 19, 20]);
-		expect(sizes.map(presenceRing)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4]);
-		expect(presenceSize(35) + 2 * presenceRing(35)).toBe(12);
-		expect(Math.min(...sizes.map(presenceSize))).toBe(PRESENCE_DOT);
+	// #773: a presence dot's width, its ring included, and its ring, by the avatar it sits on: the profile row's 36 px
+	// avatar has a 16 px dot and the members list's 35 px one a 14 px dot, the rest as #786 made them (a third of the
+	// avatar, at least 8 px of colour). With no avatar under it, it has no ring: 8 px in a line, 14 in the status menu.
+	test("a presence dot's size and ring, by its avatar, and alone", () => {
+		const drawn = (dot: string) => {
+			const tag = { name: "span", attributes: { class: dot } };
+			return [drawnWidth(tag), drawnBorder(tag)];
+		};
+		expect(Object.fromEntries(Object.entries(PRESENCE_DOTS).map(([avatar, dot]) => [avatar, drawn(dot)]))).toEqual({
+			26: [12, 2],
+			32: [12, 2],
+			35: [14, 2],
+			36: [16, 2],
+			40: [13, 2],
+			80: [27, 4],
+		});
+		expect(Object.fromEntries(Object.entries(PRESENCE_DOTS_ALONE).map(([place, dot]) => [place, drawn(dot)]))).toEqual({
+			line: [8, NaN],
+			menu: [14, NaN],
+		});
 	});
 
 	test("a Space icon's corners are 27% of its size", () => {
