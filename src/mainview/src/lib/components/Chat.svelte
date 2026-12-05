@@ -234,9 +234,10 @@
 		focusAndInsert: (char: string) => void;
 		addMention: (userId: string) => void;
 		addQuote: (text: string) => void;
+		takePress: (e: MouseEvent) => void;
 	} | null>(null);
 	// The message box of the thread open in this chat's list, which replies in it.
-	let threadInputRef = $state<{ focus: () => void } | null>(null);
+	let threadInputRef = $state<{ focus: () => void; takePress: (e: MouseEvent) => void } | null>(null);
 	// What was picked from the "/" menu (a command, or one of its subcommands), which the message box gives its place to.
 	let command = $state<{ entry: CommandEntry; app: SpaceCommandApplication } | null>(null);
 	// Commands are for the rooms the user can write in, not for conversations.
@@ -922,10 +923,17 @@
 	     bottom padding (--composer-h), so no message hides behind it. Its last row is the strip that says who's typing
 	     (TypingIndicator, #769), 20 px whether or not anyone types: it is the room under the field, where the bar has
 	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. The
-	     line over it is its top border, which the bar grows 1 px up to hold. -->
+	     line over it is its top border, which the bar grows 1 px up to hold. The field has no edge of its own (#803), so
+	     the bar's padding round it and the strip show as the field's room: a press there goes into the box's text, as
+	     one on the field's own room does (ChatInput's takePress). -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		bind:this={composerEl}
 		class="bg-duvet-glass border-duvet-line absolute inset-x-0 bottom-0 z-4 flex flex-col border-t px-(--duvet-pad-x) pt-2 backdrop-blur-[20px] backdrop-saturate-[1.8]"
+		onmousedown={(e) => {
+			if (e.target === e.currentTarget || (e.target as Element).closest("[data-typing-strip]"))
+				chatInputRef?.takePress(e);
+		}}
 	>
 		{@render notice?.()}
 		{@render draftBars(channelId, () => chatInputRef?.focus())}
@@ -1131,7 +1139,14 @@
      note, which replies to nothing, nor a command. -->
 {#snippet threadComposer(root: Message)}
 	{@const key = threadDraft(root.id)}
-	<div class="border-duvet-line relative flex shrink-0 flex-col border-t px-4 pt-2 pb-3">
+	<!-- Its padding round the field is the field's room, as the bar's is (#803): a press there goes into the text. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="border-duvet-line relative flex shrink-0 flex-col border-t px-4 pt-2 pb-3"
+		onmousedown={(e) => {
+			if (e.target === e.currentTarget) threadInputRef?.takePress(e);
+		}}
+	>
 		{@render draftBars(key, () => threadInputRef?.focus())}
 		{#key key}
 			<ChatInput

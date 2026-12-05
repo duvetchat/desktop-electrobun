@@ -9,6 +9,7 @@ import {
 	historyKey,
 	lineBreaksHtml,
 	mentionAfter,
+	pressedPoint,
 	quoteAfter,
 	rawOf,
 	rawOffsetOf,
@@ -236,6 +237,39 @@ describe("the caret", () => {
 		expect(caretAt(nodes, 3)).toEqual({ node: said, at: 3 });
 		expect(caretAt(nodes, 3 + mention)).toEqual({ node: nodes.childNodes[1]!, at: "after" });
 		expect(rawOffsetOf(nodes, nodes, 2)).toBe(3 + mention);
+	});
+});
+
+// #803: the field has no edge, so a press on the room round the box's text is one on the text. The box of one line, as
+// the field draws it: 48 px tall, 12.4 px over and under its line and 6 px beside it, between the + button and the
+// pickers' button.
+describe("a press beside the box's text", () => {
+	const shownBox = { left: 100, top: 500, right: 700, bottom: 548 };
+	const padding = { left: 6, top: 12.4, right: 6, bottom: 12.4 };
+	const press = (x: number, y: number) => pressedPoint(x, y, shownBox, padding);
+
+	test("goes to the point of the text nearest it, where a web view finds the place on the line", () => {
+		// Over the box (the bar's padding over the field): the first line, where it was pressed along it.
+		expect(press(300, 495)).toEqual({ x: 300, y: 513.4 });
+		// Left of it (the bar's padding, the + button's room): the line's start.
+		expect(press(20, 520)).toEqual({ x: 107, y: 520 });
+		// Right of it (the room by the pickers' and the send buttons, the bar's padding): the line's end.
+		expect(press(760, 530)).toEqual({ x: 693, y: 530 });
+		// Over and beside it at once: the corner of the text's room.
+		expect(press(20, 490)).toEqual({ x: 107, y: 513.4 });
+		// On the box's own padding: inside the text's room, 1 px in from its edge.
+		expect(press(103, 503)).toEqual({ x: 107, y: 513.4 });
+	});
+
+	test("under the box is past the text: its end", () => {
+		// The strip under the field, a thread's box's padding under it.
+		expect(press(300, 548)).toBeNull();
+		expect(press(20, 560)).toBeNull();
+	});
+
+	test("never leaves the text's room, however far from it", () => {
+		expect(press(-5000, -5000)).toEqual({ x: 107, y: 513.4 });
+		expect(press(5000, 547)).toEqual({ x: 693, y: 534.6 });
 	});
 });
 

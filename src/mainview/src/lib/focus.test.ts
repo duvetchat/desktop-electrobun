@@ -39,7 +39,7 @@ describe("the focus outline", () => {
 		expect(Object.fromEntries(bare)).toEqual({
 			// The message box, whose caret alone marks the focus (#769); the pickers' popover, a panel.
 			"lib/components/ChatInput.svelte": 2,
-			// A command's card, which takes the focus only to hold its keys (tabindex -1).
+			// A command's row, which takes the focus only to hold its keys (tabindex -1).
 			"lib/components/CommandOptions.svelte": 1,
 			// The panels of popovers, menus, dialogs and sheets: they take the focus as they open, to hand it to what
 			// they hold, and a ring around a whole panel marks nothing.
@@ -109,7 +109,8 @@ describe("the focus outline", () => {
 	test("is not on the message box, whose caret alone marks the focus", () => {
 		const box = sources.find((s) => s.file === "lib/components/ChatInput.svelte")!.source;
 		const field = /<!-- The field\.[\s\S]*?-->\s*<div\s+class="([^"]*)"/.exec(box)?.[1] ?? "";
-		expect(field.split(/\s+/)).toEqual(expect.arrayContaining(["border", "border-duvet-line", "shadow-duvet-well"]));
+		// Since #803 it has no edge at all, focused or not (ChatInput.test.ts holds it): nothing on it to mark the focus.
+		expect(field).toContain("min-h-12");
 		expect(field).not.toMatch(/(?:focus|focus-visible|focus-within):/);
 		const text = /contenteditable="true"[\s\S]*?class="([^"]*)"/.exec(box)?.[1]?.split(/\s+/) ?? [];
 		expect(text).toEqual(expect.arrayContaining(["focus-override", "outline-none", "caret-duvet-ink"]));
