@@ -18,7 +18,7 @@
 		{#each toastStore.items as item (item.id)}
 			<div
 				role={item.type === "error" ? "alert" : "status"}
-				class="{GLASS} animate-toast-in pointer-events-auto flex max-w-[min(480px,100%)] items-center gap-2 rounded-xl py-[9px] pr-2 pl-3.5 text-[12.5px] leading-[1.3] font-medium {item.type ===
+				class="{GLASS} animate-toast-in pointer-events-auto flex max-w-[min(480px,100%)] items-center gap-2 rounded-xl py-2 pr-[7px] pl-[13px] text-[12.5px] leading-[1.3] font-medium {item.type ===
 				'error'
 					? 'text-duvet-danger'
 					: item.type === 'success'

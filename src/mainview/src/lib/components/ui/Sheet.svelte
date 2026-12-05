@@ -58,7 +58,7 @@
 			{escapeKeydownBehavior}
 			{onOpenAutoFocus}
 			{onCloseAutoFocus}
-			class="{GLASS_STRONG} animate-sheet-in text-duvet-ink fixed top-1/2 left-1/2 z-[900] flex max-h-[84%] w-[min(520px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-3xl p-4 outline-none {className}"
+			class="{GLASS_STRONG} animate-sheet-in text-duvet-ink fixed top-1/2 left-1/2 z-[900] flex max-h-[84%] w-[min(520px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-3xl p-[15px] outline-none {className}"
 		>
 			<div class="flex items-center gap-2">
 				{@render lead?.()}

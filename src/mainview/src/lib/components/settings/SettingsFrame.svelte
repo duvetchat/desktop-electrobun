@@ -67,8 +67,10 @@
 			<DragRegion class="h-[52px] shrink-0" />
 		{/if}
 		{@render head()}
+		<!-- Its hairline is a border inside its box, its fill within it and its padding 0.5 px less; focused, the fill
+		     reaches the edge again, inside the accent's ring. -->
 		<label
-			class="bg-duvet-sb-field ring-duvet-sb-edge text-duvet-ink2 focus-within:ring-duvet-accent rounded-tile mt-3 flex h-9 shrink-0 items-center gap-2 px-2.5 ring-[0.5px] focus-within:ring-2"
+			class="bg-duvet-sb-field border-duvet-sb-edge text-duvet-ink2 focus-within:ring-duvet-accent rounded-tile mt-3 flex h-9 shrink-0 items-center gap-2 border-[0.5px] bg-clip-padding px-[9.5px] focus-within:border-transparent focus-within:bg-clip-border focus-within:ring-2"
 		>
 			<SearchIcon size={15} class="shrink-0" />
 			<input
@@ -150,9 +152,11 @@
 	<Dialog.Root bind:open>
 		<Dialog.Portal>
 			<Dialog.Overlay class="bg-duvet-scrim animate-scrim-in fixed inset-0 z-500" />
+			<!-- No edge: the side panel and the page fill it to its rounded corners, which covered the 1 px inner edge it had
+			     when that edge was a shadow, so a border would show a line that never showed. -->
 			<Dialog.Content
 				aria-label={name}
-				class="text-duvet-ink shadow-duvet-glass animate-sheet-in fixed top-1/2 left-1/2 z-501 flex h-[min(760px,calc(100%-48px))] w-[min(1040px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl outline-none"
+				class="text-duvet-ink shadow-duvet-float animate-sheet-in fixed top-1/2 left-1/2 z-501 flex h-[min(760px,calc(100%-48px))] w-[min(1040px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl outline-none"
 			>
 				{@render side()}
 				{@render page()}

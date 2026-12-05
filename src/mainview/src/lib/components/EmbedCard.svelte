@@ -105,7 +105,7 @@
 {#snippet actions()}
 	{#if card.url}
 		<div
-			class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 flex-col gap-0.5 rounded-full p-0.5 opacity-0 transition-opacity duration-150 group-focus-within/embed:opacity-100 group-hover/embed:opacity-100 motion-reduce:transition-none {GLASS}"
+			class="absolute top-1/2 right-2 z-10 flex -translate-y-1/2 flex-col gap-0.5 rounded-full p-px opacity-0 transition-opacity duration-150 group-focus-within/embed:opacity-100 group-hover/embed:opacity-100 motion-reduce:transition-none {GLASS}"
 		>
 			<button
 				type="button"

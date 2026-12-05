@@ -214,7 +214,7 @@
 				role="button"
 				tabindex="0"
 				aria-label={label}
-				class="group bg-duvet-stage shadow-duvet-float inset-ring-fixed-white/8 fixed z-40 cursor-pointer touch-none overflow-hidden rounded-2xl inset-ring-1 select-none"
+				class="group bg-duvet-stage shadow-duvet-float border-fixed-white/8 fixed z-40 cursor-pointer touch-none overflow-hidden rounded-2xl border select-none"
 				style="right: {right}px; bottom: {bottom}px; width: {size.width}px; height: {size.height}px;"
 				{onpointerdown}
 				{onpointermove}

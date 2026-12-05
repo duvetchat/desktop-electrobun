@@ -80,11 +80,15 @@
 							{/snippet}
 						</Tooltip.Trigger>
 						<Tooltip.Portal>
+							<!-- Its hairline is a border around it, 1 px outside its text's box: the tooltip is 2 px wider and taller, and
+							     1 px nearer the face, its corners 1 px rounder and its fill inside the border, so the line lies where
+							     its ring did. Its arrow hangs from the border's outside, so it goes 1 px up to cover the line at its
+							     base, as it covered the ring. -->
 							<Tooltip.Content
 								side="top"
-								sideOffset={10}
+								sideOffset={9}
 								collisionPadding={8}
-								class="animate-tip-in bg-duvet-pill text-duvet-ink shadow-duvet-float ring-duvet-line z-[3000] max-w-48 rounded-2xl px-3 py-1.5 text-center ring-1"
+								class="animate-tip-in bg-duvet-pill text-duvet-ink shadow-duvet-float border-duvet-line z-[3000] max-w-[194px] rounded-[17px] border bg-clip-padding px-3 py-1.5 text-center"
 							>
 								<span class="block max-w-44 truncate text-[12px] leading-tight font-semibold">{friend.name}</span>
 								<span class="text-duvet-ink2 mt-0.5 block text-[11px] leading-tight">{statusLabel(friend.status)}</span>
@@ -99,7 +103,7 @@
 										<span class="truncate" title={friend.activity.text}>{friend.activity.text}</span>
 									</span>
 								{/if}
-								<Tooltip.Arrow class="text-duvet-pill" width={12} height={6} />
+								<Tooltip.Arrow class="text-duvet-pill -translate-y-px" width={12} height={6} />
 							</Tooltip.Content>
 						</Tooltip.Portal>
 					</Tooltip.Root>

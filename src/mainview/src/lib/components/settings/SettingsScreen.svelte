@@ -1932,9 +1932,10 @@
 			</div>
 		</SettingsGroup>
 
-		<!-- Delete: it signs this device's leave statements, so only the page with the encryption engine offers it -->
+		<!-- Delete: it signs this device's leave statements, so only the page with the encryption engine offers it. Its
+		     danger line is a border 1 px outside the card's box (-m-px, corners 1 px rounder, the fill inside it). -->
 		{#if e2e}
-			<SettingsGroup plain class="ring-duvet-danger/40 ring-1">
+			<SettingsGroup plain class="border-duvet-danger/40 -m-px rounded-[17px]! border bg-clip-padding">
 				<h3 class="text-duvet-danger text-[14.5px] font-medium">{t("settings_delete_account")}</h3>
 				<p class="text-duvet-ink2 mt-0.5 text-[13px]">{t("settings_delete_account_note")}</p>
 				<Button variant="danger" size="sm" class="mt-3" onclick={() => (deleteAccountOpen = true)}>

@@ -211,11 +211,12 @@
 
 			<div class="flex flex-col gap-4 {step} {shown < 4 ? hiddenPart : ''}" inert={shown < 4}>
 				<label class="text-duvet-ink2 inline-flex items-center gap-2.5 text-[14px]">
-					<!-- Its ring is its focus mark, so it takes no global outline (focus-override): the accent's line around it, and
-					     around the accent's own fill when checked, a gap first. -->
+					<!-- Its border is its focus mark, so it takes no global outline (focus-override): the accent's line around it,
+					     and around the accent's own fill when checked, a gap first. The box is 20 px inside a 1 px border, 22 px
+					     pulled back by as much (-m-px), its fill inside the border, so the border lies where its ring was. -->
 					<Checkbox.Root
 						bind:checked={acceptTerms}
-						class="focus-override bg-duvet-card text-duvet-on-accent data-[state=checked]:bg-duvet-accent flex size-5 shrink-0 items-center justify-center rounded-[6px] shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] focus-visible:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] data-[state=checked]:shadow-none data-[state=checked]:focus-visible:shadow-[0_0_0_2px_var(--duvet-card),0_0_0_4px_var(--duvet-accent)]"
+						class="focus-override bg-duvet-card text-duvet-on-accent data-[state=checked]:bg-duvet-accent border-duvet-line focus-visible:border-duvet-accent data-[state=checked]:focus-visible:border-duvet-card shadow-duvet-well -m-px flex size-[22px] shrink-0 items-center justify-center rounded-[7px] border bg-clip-padding focus-visible:shadow-[var(--duvet-shadow-well),0_0_0_3px_var(--duvet-accent-tint)] data-[state=checked]:border-transparent data-[state=checked]:shadow-none data-[state=checked]:focus-visible:shadow-[0_0_0_1px_var(--duvet-card),0_0_0_3px_var(--duvet-accent)]"
 					>
 						{#if acceptTerms}
 							<Check size={14} strokeWidth={3} aria-hidden="true" />

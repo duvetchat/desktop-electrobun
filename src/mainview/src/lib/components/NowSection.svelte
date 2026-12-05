@@ -307,8 +307,9 @@
 {/snippet}
 
 {#if anything}
-	<!-- Between the sidebar's rows and its bottom block, under a hairline. What doesn't fit scrolls in it. -->
-	<section class="flex min-h-0 flex-col shadow-[0_-1px_0_var(--duvet-sb-edge)]" aria-label={t("shell_now")}>
+	<!-- Between the sidebar's rows and its bottom block, under a hairline: its top border, pulled 1 px up over the rows
+	     (-mt-px) so the section keeps its room. What doesn't fit scrolls in it. -->
+	<section class="border-duvet-sb-edge -mt-px flex min-h-0 flex-col border-t" aria-label={t("shell_now")}>
 		<div class="flex min-h-0 flex-col overflow-y-auto px-2 pb-2">
 			{#if asks > 0}
 				<ul class="flex flex-col gap-1.5 px-0.5 pt-2" aria-label={t("shell_now_asking")}>

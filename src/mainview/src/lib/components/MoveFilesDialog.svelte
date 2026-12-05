@@ -129,7 +129,9 @@
 	<Dialog.Portal>
 		<Dialog.Overlay style={layerStyle(layer)} class={SCRIM} />
 		<Dialog.Content style={layerStyle(layer)} class="fixed inset-0 z-[900] flex items-center justify-center p-4">
-			<div class="{GLASS_STRONG} animate-sheet-in text-duvet-ink flex w-full max-w-md flex-col gap-3 rounded-3xl p-4">
+			<div
+				class="{GLASS_STRONG} animate-sheet-in text-duvet-ink flex w-full max-w-md flex-col gap-3 rounded-3xl p-[15px]"
+			>
 				<div class="flex items-start justify-between gap-4">
 					<div class="min-w-0">
 						<Dialog.Title class="font-serif-lg text-[21px] leading-[1.2] font-normal tracking-[-0.01em]"
