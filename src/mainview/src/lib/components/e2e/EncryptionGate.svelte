@@ -263,7 +263,7 @@
 	</Dialog>
 {:else if hiddenFor !== barKey && (bar || encryption.name === "update")}
 	<div
-		class="{GLASS} animate-toast-in text-duvet-ink flex w-[min(30rem,calc(100vw-2rem))] items-center gap-3 rounded-[18px] py-2 pr-2 pl-3.5 text-[13px]"
+		class="{GLASS} animate-toast-in text-duvet-ink flex w-[min(30rem,calc(100vw-2rem))] items-center gap-3 rounded-[18px] py-[7px] pr-[7px] pl-[13px] text-[13px]"
 		role="region"
 		aria-label={t("e2e_gate")}
 	>

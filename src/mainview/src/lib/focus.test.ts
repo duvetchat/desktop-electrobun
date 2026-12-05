@@ -76,18 +76,21 @@ describe("the focus outline", () => {
 	});
 
 	// A halo of the accent's tint alone (10 to 14 % of it) is under 3:1 against any surface: every ring that has the
-	// halo has the accent's own line too.
+	// halo has the accent's own line too, in the ring or as the border the same state turns to the accent (#800).
 	test("a ring is the accent's line, not only its tint", () => {
 		const rings = lines.flatMap(({ at, text }) =>
-			[...text.matchAll(/(?:focus|focus-visible|focus-within):shadow-\[([^\]\s]+)\]/g)].map((m) => ({
+			[...text.matchAll(/(focus|focus-visible|focus-within):shadow-\[([^\]\s]+)\]/g)].map((m) => ({
 				at,
-				ring: m[1]!,
+				ring: m[2]!,
+				line: text.includes(`${m[1]}:border-duvet-accent`),
 			})),
 		);
 		expect(rings.length).toBeGreaterThan(5);
 		expect(
 			rings
-				.filter(({ ring }) => ring.includes("--duvet-accent-tint") && !ring.includes("var(--duvet-accent)"))
+				.filter(
+					({ ring, line }) => ring.includes("--duvet-accent-tint") && !ring.includes("var(--duvet-accent)") && !line,
+				)
 				.map(({ at }) => at),
 		).toEqual([]);
 	});
@@ -95,7 +98,8 @@ describe("the focus outline", () => {
 	test("a field whose wrapper draws its ring has a wrapper that does", () => {
 		for (const file of ["lib/components/PickerSearch.svelte", "lib/components/InviteModal.svelte"]) {
 			const source = sources.find((s) => s.file === file)!.source;
-			expect(source, file).toMatch(/focus-within:shadow-\[[^\]\s]*var\(--duvet-accent\)/);
+			expect(source, file).toContain("focus-within:border-duvet-accent");
+			expect(source, file).toMatch(/focus-within:shadow-\[[^\]\s]*var\(--duvet-accent-tint\)/);
 		}
 	});
 
@@ -105,7 +109,7 @@ describe("the focus outline", () => {
 	test("is not on the message box, whose caret alone marks the focus", () => {
 		const box = sources.find((s) => s.file === "lib/components/ChatInput.svelte")!.source;
 		const field = /<!-- The field\.[\s\S]*?-->\s*<div\s+class="([^"]*)"/.exec(box)?.[1] ?? "";
-		expect(field).toContain("shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)]");
+		expect(field.split(/\s+/)).toEqual(expect.arrayContaining(["border", "border-duvet-line", "shadow-duvet-well"]));
 		expect(field).not.toMatch(/(?:focus|focus-visible|focus-within):/);
 		const text = /contenteditable="true"[\s\S]*?class="([^"]*)"/.exec(box)?.[1]?.split(/\s+/) ?? [];
 		expect(text).toEqual(expect.arrayContaining(["focus-override", "outline-none", "caret-duvet-ink"]));

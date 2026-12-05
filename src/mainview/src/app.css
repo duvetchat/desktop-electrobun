@@ -293,8 +293,6 @@
 	--shadow-duvet-press: var(--duvet-shadow-press);
 	--shadow-duvet-well: var(--duvet-shadow-well);
 	--shadow-duvet-prism: var(--duvet-prism-shadow);
-	/* A glass surface's: its float and its 1 px inner edge. */
-	--shadow-duvet-glass: var(--duvet-shadow-float), inset 0 0 0 1px var(--duvet-glass-edge);
 
 	--text-xxs: 10px;
 

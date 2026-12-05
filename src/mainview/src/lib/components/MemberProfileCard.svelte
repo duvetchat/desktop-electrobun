@@ -85,10 +85,11 @@
 
 <div class="{GLASS} rounded-card text-duvet-ink w-80">
 	<!-- Banner: 5:2, as it's cropped (600×240), and as a space's is. Without one, a block of the same size. It grows a
-	     little past the card on hover; nothing clips it, so its corners are its own, and what's below clips itself. The
-	     avatar comes later and covers its lower left, so it fades out while the banner (peer/banner) is hovered. -->
+	     little past the card on hover; nothing clips it, so its corners are its own, and what's below clips itself. It
+	     covers the glass's edge, 1 px out on three sides, as it did when that edge was a shadow under it. The avatar
+	     comes later and covers its lower left, so it fades out while the banner (peer/banner) is hovered. -->
 	<div
-		class="group peer/banner relative aspect-[5/2] w-full overflow-hidden rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
+		class="group peer/banner relative -mx-px -mt-px aspect-[5/2] overflow-hidden rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
 		style={member.banner_url && !bannerError ? undefined : getBannerStyle(member)}
 	>
 		{#if member.banner_url && !bannerError}
@@ -126,12 +127,12 @@
 		</div>
 	</div>
 
-	<div class="relative px-4 pb-4">
+	<div class="relative px-[15px] pb-[15px]">
 		<!-- Avatar: with its status dot, it fades out while the banner before this section is hovered, over the banner's
 		     150 ms, and with less motion asked too, as a fade moves nothing. It still takes the pointer: on it, the banner
 		     isn't hovered, so it shows, and its buttons are its own. -->
 		<div
-			class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-12 left-4 rounded-full border-4 transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none"
+			class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-12 left-[15px] rounded-full border-4 transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none"
 		>
 			<div class="group/avatar relative overflow-hidden rounded-full">
 				<UserAvatar src={member.avatar_url} name={member.username} size={80} />

@@ -267,7 +267,10 @@
 
 <SettingsGroup title={t("settings_video_title")} note={t("settings_video_note")}>
 	<div class="p-3.5">
-		<div class="bg-duvet-sunk ring-duvet-line relative aspect-video overflow-hidden rounded-xl ring-1">
+		<!-- The preview's hairline is a border outside its 16:9 (box-content), pulled back by as much (-m-px) -->
+		<div
+			class="bg-duvet-sunk border-duvet-line relative -m-px box-content aspect-video overflow-hidden rounded-[13px] border bg-clip-padding"
+		>
 			{#if preview}
 				<video use:srcObject={preview} autoplay muted playsinline class="size-full -scale-x-100 object-cover"></video>
 				<span

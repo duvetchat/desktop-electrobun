@@ -73,7 +73,7 @@
 		<Dialog.Overlay style={layerStyle(layer)} class={SCRIM} />
 		<Dialog.Content style={layerStyle(layer)} class="fixed inset-0 z-[900] flex items-center justify-center p-4">
 			<div
-				class="{GLASS_STRONG} animate-sheet-in text-duvet-ink flex max-h-[70vh] w-full max-w-lg flex-col gap-3 rounded-3xl p-4"
+				class="{GLASS_STRONG} animate-sheet-in text-duvet-ink flex max-h-[70vh] w-full max-w-lg flex-col gap-3 rounded-3xl p-[15px]"
 			>
 				<div class="flex shrink-0 items-start justify-between gap-4">
 					<div class="min-w-0">

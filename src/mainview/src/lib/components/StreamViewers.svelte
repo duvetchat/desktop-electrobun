@@ -32,7 +32,7 @@
 			align="start"
 			sideOffset={6}
 			collisionPadding={10}
-			class="{GLASS} text-duvet-ink animate-float-in rounded-panel z-[1000] w-56 overflow-hidden p-1.5"
+			class="{GLASS} text-duvet-ink animate-float-in rounded-panel z-[1000] w-56 overflow-hidden p-[5px]"
 		>
 			{#if viewers.length}
 				<p class="text-duvet-ink2 px-2 pt-1 pb-1.5 text-[11.5px] leading-none font-semibold">

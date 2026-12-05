@@ -117,7 +117,7 @@
 		<Button variant="secondary" class="w-full" onclick={generate}>{t("dialog_try_again")}</Button>
 	{:else if inviteLink}
 		<div
-			class="bg-duvet-card shadow-duvet-well flex items-center gap-2 rounded-xl py-[5px] pr-[5px] pl-3 focus-within:shadow-[0_0_0_4px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)]"
+			class="bg-duvet-card shadow-duvet-well focus-within:border-duvet-accent flex items-center gap-2 rounded-xl py-[5px] pr-[5px] pl-3 focus-within:border focus-within:py-1 focus-within:pr-1 focus-within:pl-[11px] focus-within:shadow-[0_0_0_3px_var(--duvet-accent-tint)]"
 		>
 			<input
 				bind:this={linkInput}

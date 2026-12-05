@@ -467,7 +467,7 @@
 			: size === 'call'
 				? 'h-[136px] w-[180px] shrink-0 rounded-[18px]'
 				: 'size-full rounded-[20px]'} {callMode
-			? 'bg-fixed-white/8 inset-ring-fixed-white/8 inset-ring-1'
+			? 'bg-fixed-white/8 border-fixed-white/8 border'
 			: 'bg-duvet-card shadow-duvet-raised'} {isSpeaking
 			? 'shadow-[0_0_0_2px_var(--duvet-alive),0_0_32px_-6px_color-mix(in_srgb,var(--duvet-alive)_60%,transparent)]'
 			: ''}"
@@ -984,14 +984,16 @@
 		<div class="pointer-events-none absolute inset-x-0 bottom-4 z-3 flex justify-center px-3.5">
 			{#if isConnected}
 				<div
-					class="{GLASS} pointer-events-auto flex items-center gap-1.5 rounded-[18px] p-1.5"
+					class="{GLASS} pointer-events-auto flex items-center gap-1.5 rounded-[18px] p-[5px]"
 					role="toolbar"
 					aria-label={t("call_room_controls")}
 				>
 					{@render controls()}
 				</div>
 			{:else}
-				<div class="{GLASS} pointer-events-auto flex max-w-full items-center gap-4 rounded-[18px] py-2 pr-2 pl-4">
+				<div
+					class="{GLASS} pointer-events-auto flex max-w-full items-center gap-4 rounded-[18px] py-[7px] pr-[7px] pl-[15px]"
+				>
 					<div class="flex min-w-0 flex-col gap-0.5">
 						<span class="text-duvet-ink truncate font-serif text-[16px] leading-[1.2] font-medium">{channelName}</span>
 						<span class="text-duvet-ink2 flex items-center gap-1.5 text-xs leading-[1.2]">

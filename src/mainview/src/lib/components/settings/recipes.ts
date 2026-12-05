@@ -71,8 +71,10 @@ export const FIELD = fieldClass("line", "lg");
 export const FIELD_SM = fieldClass("sm");
 /** A text area: at least 110 tall, in the face people write in. */
 export const FIELD_AREA = `${fieldClass("area", "lg")} font-content min-h-[110px] leading-[1.5]`;
-/** A field that is wrong: the danger ring, focused or not. */
-export const FIELD_WRONG = "ring-duvet-danger ring-2 focus-visible:ring-duvet-danger";
+/** A field that is wrong, with aria-invalid: the danger's 2 px ring, focused or not, around its fill, its border left
+ *  out (transparent, the fill under it). */
+export const FIELD_WRONG =
+	"aria-invalid:border-transparent aria-invalid:bg-clip-border ring-duvet-danger ring-2 focus-visible:ring-duvet-danger";
 
 /** A select: 36 tall, on the secondary fill. */
 export const SELECT =

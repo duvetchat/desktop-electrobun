@@ -108,10 +108,16 @@ describe("an icon button", () => {
 });
 
 describe("glass", () => {
-	test("is a tint over a 32 px blur, saturated, with the float shadow and its inner edge", () => {
+	test("is a tint over a 32 px blur, saturated, with the float shadow and its edge a border", () => {
 		for (const glass of [GLASS, GLASS_STRONG]) {
 			expect(classes(glass)).toEqual(
-				expect.arrayContaining(["shadow-duvet-glass", "backdrop-blur-[32px]", "backdrop-saturate-[1.8]"]),
+				expect.arrayContaining([
+					"shadow-duvet-float",
+					"border",
+					"border-duvet-glass-edge",
+					"backdrop-blur-[32px]",
+					"backdrop-saturate-[1.8]",
+				]),
 			);
 		}
 		expect(classes(GLASS)).toContain("bg-duvet-glass");

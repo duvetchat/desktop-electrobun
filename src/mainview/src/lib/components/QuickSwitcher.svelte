@@ -255,7 +255,7 @@
 			}}
 		>
 			<Dialog.Title class="sr-only">{t("shell_switcher_title")}</Dialog.Title>
-			<div class="border-duvet-line flex shrink-0 items-center gap-3 border-b px-4 py-3.5">
+			<div class="border-duvet-line flex shrink-0 items-center gap-3 border-b px-[15px] pt-[13px] pb-3.5">
 				<SearchIcon size={18} class="text-duvet-ink2 shrink-0" />
 				<input
 					bind:this={inputEl}
@@ -292,7 +292,7 @@
 						id="quick-switcher-list"
 						role="listbox"
 						aria-label={t("shell_switcher_results")}
-						class="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-2"
+						class="min-h-0 flex-1 overflow-y-auto px-[7px] pt-1 pb-2"
 						oncontextmenu={(e) => {
 							if (pickResult(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
 						}}
@@ -371,7 +371,7 @@
 					<MenuItem icon={ColumnsIcon} onSelect={() => choose(item, "beside")}>{t("shell_open_beside")}</MenuItem>
 				{/if}
 			</ContextMenu>
-			<p class="border-duvet-line text-duvet-ink2 shrink-0 border-t px-4 py-[9px] text-[11.5px]">
+			<p class="border-duvet-line text-duvet-ink2 shrink-0 border-t px-[15px] pt-[9px] pb-2 text-[11.5px]">
 				{t("shell_switcher_help")}
 			</p>
 		</Dialog.Content>
