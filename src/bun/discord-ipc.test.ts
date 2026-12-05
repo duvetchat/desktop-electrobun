@@ -90,6 +90,8 @@ class Game {
 	private read = 0;
 	private readonly reader = new FrameReader();
 	private socket!: Socket;
+	// A socket takes what its buffer has room for, a few KiB on macOS: the rest of a long frame goes as it drains.
+	private readonly unsent = new Outbox({ write: (data) => this.socket.write(data) }, () => {});
 
 	static async connect(path: string): Promise<Game> {
 		const game = new Game();
@@ -100,6 +102,7 @@ class Game {
 					game.received += chunk.length;
 					game.frames.push(...(game.reader.push(chunk) ?? []));
 				},
+				drain: () => game.unsent.flush(),
 				close: () => {
 					game.closed = true;
 				},
@@ -114,7 +117,7 @@ class Game {
 	}
 
 	write(data: Uint8Array) {
-		this.socket.write(data);
+		this.unsent.send(data);
 	}
 
 	async next(): Promise<Frame> {
