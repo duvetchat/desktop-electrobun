@@ -170,10 +170,19 @@ describe("the classes", () => {
 
 	// Svelte's transition:, in: and out: directives and animate:flip run in script, where no media query reaches: each
 	// of Svelte's own takes its duration from motionMs, and a component with one of its own writing asks the same
-	// setting.
+	// setting, as lib/motion.ts's own (held, #822) do there.
 	test("every Svelte transition takes its duration from the reduced-motion setting", () => {
 		const directive = /\s(?:transition|in|out|animate):([a-z]+)/i;
 		const sveltes = /^(?:fly|slide|fade|scale|blur|draw|crossfade|flip)$/;
+		const motionSource = sources.find(({ file }) => file === "lib/motion.ts")?.source ?? "";
+		const own = new Set(
+			[
+				...motionSource.matchAll(
+					/^export function (\w+)\([^)]*\): TransitionConfig \{\n\treturn \{ duration: motionMs\(/gm,
+				),
+			].map((m) => m[1]!),
+		);
+		expect(own.has("held")).toBe(true);
 		const sites = lines.filter(({ at, text }) => at.includes(".svelte:") && directive.test(text));
 		expect(sites.length).toBeGreaterThan(0);
 		expect(
@@ -181,7 +190,9 @@ describe("the classes", () => {
 				.filter(({ text }) => sveltes.test(directive.exec(text)![1]!) && !/\bmotionMs\(/.test(text))
 				.map(({ at }) => at),
 		).toEqual([]);
-		const files = new Set(sites.map(({ at }) => at.split(":")[0]!));
+		const files = new Set(
+			sites.filter(({ text }) => !own.has(directive.exec(text)![1]!)).map(({ at }) => at.split(":")[0]!),
+		);
 		expect(
 			sources
 				.filter(({ file, source }) => files.has(file) && !/\bmotionMs\(|\breducedMotion\(\)/.test(source))

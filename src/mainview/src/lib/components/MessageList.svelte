@@ -41,6 +41,9 @@
 	import { reducedMotion } from "$lib/motion";
 	import { DropdownMenu, Popover } from "bits-ui";
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
+	import { held, motionMs } from "$lib/motion";
+	import { cubicIn } from "svelte/easing";
+	import { scale } from "svelte/transition";
 	import {
 		currentUser,
 		jumpToMessageRequest,
@@ -296,9 +299,13 @@
 	let menuTarget = $state<MenuTarget | null>(null);
 	let menuOpen = $state(false);
 	let moreMenuFor = $state<string | null>(null);
+	// The More menu leaving (#822), by the mark that outlasts its exit (lib/motion.ts): its message's bar, where its root
+	// is, and its layer stay until it has gone.
+	let moreMenuHold = $state<HTMLElement | null>(null);
+	const moreMenuShown = $derived(moreMenuFor ?? moreMenuHold?.dataset.message ?? null);
 	// The More menu's layer, claimed as it opens as ui/Menu.svelte's is: its author submenu, which claims the next,
 	// is then in front of it wherever it lands (lib/overlay-layers.ts).
-	const moreMenuLayer = $derived(moreMenuFor ? claimLayer() : 0);
+	const moreMenuLayer = $derived(moreMenuShown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = moreMenuLayer;
 		if (mine) return () => releaseLayer(mine);
@@ -1364,7 +1371,7 @@
 							(hoveredMessageId === message.id ||
 								focusedMessageId === message.id ||
 								reactingMessageId === message.id ||
-								moreMenuFor === message.id) &&
+								moreMenuShown === message.id) &&
 							!isPending &&
 							!ephemeral &&
 							!!$currentUser &&
@@ -1642,9 +1649,11 @@
 	{/if}
 </ContextMenu>
 
-<!-- Down to the newest message, once the list is well above its bottom or on a jump's pages, with how many are new -->
+<!-- Down to the newest message, once the list is well above its bottom or on a jump's pages, with how many are new. It
+     leaves as it came (#822). -->
 {#if (farFromBottom || hasMoreMessagesBelow) && messages.length > 0 && !isInitialLoading}
 	<button
+		out:scale={{ start: 0.96, duration: motionMs(140), easing: cubicIn }}
 		type="button"
 		style:--composer-h={composerH}
 		class="{FLOATING_CARD} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
@@ -1880,7 +1889,7 @@
 
 <!-- The hover bar: the time of a bubble that isn't its group's last (that one has it under it), three reactions at
      one click, the emoji picker, Reply, Edit on one's own, and More, which opens the message's menu. Mounted for the
-     row under the pointer only, and while its picker or its menu is open (#326). -->
+     row under the pointer only, and while its picker or its menu is open (#326) or its menu leaving (#822). -->
 {#snippet hoverBar(message: Message, mine: boolean, time: string | null)}
 	<div
 		use:fitBar
@@ -1962,11 +1971,15 @@
 					</IconButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
-			{#if moreMenuFor === message.id}
+			{#if moreMenuShown === message.id}
 				<DropdownMenu.Portal>
-					<!-- The panel's positioner takes no layer of its own: this holds it, at the menu's. -->
-					<div class="fixed top-0 left-0" style={layerStyle(moreMenuLayer)}>
+					<!-- The panel's positioner takes no layer of its own: this holds it, at the menu's. Leaving, it takes no
+					     presses: the page under it has them at once (#822). -->
+					<div class="fixed top-0 left-0" style={layerStyle(moreMenuLayer)} inert={moreMenuFor !== message.id}>
+						<!-- Mounted while it's held (forceMount), as Menu.svelte's: bits-ui lifts its lock on the page as it
+						     starts to close. -->
 						<DropdownMenu.Content
+							forceMount
 							side="bottom"
 							align={mine ? "start" : "end"}
 							sideOffset={6}
@@ -1976,6 +1989,9 @@
 						>
 							{@render messageItems(message)}
 						</DropdownMenu.Content>
+						{#if moreMenuFor === message.id}
+							<span hidden data-message={message.id} bind:this={moreMenuHold} out:held></span>
+						{/if}
 					</div>
 				</DropdownMenu.Portal>
 			{/if}

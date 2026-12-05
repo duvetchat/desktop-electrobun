@@ -12,7 +12,8 @@
 		Link2 as WebhookIcon,
 		Upload as UploadIcon,
 	} from "@lucide/svelte";
-	import { slide } from "svelte/transition";
+	import { cubicIn } from "svelte/easing";
+	import { scale, slide } from "svelte/transition";
 	import { motionMs } from "$lib/motion";
 	import { untrack } from "svelte";
 	import { Permission, canSetPermission, computeRoomPermissions, hasSpacePermission } from "$lib/permissions";
@@ -515,7 +516,9 @@
 							<PlusIcon class="size-3.5" />
 						</IconButton>
 						{#if showAddMenu}
+							<!-- It leaves as it came (#822), its list as it was. -->
 							<div
+								out:scale={{ start: 0.97, duration: motionMs(140), easing: cubicIn }}
 								class="bg-duvet-card border-duvet-line shadow-duvet-float animate-float-in rounded-panel absolute top-full right-0 z-10 mt-1 max-h-48 w-48 overflow-y-auto border p-[5px]"
 							>
 								{#if availableRoles.length === 0}

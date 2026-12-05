@@ -10,7 +10,9 @@ const source = readFileSync(join(import.meta.dir, "ImagePreview.svelte"), "utf8"
 test("is a dialog of its own, portaled, in front of what opened it", () => {
 	expect(source).toContain("<Dialog.Root bind:open>");
 	expect(source).toContain("<Dialog.Portal>");
-	expect(source).toContain("const layer = $derived(open ? claimLayer() : 0);");
+	// Claimed as it opens and kept while it leaves (#822).
+	expect(source).toContain("const shown = $derived(open || content !== null);");
+	expect(source).toContain("const layer = $derived(shown ? claimLayer() : 0);");
 	expect(source).toContain("style={layerStyle(layer)}");
 	expect(source).toContain("releaseLayer(mine)");
 });

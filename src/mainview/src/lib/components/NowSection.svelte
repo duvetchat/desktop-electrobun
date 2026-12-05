@@ -15,6 +15,9 @@
 		X as XIcon,
 	} from "@lucide/svelte";
 	import { SvelteSet } from "svelte/reactivity";
+	import { cubicIn } from "svelte/easing";
+	import { fade } from "svelte/transition";
+	import { motionMs } from "$lib/motion";
 	import { getApiError } from "$lib/api/api";
 	import type { FriendRequest } from "$lib/api/friends";
 	import { getUserMobileOnly, getUserOnlineStatus } from "$lib/api/ws/connection";
@@ -315,10 +318,14 @@
 				<ul class="flex flex-col gap-1.5 px-0.5 pt-2" aria-label={t("shell_now_asking")}>
 					{#each calls as call (call.conv.id)}
 						<!-- Its right-click opens its chat, as the card's click does, and joins it, as its Join (#753). Each card
-						     takes no focus on a press: its buttons have it. -->
+						     takes no focus on a press: its buttons have it. It fades out as it faded in (#822). -->
 						<ContextMenu>
 							{#snippet target(props)}
-								<li {...withoutFocus(props)} class="{card} animate-fade-in motion-reduce:animate-none">
+								<li
+									{...withoutFocus(props)}
+									out:fade|global={{ duration: motionMs(150), easing: cubicIn }}
+									class="{card} animate-fade-in motion-reduce:animate-none"
+								>
 									<button
 										type="button"
 										class="{row} min-w-0 flex-1 gap-2.5 p-0.5"

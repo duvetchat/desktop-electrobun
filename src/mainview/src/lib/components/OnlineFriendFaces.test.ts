@@ -23,7 +23,9 @@ test("the faces overlap, open their gaps on hover or focus, and wrap onto the ne
 test("each face keeps its presence in the corner, and its cloud is portalled out of the scroll", () => {
 	for (const part of [
 		"<Tooltip.Provider delayDuration={0} disableHoverableContent>",
-		"<Tooltip.Root>",
+		"<Tooltip.Root",
+		// A cloud that's leaving takes no presses (#822).
+		"inert={!clouds[friend.id]}",
 		"<Tooltip.Trigger>",
 		"<Tooltip.Portal>",
 		"<Tooltip.Content",

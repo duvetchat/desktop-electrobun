@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
+	import { held } from "$lib/motion";
 	import type { Snippet } from "svelte";
 	import { DropdownMenu } from "bits-ui";
 	import { MENU_PANEL } from "./recipes";
@@ -28,8 +29,11 @@
 		children: Snippet;
 	} = $props();
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822): until `hold`, a mark that outlasts the panel's exit (lib/motion.ts), has gone.
+	let hold = $state<HTMLElement | null>(null);
+	const shown = $derived(open || hold !== null);
+	const layer = $derived(shown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -44,9 +48,13 @@
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Portal>
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!open}>
+				<!-- Mounted while it's held (forceMount), not only while bits-ui would draw it: bits-ui then lifts its lock
+				     on the page as the menu starts to close, not once its panel has gone. -->
 				<DropdownMenu.Content
+					forceMount
 					{side}
 					{align}
 					sideOffset={6}
@@ -56,6 +64,9 @@
 				>
 					{@render children()}
 				</DropdownMenu.Content>
+				{#if open}
+					<span hidden bind:this={hold} out:held></span>
+				{/if}
 			</div>
 		{/if}
 	</DropdownMenu.Portal>

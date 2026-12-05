@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
 	import { X as XIcon } from "@lucide/svelte";
+	import { cubicIn } from "svelte/easing";
+	import { fade } from "svelte/transition";
+	import { motionMs } from "$lib/motion";
 	import {
 		isTyping,
 		markLabels,
@@ -268,8 +271,9 @@
 
 {#if help}
 	<!-- At the top, over the oldest messages: the cursor starts at the newest, at the bottom. The mascot peeks over
-	     its edge. -->
+	     its edge. It fades out as it faded in (#822). -->
 	<section
+		out:fade={{ duration: motionMs(150), easing: cubicIn }}
 		class="rounded-card bg-duvet-card text-duvet-ink shadow-duvet-float animate-fade-in fixed top-24 left-1/2 z-[350] w-[min(760px,calc(100vw-2rem))] -translate-x-1/2 px-5 pt-5 pb-4 motion-reduce:animate-none"
 		aria-label={t("keys_sheet_title")}
 	>

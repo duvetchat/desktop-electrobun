@@ -545,8 +545,8 @@
 }
 
 /* The redesign's motion (docs/redesign/DESIGN-MAP.md §1.10, theme.dart's curves): what arrives overshoots, what settles
-   decelerates, and nothing has an exit. Not inline, unlike the theme above: each is a variable, so that reduced motion
-   can turn them all off below, whichever component names them. */
+   decelerates, and what leaves accelerates away (#822). Not inline, unlike the theme above: each is a variable, so that
+   reduced motion can turn them all off below, whichever component names them. */
 @theme {
 	/* The app's own from before the redesign: the typing dots, a ringing avatar's pulse, the sign-in pages' drift and
 	   bits-ui's. Their keyframes are in the theme block above. */
@@ -588,6 +588,19 @@
 	--animate-tip-in: fade-in 0.12s ease;
 	/* notices */
 	--animate-notice-in: notice-in 0.45s cubic-bezier(0.34, 1.12, 0.64, 1);
+	/* What leaves (#822): the mirror of what came, in less time and accelerating away, kept at its last frame until
+	   it's gone. bits-ui keeps a closing panel until its animation ends, so each panel names its exit for its closed
+	   state (data-[state=closed]:animate-float-out); what Svelte draws leaves through an out: transition. */
+	/* popovers and menus */
+	--animate-float-out: float-out 0.14s ease-in forwards;
+	/* sheets and dialogs */
+	--animate-sheet-out: sheet-out 0.18s ease-in forwards;
+	/* ⌘K */
+	--animate-pop-out: pop-out 0.14s ease-in forwards;
+	/* scrims, and the image viewer's backdrop: gone before the card they're under */
+	--animate-scrim-out: fade-out 0.15s ease-in forwards;
+	/* tooltips */
+	--animate-tip-out: fade-out 0.1s ease-in forwards;
 	/* a message after a jump to it: a ring, held, then gone */
 	--animate-flash: flash 1.6s cubic-bezier(0.2, 0.9, 0.3, 1);
 	/* typing and ringing dots (delay each 0.15s after the last) */
@@ -671,6 +684,28 @@
 			opacity: 0;
 			translate: 0 -20px;
 			scale: 0.96;
+		}
+	}
+
+	/* The exits start from the panel as it's styled, and end where its arrival started. */
+	@keyframes float-out {
+		to {
+			opacity: 0;
+			transform: scale(0.97);
+		}
+	}
+
+	@keyframes sheet-out {
+		to {
+			opacity: 0;
+			transform: translateY(14px) scale(0.98);
+		}
+	}
+
+	@keyframes pop-out {
+		to {
+			opacity: 0;
+			transform: scale(0.96);
 		}
 	}
 
@@ -798,6 +833,11 @@
 		--animate-scrim-in: none;
 		--animate-tip-in: none;
 		--animate-notice-in: none;
+		--animate-float-out: none;
+		--animate-sheet-out: none;
+		--animate-pop-out: none;
+		--animate-scrim-out: none;
+		--animate-tip-out: none;
 		--animate-flash: none;
 		--animate-dot: none;
 		--animate-ghost-dot: none;

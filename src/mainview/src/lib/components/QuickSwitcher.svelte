@@ -235,8 +235,11 @@
 
 	const optionId = (index: number) => `quick-switcher-option-${index}`;
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while it leaves
+	// (#822): bits-ui takes it away once its exit has ended.
+	let content = $state<HTMLElement | null>(null);
+	const shown = $derived(open || content !== null);
+	const layer = $derived(shown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -245,135 +248,145 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Portal>
-		<Dialog.Overlay style={layerStyle(layer)} class={SCRIM} />
+		<!-- Leaving, the scrim and the switcher take no presses: the page under them has them at once (#822). -->
+		<Dialog.Overlay style={layerStyle(layer)} inert={!open} class={SCRIM} />
 		<Dialog.Content
+			bind:ref={content}
+			inert={!open}
 			style={layerStyle(layer)}
-			class="{FLOATING_CARD} animate-pop text-duvet-ink fixed top-[11vh] left-1/2 z-[900] flex max-h-[66vh] w-[min(640px,calc(100%-48px))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-[20px] outline-none"
+			class="{FLOATING_CARD} animate-pop data-[state=closed]:animate-pop-out text-duvet-ink fixed top-[11vh] left-1/2 z-[900] flex max-h-[66vh] w-[min(640px,calc(100%-48px))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-[20px] outline-none"
 			onOpenAutoFocus={(e) => {
 				e.preventDefault();
 				inputEl?.focus();
 			}}
 		>
-			<Dialog.Title class="sr-only">{t("shell_switcher_title")}</Dialog.Title>
-			<div class="border-duvet-line flex shrink-0 items-center gap-3 border-b px-[15px] pt-[13px] pb-3.5">
-				<SearchIcon size={18} class="text-duvet-ink2 shrink-0" />
-				<input
-					bind:this={inputEl}
-					bind:value={query}
-					type="text"
-					class="text-duvet-ink placeholder:text-duvet-ink2 focus-override min-w-0 flex-1 bg-transparent text-[17px] leading-[1.2] outline-none"
-					placeholder={t("shell_switcher_placeholder")}
-					role="combobox"
-					aria-label={t("shell_switcher_search")}
-					aria-expanded="true"
-					aria-controls="quick-switcher-list"
-					aria-autocomplete="list"
-					aria-activedescendant={results.length ? optionId(activeIndex) : undefined}
-					autocomplete="off"
-					spellcheck="false"
-					onkeydown={handleKeydown}
-					oncontextmenu={(e) => {
-						if (e.isTrusted && keyMenu.takes(performance.now())) e.preventDefault();
-					}}
-				/>
-				<Kbd>{t("keys_esc")}</Kbd>
-			</div>
-			<!-- The box keeps the focus: it has it back as a result's menu closes. -->
-			<ContextMenu
-				onCloseAutoFocus={(e) => {
-					e.preventDefault();
-					inputEl?.focus();
-				}}
-			>
-				{#snippet target(props)}
-					<ul
-						{...withoutLongPress(props)}
-						bind:this={listEl}
-						id="quick-switcher-list"
-						role="listbox"
-						aria-label={t("shell_switcher_results")}
-						class="min-h-0 flex-1 overflow-y-auto px-[7px] pt-1 pb-2"
-						oncontextmenu={(e) => {
-							if (pickResult(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+			<!-- Drawn as its child, so that bits-ui lifts its lock on the page as it starts to close, not once it has
+			     gone (#822). -->
+			{#snippet child({ props })}
+				<div {...props}>
+					<Dialog.Title class="sr-only">{t("shell_switcher_title")}</Dialog.Title>
+					<div class="border-duvet-line flex shrink-0 items-center gap-3 border-b px-[15px] pt-[13px] pb-3.5">
+						<SearchIcon size={18} class="text-duvet-ink2 shrink-0" />
+						<input
+							bind:this={inputEl}
+							bind:value={query}
+							type="text"
+							class="text-duvet-ink placeholder:text-duvet-ink2 focus-override min-w-0 flex-1 bg-transparent text-[17px] leading-[1.2] outline-none"
+							placeholder={t("shell_switcher_placeholder")}
+							role="combobox"
+							aria-label={t("shell_switcher_search")}
+							aria-expanded="true"
+							aria-controls="quick-switcher-list"
+							aria-autocomplete="list"
+							aria-activedescendant={results.length ? optionId(activeIndex) : undefined}
+							autocomplete="off"
+							spellcheck="false"
+							onkeydown={handleKeydown}
+							oncontextmenu={(e) => {
+								if (e.isTrusted && keyMenu.takes(performance.now())) e.preventDefault();
+							}}
+						/>
+						<Kbd>{t("keys_esc")}</Kbd>
+					</div>
+					<!-- The box keeps the focus: it has it back as a result's menu closes. -->
+					<ContextMenu
+						onCloseAutoFocus={(e) => {
+							e.preventDefault();
+							inputEl?.focus();
 						}}
 					>
-						{#each results as item, index (item.key)}
-							{@const isActive = index === activeIndex}
-							<!-- The input keeps the focus: the keyboard moves the active option, the pointer picks one. -->
-							<li
-								id={optionId(index)}
-								data-switcher-index={index}
-								role="option"
-								aria-selected={isActive}
-								class="flex h-10 cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 {isActive
-									? 'bg-duvet-accent-tint'
-									: ''}"
-								onmousemove={() => (activeIndex = index)}
-								onmousedown={(e) => e.preventDefault()}
-								onclick={() => choose(item)}
-								onkeydown={() => {}}
+						{#snippet target(props)}
+							<ul
+								{...withoutLongPress(props)}
+								bind:this={listEl}
+								id="quick-switcher-list"
+								role="listbox"
+								aria-label={t("shell_switcher_results")}
+								class="min-h-0 flex-1 overflow-y-auto px-[7px] pt-1 pb-2"
+								oncontextmenu={(e) => {
+									if (pickResult(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+								}}
 							>
-								{#if item.kind === "space"}
-									<span class="contents" aria-hidden="true"
-										><SpaceIcon src={item.icon} name={item.name} size={24} /></span
+								{#each results as item, index (item.key)}
+									{@const isActive = index === activeIndex}
+									<!-- The input keeps the focus: the keyboard moves the active option, the pointer picks one. -->
+									<li
+										id={optionId(index)}
+										data-switcher-index={index}
+										role="option"
+										aria-selected={isActive}
+										class="flex h-10 cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 {isActive
+											? 'bg-duvet-accent-tint'
+											: ''}"
+										onmousemove={() => (activeIndex = index)}
+										onmousedown={(e) => e.preventDefault()}
+										onclick={() => choose(item)}
+										onkeydown={() => {}}
 									>
-								{:else if item.kind === "room"}
-									<span
-										class="bg-duvet-secondary-fill rounded-chip grid size-6 shrink-0 place-items-center {item.voice
-											? 'text-duvet-alive-text'
-											: 'text-duvet-ink2'}"
-									>
-										{#if item.voice}<SpeakerSimpleHighIcon size={15} />{:else}<HashIcon size={15} />{/if}
-									</span>
-								{:else if item.kind === "conversation" && item.group}
-									<GroupMark size={24} />
+										{#if item.kind === "space"}
+											<span class="contents" aria-hidden="true"
+												><SpaceIcon src={item.icon} name={item.name} size={24} /></span
+											>
+										{:else if item.kind === "room"}
+											<span
+												class="bg-duvet-secondary-fill rounded-chip grid size-6 shrink-0 place-items-center {item.voice
+													? 'text-duvet-alive-text'
+													: 'text-duvet-ink2'}"
+											>
+												{#if item.voice}<SpeakerSimpleHighIcon size={15} />{:else}<HashIcon size={15} />{/if}
+											</span>
+										{:else if item.kind === "conversation" && item.group}
+											<GroupMark size={24} />
+										{:else}
+											<UserAvatar src={item.avatar} name={item.name} size={24} />
+										{/if}
+										<span
+											class="max-w-[60%] min-w-0 truncate text-[13.5px] {item.kind !== 'space' &&
+											'unread' in item &&
+											item.unread
+												? 'font-bold'
+												: 'font-medium'}"
+										>
+											{item.name}
+										</span>
+										<span class="text-duvet-ink2 min-w-0 flex-1 truncate text-xs">
+											{#if item.kind === "space"}{t(
+													"shell_switcher_kind_space",
+												)}{:else if item.kind === "room"}{item.spaceName}{:else if item.kind === "conversation"}{item.sub}{:else}{t(
+													"shell_switcher_kind_friend",
+												)}{/if}
+										</span>
+										{#if (item.kind === "room" || item.kind === "conversation") && item.mentions}
+											<span class={countBadgeClass("sm")} role="img" aria-label={mentionsLabel(item.mentions)}
+												>{formatNumber(item.mentions)}</span
+											>
+										{/if}
+										{#if isActive}
+											<span class="text-duvet-accent-text shrink-0 text-[11.5px] font-medium" aria-hidden="true"
+												>{t("shell_switcher_open")}</span
+											>
+										{/if}
+									</li>
 								{:else}
-									<UserAvatar src={item.avatar} name={item.name} size={24} />
-								{/if}
-								<span
-									class="max-w-[60%] min-w-0 truncate text-[13.5px] {item.kind !== 'space' &&
-									'unread' in item &&
-									item.unread
-										? 'font-bold'
-										: 'font-medium'}"
-								>
-									{item.name}
-								</span>
-								<span class="text-duvet-ink2 min-w-0 flex-1 truncate text-xs">
-									{#if item.kind === "space"}{t(
-											"shell_switcher_kind_space",
-										)}{:else if item.kind === "room"}{item.spaceName}{:else if item.kind === "conversation"}{item.sub}{:else}{t(
-											"shell_switcher_kind_friend",
-										)}{/if}
-								</span>
-								{#if (item.kind === "room" || item.kind === "conversation") && item.mentions}
-									<span class={countBadgeClass("sm")} role="img" aria-label={mentionsLabel(item.mentions)}
-										>{formatNumber(item.mentions)}</span
-									>
-								{/if}
-								{#if isActive}
-									<span class="text-duvet-accent-text shrink-0 text-[11.5px] font-medium" aria-hidden="true"
-										>{t("shell_switcher_open")}</span
-									>
-								{/if}
-							</li>
-						{:else}
-							<li class="px-3 py-8 text-center text-[13px] text-duvet-ink2" role="presentation">
-								{query.trim() ? t("shell_switcher_no_match", { query: query.trim() }) : t("shell_switcher_empty")}
-							</li>
-						{/each}
-					</ul>
-				{/snippet}
-				{#if menuFor}
-					{@const item = menuFor}
-					<MenuItem icon={OpenIcon} onSelect={() => choose(item)}>{t("shell_switcher_open")}</MenuItem>
-					<MenuItem icon={AppWindowIcon} onSelect={() => choose(item, "tab")}>{t("shell_open_in_new_tab")}</MenuItem>
-					<MenuItem icon={ColumnsIcon} onSelect={() => choose(item, "beside")}>{t("shell_open_beside")}</MenuItem>
-				{/if}
-			</ContextMenu>
-			<p class="border-duvet-line text-duvet-ink2 shrink-0 border-t px-[15px] pt-[9px] pb-2 text-[11.5px]">
-				{t("shell_switcher_help")}
-			</p>
+									<li class="px-3 py-8 text-center text-[13px] text-duvet-ink2" role="presentation">
+										{query.trim() ? t("shell_switcher_no_match", { query: query.trim() }) : t("shell_switcher_empty")}
+									</li>
+								{/each}
+							</ul>
+						{/snippet}
+						{#if menuFor}
+							{@const item = menuFor}
+							<MenuItem icon={OpenIcon} onSelect={() => choose(item)}>{t("shell_switcher_open")}</MenuItem>
+							<MenuItem icon={AppWindowIcon} onSelect={() => choose(item, "tab")}>{t("shell_open_in_new_tab")}</MenuItem
+							>
+							<MenuItem icon={ColumnsIcon} onSelect={() => choose(item, "beside")}>{t("shell_open_beside")}</MenuItem>
+						{/if}
+					</ContextMenu>
+					<p class="border-duvet-line text-duvet-ink2 shrink-0 border-t px-[15px] pt-[9px] pb-2 text-[11.5px]">
+						{t("shell_switcher_help")}
+					</p>
+				</div>
+			{/snippet}
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>

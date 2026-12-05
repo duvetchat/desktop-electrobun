@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
+	import { held } from "$lib/motion";
 	import {
 		Copy as CopyIcon,
 		Hash as HashIcon,
@@ -545,10 +546,12 @@
 		};
 	});
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822), until what it shows, held as it was (lib/motion.ts), has gone.
 	// Whether the popover shows, as one value: the layer is claimed as that turns true, not at each suggestion.
 	const popoverOpen = $derived(suggestions.length > 0 || (open && !hidden));
-	const layer = $derived(popoverOpen ? claimLayer() : 0);
+	const drawn = $derived(popoverOpen || panel !== null);
+	const layer = $derived(drawn ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -630,8 +633,9 @@
 >
 	<Popover.Portal>
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!popoverOpen}>
 				<Popover.Content
 					customAnchor={box}
 					side="bottom"
@@ -652,147 +656,150 @@
 					}}
 					role="dialog"
 					aria-label={open && !hidden ? t("chat_search_results_label") : t("chat_search_suggestions")}
-					class="{FLOATING_CARD} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(420px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[18px] font-normal outline-none"
+					class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(420px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[18px] font-normal outline-none"
 				>
-					<div bind:this={panel} class="contents">
-						{#if suggestions.length > 0}
-							<!-- mousedown would blur the box before the click picks a suggestion -->
-							<div
-								id="{uid}-suggestions"
-								role="listbox"
-								tabindex="-1"
-								aria-label={t("chat_search_suggestions")}
-								class="flex shrink-0 flex-col gap-0.5 px-[5px] pt-[5px] {open && !hidden
-									? 'border-duvet-line border-b pb-1.5'
-									: 'pb-[5px]'}"
-								onmousedown={(e) => e.preventDefault()}
-							>
-								{#each suggestions as s, i (s.key)}
-									<button
-										id="{uid}-suggestion-{i}"
-										role="option"
-										aria-selected={i === selected}
-										class="rounded-tile flex min-h-8 w-full items-center gap-2 px-2 py-1.5 text-left text-[12.5px] {i ===
-										selected
-											? 'bg-duvet-accent-tint'
-											: 'hover:bg-duvet-hover'}"
-										onclick={() => apply(s)}
-									>
-										{#if s.avatar !== undefined}
-											<UserAvatar src={s.avatar} name={s.label} size={22} />
-										{/if}
-										<span class="text-duvet-ink shrink-0 font-semibold">{s.label}</span>
-										{#if s.detail}
-											<span class="text-duvet-ink2 truncate">{s.detail}</span>
-										{/if}
-									</button>
-								{/each}
-							</div>
-						{/if}
-						{#if open && !hidden}
-							<div
-								class="flex shrink-0 items-center justify-between pr-[7px] pb-1 pl-[13px] {suggestions.length > 0
-									? 'pt-2.5'
-									: 'pt-[9px]'}"
-							>
-								<span class="text-duvet-ink2 text-xs font-medium">
-									{#if shownFailure}
-										{t("chat_search_title")}
-									{:else if loading && results.length === 0}
-										{t("chat_search_searching")}
-									{:else}
-										<!-- Everywhere, the newest found of them all; 1,000 and more as 1,000+ -->
-										{resultsHead}
-									{/if}
-								</span>
-								<button class={iconButtonClass("sm")} aria-label={t("chat_search_close")} onclick={close}>
-									<XIcon size={14} />
-								</button>
-							</div>
-							<ContextMenu label={menuFor?.kind === "result" ? t("chat_message_menu") : undefined}>
-								{#snippet target(props)}
-									<div
-										{...withoutLongPress(props)}
-										bind:this={resultsEl}
-										class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-[5px] pb-[7px]"
-										onclickcapture={(e) => mentionProfile.open(e)}
-										oncontextmenu={(e) => {
-											if (pickMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
-										}}
-									>
-										{#if shownFailure}
-											<p class="text-duvet-danger px-2 py-8 text-center text-xs">{shownFailure}</p>
-										{:else if !loading && results.length === 0}
-											<p class="text-duvet-ink2 px-2 py-8 text-center text-xs">{t("chat_search_no_results")}</p>
-										{/if}
-										{#each results as r (r.message.id)}
-											<div
-												role="button"
-												tabindex="0"
-												data-result={r.message.id}
-												class="hover:bg-duvet-hover focus-visible:bg-duvet-hover flex shrink-0 cursor-pointer flex-col gap-1 rounded-xl p-2 text-left transition-colors motion-reduce:transition-none"
-												onclick={(e) => jump(e, r)}
-												onkeydown={(e) => {
-													if (e.key === "Enter") jump(e, r);
-												}}
-											>
-												{#if everywhere}
-													<!-- As a room's result names its room: here its Space too, or its conversation -->
-													<div class="text-duvet-ink2 flex items-center gap-0.5 text-[11.5px] font-semibold">
-														{#if r.conversationId}
-															<MessageCircleIcon size={12} />
-														{:else}
-															<HashIcon size={12} />
-														{/if}
-														{whereOf(r)}
-													</div>
-												{/if}
-												<MessagePreview
-													message={r.message}
-													spaceId={r.spaceId ?? space?.id ?? ""}
-													channelId={r.roomId ?? r.conversationId ?? conversationId}
-													roomName={!everywhere && r.roomId ? roomName(r.roomId) : null}
-													members={everywhere ? [] : members}
-													mentionMap={everywhere ? mentionNamesIn(r.message.content ?? "", everyone) : mentionMap}
-													customEmojiMap={$everyEmoji}
-													onPreview={openPreview}
-												/>
-											</div>
-										{/each}
-										{#if !everywhere && !shownFailure && results.length > 0 && (space ? results.length < total : !!next)}
-											<button
-												class="text-duvet-accent-text hover:bg-duvet-hover shrink-0 rounded-xl py-2 text-xs font-medium disabled:opacity-45"
-												disabled={loading}
-												onclick={() => run(true)}
-											>
-												{loading ? t("chat_search_loading") : t("chat_search_more")}
-											</button>
-										{/if}
-									</div>
-								{/snippet}
-								{#if menuFor?.kind === "part"}
-									<MessagePartItems
-										part={menuFor.part}
-										members={everywhere ? [] : members}
-										space={everywhere ? null : space}
-										conversationId={conversationId || null}
-										profiles={() => mentionProfile}
-									/>
-								{:else if menuFor}
-									{@const result = menuFor.result}
-									<MenuItem icon={JumpIcon} onSelect={() => openResult(result)}>{t("chat_jump_to_message")}</MenuItem>
-									<MenuItem icon={LinkIcon} onSelect={() => copy(duvetLinkUrl({ message: linkOf(result) }))}
-										>{t("chat_copy_link")}</MenuItem
-									>
-									{#if messageText(result.message)}
-										<MenuItem icon={CopyIcon} onSelect={() => copy(messageText(result.message))}
-											>{t("chat_copy_text")}</MenuItem
+					<!-- What it shows is held as it was while it leaves (lib/motion.ts). -->
+					{#if popoverOpen}
+						<div bind:this={panel} class="contents" out:held>
+							{#if suggestions.length > 0}
+								<!-- mousedown would blur the box before the click picks a suggestion -->
+								<div
+									id="{uid}-suggestions"
+									role="listbox"
+									tabindex="-1"
+									aria-label={t("chat_search_suggestions")}
+									class="flex shrink-0 flex-col gap-0.5 px-[5px] pt-[5px] {open && !hidden
+										? 'border-duvet-line border-b pb-1.5'
+										: 'pb-[5px]'}"
+									onmousedown={(e) => e.preventDefault()}
+								>
+									{#each suggestions as s, i (s.key)}
+										<button
+											id="{uid}-suggestion-{i}"
+											role="option"
+											aria-selected={i === selected}
+											class="rounded-tile flex min-h-8 w-full items-center gap-2 px-2 py-1.5 text-left text-[12.5px] {i ===
+											selected
+												? 'bg-duvet-accent-tint'
+												: 'hover:bg-duvet-hover'}"
+											onclick={() => apply(s)}
 										>
+											{#if s.avatar !== undefined}
+												<UserAvatar src={s.avatar} name={s.label} size={22} />
+											{/if}
+											<span class="text-duvet-ink shrink-0 font-semibold">{s.label}</span>
+											{#if s.detail}
+												<span class="text-duvet-ink2 truncate">{s.detail}</span>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							{/if}
+							{#if open && !hidden}
+								<div
+									class="flex shrink-0 items-center justify-between pr-[7px] pb-1 pl-[13px] {suggestions.length > 0
+										? 'pt-2.5'
+										: 'pt-[9px]'}"
+								>
+									<span class="text-duvet-ink2 text-xs font-medium">
+										{#if shownFailure}
+											{t("chat_search_title")}
+										{:else if loading && results.length === 0}
+											{t("chat_search_searching")}
+										{:else}
+											<!-- Everywhere, the newest found of them all; 1,000 and more as 1,000+ -->
+											{resultsHead}
+										{/if}
+									</span>
+									<button class={iconButtonClass("sm")} aria-label={t("chat_search_close")} onclick={close}>
+										<XIcon size={14} />
+									</button>
+								</div>
+								<ContextMenu label={menuFor?.kind === "result" ? t("chat_message_menu") : undefined}>
+									{#snippet target(props)}
+										<div
+											{...withoutLongPress(props)}
+											bind:this={resultsEl}
+											class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-[5px] pb-[7px]"
+											onclickcapture={(e) => mentionProfile.open(e)}
+											oncontextmenu={(e) => {
+												if (pickMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
+											}}
+										>
+											{#if shownFailure}
+												<p class="text-duvet-danger px-2 py-8 text-center text-xs">{shownFailure}</p>
+											{:else if !loading && results.length === 0}
+												<p class="text-duvet-ink2 px-2 py-8 text-center text-xs">{t("chat_search_no_results")}</p>
+											{/if}
+											{#each results as r (r.message.id)}
+												<div
+													role="button"
+													tabindex="0"
+													data-result={r.message.id}
+													class="hover:bg-duvet-hover focus-visible:bg-duvet-hover flex shrink-0 cursor-pointer flex-col gap-1 rounded-xl p-2 text-left transition-colors motion-reduce:transition-none"
+													onclick={(e) => jump(e, r)}
+													onkeydown={(e) => {
+														if (e.key === "Enter") jump(e, r);
+													}}
+												>
+													{#if everywhere}
+														<!-- As a room's result names its room: here its Space too, or its conversation -->
+														<div class="text-duvet-ink2 flex items-center gap-0.5 text-[11.5px] font-semibold">
+															{#if r.conversationId}
+																<MessageCircleIcon size={12} />
+															{:else}
+																<HashIcon size={12} />
+															{/if}
+															{whereOf(r)}
+														</div>
+													{/if}
+													<MessagePreview
+														message={r.message}
+														spaceId={r.spaceId ?? space?.id ?? ""}
+														channelId={r.roomId ?? r.conversationId ?? conversationId}
+														roomName={!everywhere && r.roomId ? roomName(r.roomId) : null}
+														members={everywhere ? [] : members}
+														mentionMap={everywhere ? mentionNamesIn(r.message.content ?? "", everyone) : mentionMap}
+														customEmojiMap={$everyEmoji}
+														onPreview={openPreview}
+													/>
+												</div>
+											{/each}
+											{#if !everywhere && !shownFailure && results.length > 0 && (space ? results.length < total : !!next)}
+												<button
+													class="text-duvet-accent-text hover:bg-duvet-hover shrink-0 rounded-xl py-2 text-xs font-medium disabled:opacity-45"
+													disabled={loading}
+													onclick={() => run(true)}
+												>
+													{loading ? t("chat_search_loading") : t("chat_search_more")}
+												</button>
+											{/if}
+										</div>
+									{/snippet}
+									{#if menuFor?.kind === "part"}
+										<MessagePartItems
+											part={menuFor.part}
+											members={everywhere ? [] : members}
+											space={everywhere ? null : space}
+											conversationId={conversationId || null}
+											profiles={() => mentionProfile}
+										/>
+									{:else if menuFor}
+										{@const result = menuFor.result}
+										<MenuItem icon={JumpIcon} onSelect={() => openResult(result)}>{t("chat_jump_to_message")}</MenuItem>
+										<MenuItem icon={LinkIcon} onSelect={() => copy(duvetLinkUrl({ message: linkOf(result) }))}
+											>{t("chat_copy_link")}</MenuItem
+										>
+										{#if messageText(result.message)}
+											<MenuItem icon={CopyIcon} onSelect={() => copy(messageText(result.message))}
+												>{t("chat_copy_text")}</MenuItem
+											>
+										{/if}
 									{/if}
-								{/if}
-							</ContextMenu>
-						{/if}
-					</div>
+								</ContextMenu>
+							{/if}
+						</div>
+					{/if}
 				</Popover.Content>
 			</div>
 		{/if}
