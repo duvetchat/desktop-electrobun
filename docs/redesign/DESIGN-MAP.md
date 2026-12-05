@@ -359,7 +359,7 @@ Shadows written in place:
 | Toasts | 30 from the bottom of the window, centred |
 | Avatars | 16 tabs, quiet stack · 18 face stacks, To chips · 20 voice occupants · 22 Space icons in the sidebar, @ suggestions · 24 palette, thread · 28 messages, pane header, pins, search results · 30 profile row · 32 chats, members, calls, new chat · 34 Settings head · 36 flat rows, notices, profile menu · 40 Friends · 44 invite card Space, small voice tiles · 64 intros, call tiles · 72 Space settings icon · 76 profile card · 84 voice tiles, profile editor |
 | Mascots | 88 in empty states, 112 in the empty pane, 120 in an empty voice room |
-| Presence dot | `max(8, round(size / 3) − 2 × ring)`, with its ring a third of the avatar (#773: 12 px across on the members column's 35 px avatars, 8 of them colour), at the avatar's bottom right (−1 px); the ring, of the surface's colour, `max(2, round(size / 20))`; 8 px with no ring beside a status's name; do not disturb has a bar across |
+| Presence dot | its width, ring included, by the avatar it sits on (#773, `PRESENCE_DOTS` in `ui/recipes.ts`): 12 px on 26 and 32 px avatars, 14 on the members list's 35, 16 on the profile row's 36, 13 on 40, 27 on 80; at the avatar's bottom right (−1 px); its ring, of the surface's colour, 2 px (4 on 80); with no ring beside a status's name: 8 px, and 14 in the status menu, centred on the status's two lines; do not disturb has a bar across |
 
 ### 1.10 Motion
 

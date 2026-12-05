@@ -73,11 +73,11 @@
 	});
 </script>
 
-<!-- The statuses, by their dot, the one that stands alone (StatusDot), do not disturb's bar in the colour the menu's glass
-     looks (--pop-ring): the chosen one carries the check. -->
+<!-- The statuses, by their dot, the menu's (StatusDot alone: 14 px, #773), centred on the status's name and the line
+     under it, do not disturb's bar in the colour the menu's glass looks (--pop-ring): the chosen one carries the check. -->
 {#snippet statusLine(choice: (typeof STATUS_CHOICES)[number], chosen: boolean)}
 	<span class="grid w-[18px] shrink-0 place-items-center">
-		<StatusDot status={userStatusToString(choice.status)} class="text-duvet-pop-ring" />
+		<StatusDot status={userStatusToString(choice.status)} alone="menu" class="text-duvet-pop-ring" />
 	</span>
 	<span class="flex min-w-0 flex-1 flex-col gap-px">
 		<span class="truncate">{t(choice.label)}</span>
