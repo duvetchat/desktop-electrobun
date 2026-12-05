@@ -3,7 +3,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { statusDotClass } from "$lib/status";
 import { drawnBorder, drawnWidth, tags, type Tag } from "./server-render";
-import { PRESENCE_DOTS, PRESENCE_DOTS_ALONE, type PresenceAvatar } from "./ui/recipes";
+import {
+	PRESENCE_DOTS,
+	PRESENCE_DOTS_ALONE,
+	PRESENCE_HOLLOW,
+	PRESENCE_HOLLOW_ALONE,
+	type PresenceAvatar,
+} from "./ui/recipes";
 
 const { default: StatusDot } = await import("./StatusDot.svelte");
 const { default: Avatar } = await import("./ui/Avatar.svelte");
@@ -62,6 +68,32 @@ test("draws no bar for online, idle or offline", async () => {
 		const [, ...rest] = await tags(StatusDot, { status, avatar: 35, class: placed });
 		expect(rest).toEqual([]);
 	}
+});
+
+// #773: offline is hollow wherever a dot is, a filled grey dot reading as a status of its own: its ring on an avatar,
+// then the second ink, a quarter of its colour across, round a hole of what's behind it (its class's text colour).
+test("offline is a hollow ring of the second ink round a hole of what's behind it", async () => {
+	for (const [props, hollow] of [
+		[{ avatar: 35, class: placed }, PRESENCE_HOLLOW[35]],
+		[{ avatar: 80, class: "text-duvet-pop-ring" }, PRESENCE_HOLLOW[80]],
+		[{ alone: "menu", class: "text-duvet-pop-ring" }, PRESENCE_HOLLOW_ALONE.menu],
+	] as const) {
+		const [dot, ...rest] = await tags(StatusDot, { status: "offline", ...props });
+		expect(classes(dot!)).toEqual(
+			expect.arrayContaining(["aspect-square", "rounded-full", "border-current", "bg-current", hollow]),
+		);
+		expect(classes(dot!)).not.toContain(statusDotClass("offline"));
+		expect(rest).toEqual([]);
+	}
+	// The same width as any dot of its place: [14, 2] on the members list's avatar, 14 with no ring alone.
+	const [onAvatar] = await tags(StatusDot, { status: "offline", avatar: 35, class: placed });
+	const [alone] = await tags(StatusDot, { status: "offline", alone: "menu" });
+	expect([drawnWidth(onAvatar), drawnBorder(onAvatar), drawnWidth(alone), drawnBorder(alone)]).toEqual([
+		14,
+		2,
+		14,
+		NaN,
+	]);
 });
 
 // Someone connected only from the mobile app shows as a phone instead (#82), as the mobile app draws it (mobile#177):

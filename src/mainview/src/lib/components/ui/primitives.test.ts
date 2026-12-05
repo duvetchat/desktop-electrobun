@@ -284,7 +284,7 @@ describe("Avatar", () => {
 	test("presence is the dot every avatar of its size has, ringed in the color behind it", async () => {
 		for (const [size, width] of [
 			[26, 12],
-			[32, 12],
+			[32, 14],
 			[35, 14],
 			[36, 16],
 			[40, 13],
@@ -310,8 +310,8 @@ describe("Avatar", () => {
 		expect(rest).toEqual([]);
 	});
 
-	// As wide as the dot and ringed as it is, in the same place: its ring of what's behind the avatar, then 2 px of the
-	// second ink round a hole of that colour.
+	// As wide as the dot and ringed as it is, in the same place (StatusDot draws it, #773): its ring of what's behind the
+	// avatar, then the second ink, a quarter of the dot's colour across (3 px of its 10), round a hole of that colour.
 	test("offline is a hollow ring in the second ink, as wide as the dot", async () => {
 		const [holder, offline, ...rest] = presenceOf(await tags(Avatar, { size: 32, status: "offline" }));
 		expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
@@ -322,10 +322,10 @@ describe("Avatar", () => {
 				"aspect-square",
 				"border-current",
 				"bg-current",
-				"shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+				"shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
 			]),
 		);
-		expect([drawnWidth(offline), drawnBorder(offline)]).toEqual([12, 2]);
+		expect([drawnWidth(offline), drawnBorder(offline)]).toEqual([14, 2]);
 		expect(classes(offline!)).not.toContain(statusDotClass("online"));
 		expect(rest).toEqual([]);
 	});

@@ -313,6 +313,7 @@
 						banner
 						badges
 						dimOffline
+						offlineDot={false}
 						typing={isTyping(member.id)}
 						recording={isRecording(member.id)}
 						statusClass={ground.ring}

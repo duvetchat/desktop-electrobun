@@ -17,6 +17,9 @@ import {
 	pillClass,
 	PRESENCE_DOTS,
 	PRESENCE_DOTS_ALONE,
+	PRESENCE_HOLLOW,
+	PRESENCE_HOLLOW_ALONE,
+	type PresenceAvatar,
 	SCRIM,
 	segmentIndex,
 	segmentTitle,
@@ -227,8 +230,9 @@ describe("a menu item", () => {
 
 describe("the sums", () => {
 	// #773: a presence dot's width, its ring included, and its ring, by the avatar it sits on: the profile row's 36 px
-	// avatar has a 16 px dot and the members list's 35 px one a 14 px dot, the rest as #786 made them (a third of the
-	// avatar, at least 8 px of colour). With no avatar under it, it has no ring: 8 px in a line, 14 in the status menu.
+	// avatar has a 16 px dot, and the members list's 35 px one a 14 px dot, as the chats list's 32 px one beside it does;
+	// the rest as #786 made them (a third of the avatar, at least 8 px of colour). With no avatar under it, it has no
+	// ring: 8 px in a line, 14 in the status menu.
 	test("a presence dot's size and ring, by its avatar, and alone", () => {
 		const drawn = (dot: string) => {
 			const tag = { name: "span", attributes: { class: dot } };
@@ -236,7 +240,7 @@ describe("the sums", () => {
 		};
 		expect(Object.fromEntries(Object.entries(PRESENCE_DOTS).map(([avatar, dot]) => [avatar, drawn(dot)]))).toEqual({
 			26: [12, 2],
-			32: [12, 2],
+			32: [14, 2],
 			35: [14, 2],
 			36: [16, 2],
 			40: [13, 2],
@@ -246,6 +250,31 @@ describe("the sums", () => {
 			line: [8, NaN],
 			menu: [14, NaN],
 		});
+	});
+
+	// #773: offline's dot is hollow, its ring of the second ink a quarter of the dot's colour across, rounded: 2 px round
+	// 8 or 9 px of colour, 3 round 10 or 12, 5 round a profile's 19; alone, with no ring of its own, a quarter of its width.
+	test("an offline dot's hollow ring is a quarter of its colour", () => {
+		const ring = (shadow: string) => Number(/^shadow-\[inset_0_0_0_(\d+)px_var\(--duvet-ink2\)\]$/.exec(shadow)?.[1]);
+		const colour = (dot: string) => {
+			const tag = { name: "span", attributes: { class: dot } };
+			return drawnWidth(tag) - 2 * (drawnBorder(tag) || 0);
+		};
+		const avatars = Object.keys(PRESENCE_DOTS)
+			.map(Number)
+			.filter((size): size is PresenceAvatar => size in PRESENCE_DOTS);
+		expect(avatars).toHaveLength(Object.keys(PRESENCE_HOLLOW).length);
+		for (const avatar of avatars) {
+			const quarter = Math.round(colour(PRESENCE_DOTS[avatar]) / 4);
+			expect({ avatar, ring: ring(PRESENCE_HOLLOW[avatar]) }).toEqual({ avatar, ring: quarter });
+		}
+		const places = Object.keys(PRESENCE_DOTS_ALONE).filter(
+			(place): place is keyof typeof PRESENCE_DOTS_ALONE => place in PRESENCE_DOTS_ALONE,
+		);
+		for (const place of places) {
+			const quarter = Math.round(colour(PRESENCE_DOTS_ALONE[place]) / 4);
+			expect({ place, ring: ring(PRESENCE_HOLLOW_ALONE[place]) }).toEqual({ place, ring: quarter });
+		}
 	});
 
 	test("a Space icon's corners are 27% of its size", () => {
