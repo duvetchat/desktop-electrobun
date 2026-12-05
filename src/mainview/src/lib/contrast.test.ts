@@ -133,7 +133,8 @@ describe("text contrast", () => {
 					["mention-lit", ["card", "prism-gem>card", "prism-gem>bg"]],
 					["tip-ink", ["tip-bg"]],
 					["media-ink", ["stage", "media-scrim>black"]],
-					["call-red-ink", ["call-red-tint>stage"]],
+					// A held mute's or deafen's glyph on the call stage, on its tint at rest and hovered (MediaButton.svelte).
+					["call-red-ink", ["call-red-tint>stage", "call-red/35>stage"]],
 				],
 				4.5,
 			),
@@ -189,6 +190,19 @@ describe("text contrast", () => {
 				[
 					// The call buttons' glyphs, and Windows' Close.
 					["white", ["call-red", "win-close"]],
+					// A held mute's or deafen's glyph on its tint, at rest and hovered: in the sidebar's foot and the
+					// pop-out, in the call panel, and on a voice room's glass bar (MediaButton.svelte).
+					[
+						"danger",
+						[
+							"danger/15>sb-bg",
+							"danger/25>sb-bg",
+							"danger/15>sb-card>sb-bg",
+							"danger/25>sb-card>sb-bg",
+							"danger/15>glass>bg",
+							"danger/25>glass>bg",
+						],
+					],
 					// Presence dots, the voice mark, a progress bar.
 					["alive", ["bg", "card", "sb-bg"]],
 					["crown", ["bg", "card", "sb-bg", "glass>bg"]],
