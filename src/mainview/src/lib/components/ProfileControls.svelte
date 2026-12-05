@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import { HeadphoneOff, Headphones, Mic, MicOff, Settings as GearSixIcon } from "@lucide/svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
@@ -15,6 +15,7 @@
 	import { t } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
 	import { currentShell } from "$lib/platform";
+	import { settingsRequest, type SettingsAsk } from "$lib/settings-sections";
 	import { isSettingsShortcut } from "$lib/shell-layout";
 	import { addWindowCommands, answerWindowCommand } from "$lib/window-commands";
 
@@ -72,6 +73,17 @@
 		if (!isSettingsShortcut(event, mac) || showUserSettings || !openSettings()) return;
 		event.preventDefault();
 	}
+	// Settings asked for at a section from elsewhere in the page, taken once as it comes: the status menu's Add account
+	// opens My account with its form for another account (#809).
+	let asked = $state<SettingsAsk | null>(null);
+	$effect(() => {
+		const ask = $settingsRequest;
+		if (!ask) return;
+		settingsRequest.set(null);
+		untrack(() => {
+			if (openSettings()) asked = ask;
+		});
+	});
 	// And the menu bar's Settings… on macOS (src/bun/app-menu.ts), whose ⌘, the page sees first: Bun sends it to the main
 	// window's page as a command (lib/window-commands.ts), which this bar answers while it is mounted, as one is at a time.
 	onMount(() => {
@@ -171,4 +183,4 @@
 	</MediaButton>
 </div>
 
-<UserSettings bind:open={showUserSettings} />
+<UserSettings bind:open={showUserSettings} {asked} />
