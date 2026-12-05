@@ -76,12 +76,16 @@
 	import { MessageType } from "$lib/types";
 	import {
 		currentUser,
+		everyEmoji,
 		gatewaySpaces,
 		jumpToMessageRequest,
 		noteOwnTyping,
+		roomNames,
 		spaceEmojis,
 		spaceStickers,
 	} from "$lib/stores.svelte";
+	import { mentionMapOf, renderMarkdownLine } from "$lib/markdown";
+	import { messageTextClass } from "$lib/message-styles";
 	import { navPrefs } from "$lib/nav-prefs.svelte";
 	import { pickerGroups } from "$lib/space-emojis";
 	import { toast } from "$lib/stores/toast.svelte";
@@ -218,6 +222,8 @@
 	const replyTo = $derived(draft.replyTo);
 	const replyMention = $derived(draft.replyMention);
 	const pendingFiles = $derived(draft.files);
+	// The names the reply bar's line gives its mentions, as a reply's quote gives them: read only while a bar shows.
+	const replyNames = $derived(mentionMapOf(members));
 	// The reply bar's @ is on for each new reply. key is the draft's: the chat's, or one of its threads'.
 	function setReplyIn(key: string, message: Message | null) {
 		changeDraft(key, { replyTo: message, replyMention: true });
@@ -1010,7 +1016,10 @@
 							tags={{ b: replyAuthor }}
 						/></span
 					>
-					<span class="font-content min-w-0 flex-1 truncate">{replyTo.content ?? ""}</span>
+					<!-- The message's text as its quote draws it, emojis, mentions and markdown included (#819) -->
+					<span class="msg-content font-content min-w-0 flex-1 truncate {messageTextClass()}"
+						>{@html renderMarkdownLine(replyTo.content ?? "", replyNames, $everyEmoji, $roomNames)}</span
+					>
 					{#if canMention(replyTo)}
 						<!-- Whether the reply mentions the author of the message it replies to -->
 						<button
