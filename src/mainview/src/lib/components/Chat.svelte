@@ -635,14 +635,15 @@
 	}
 
 	// The message box's height, for the list above it and the jump button (--composer-h): the list's newest message
-	// clears the box however tall it grows, with a reply, files or several lines of text.
+	// clears the box however tall it grows, with a reply, files or several lines of text. Its height under its top
+	// border (clientHeight): the line over it lies in the list's 14 px, as it did when it was a shadow above the box.
 	let composerEl = $state<HTMLElement>();
 	let composerHeight = $state(0);
 	$effect(() => {
 		const bar = composerEl;
 		if (!bar || typeof ResizeObserver === "undefined") return;
 		// Handed to the list, which sets it where it is read: on this root it would restyle every row with each change.
-		const observer = new ResizeObserver(() => (composerHeight = bar.offsetHeight));
+		const observer = new ResizeObserver(() => (composerHeight = bar.clientHeight));
 		observer.observe(bar);
 		return () => observer.disconnect();
 	});
@@ -920,10 +921,11 @@
 	<!-- The message box: a glass bar docked over the list's foot, which scrolls under it. Its height is the list's
 	     bottom padding (--composer-h), so no message hides behind it. Its last row is the strip that says who's typing
 	     (TypingIndicator, #769), 20 px whether or not anyone types: it is the room under the field, where the bar has
-	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. -->
+	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. The
+	     line over it is its top border, which the bar grows 1 px up to hold. -->
 	<div
 		bind:this={composerEl}
-		class="bg-duvet-glass absolute inset-x-0 bottom-0 z-4 flex flex-col px-(--duvet-pad-x) pt-2 shadow-[0_-1px_0_var(--duvet-line)] backdrop-blur-[20px] backdrop-saturate-[1.8]"
+		class="bg-duvet-glass border-duvet-line absolute inset-x-0 bottom-0 z-4 flex flex-col border-t px-(--duvet-pad-x) pt-2 backdrop-blur-[20px] backdrop-saturate-[1.8]"
 	>
 		{@render notice?.()}
 		{@render draftBars(channelId, () => chatInputRef?.focus())}

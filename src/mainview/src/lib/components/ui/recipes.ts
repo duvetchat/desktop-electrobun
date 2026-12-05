@@ -84,32 +84,37 @@ export function cardIconButtonClass(danger = false): string {
 	);
 }
 
-/** Glass: a tinted fill over a blur of what's behind, with its float shadow and 1 px inner edge. */
-export const GLASS = "bg-duvet-glass shadow-duvet-glass backdrop-blur-[32px] backdrop-saturate-[1.8]";
+/** Glass: a tinted fill over a blur of what's behind, with its float shadow and a 1 px edge, a border inside its box:
+ *  a surface with padding takes 1 px less of it, so what's inside stays where it was. */
+export const GLASS =
+	"bg-duvet-glass border-duvet-glass-edge border shadow-duvet-float backdrop-blur-[32px] backdrop-saturate-[1.8]";
 /** The stronger glass of sheets and ⌘K. */
-export const GLASS_STRONG = "bg-duvet-glass-strong shadow-duvet-glass backdrop-blur-[32px] backdrop-saturate-[1.8]";
+export const GLASS_STRONG =
+	"bg-duvet-glass-strong border-duvet-glass-edge border shadow-duvet-float backdrop-blur-[32px] backdrop-saturate-[1.8]";
 
 /** What dims the page under a dialog, a sheet or the quick switcher. */
 export const SCRIM = "bg-duvet-scrim animate-scrim-in fixed inset-0 z-[900]";
 
 // One text field for the whole app (#357, the prototype's `.field > input`): on the card's fill, recessed (the well)
-// inside a hairline, 11 px corners, 13.5 px text. Focused, the hairline turns to the accent inside a 4 px tint; a
-// field marked wrong (aria-invalid) has the danger's line. Its ring is its focus mark, so it takes no global outline.
+// inside a hairline border, 11 px corners, 13.5 px text. Focused, the border turns to the accent inside a 3 px tint; a
+// field marked wrong (aria-invalid) has the danger's border. Its border is its focus mark, so it takes no global
+// outline. The border is inside the field's box, so each padding below is 1 px less than the text's inset, and the
+// fill stops at it (bg-clip-padding), so the hairline lies over what's behind the field, as its ring did.
 const FIELD_BASE =
 	"bg-duvet-card text-duvet-ink placeholder:text-duvet-ink2 focus-override w-full rounded-control " +
-	"shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] " +
-	"transition-shadow duration-[120ms] motion-reduce:transition-none " +
-	"outline-none focus:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] " +
-	"aria-invalid:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-danger)] disabled:opacity-50";
+	"border-duvet-line border bg-clip-padding shadow-duvet-well " +
+	"transition-[box-shadow,border-color] duration-[120ms] motion-reduce:transition-none " +
+	"outline-none focus:border-duvet-accent focus:shadow-[var(--duvet-shadow-well),0_0_0_3px_var(--duvet-accent-tint)] " +
+	"aria-invalid:border-duvet-danger aria-invalid:shadow-duvet-well disabled:opacity-50";
 
 /** A text field's classes: one line (38 px, or 44 large), a smaller line for a row's own input (32 px), or `area` for
  *  several lines, which the user can't resize unless the caller says so. Sheets, dialogs, Settings and the sign-in
  *  pages all draw this one; Settings asks for the larger size. */
 export function fieldClass(kind: "line" | "sm" | "area" = "line", size: "md" | "lg" = "md"): string {
-	if (kind === "sm") return `${FIELD_BASE} h-8 px-2.5 text-[13px]`;
+	if (kind === "sm") return `${FIELD_BASE} h-8 px-[9px] text-[13px]`;
 	const text = size === "lg" ? "text-[14.5px]" : "text-[13.5px]";
-	if (kind === "area") return `${FIELD_BASE} ${text} resize-none px-3 py-2 leading-[1.4]`;
-	return size === "lg" ? `${FIELD_BASE} h-11 px-3.5 ${text}` : `${FIELD_BASE} h-[38px] px-3 ${text}`;
+	if (kind === "area") return `${FIELD_BASE} ${text} resize-none px-[11px] py-[7px] leading-[1.4]`;
+	return size === "lg" ? `${FIELD_BASE} h-11 px-[13px] ${text}` : `${FIELD_BASE} h-[38px] px-[11px] ${text}`;
 }
 
 /** A count on a row, a tab or a button (unread mentions, requests waiting): a small round badge, 18 px, or 16 px
@@ -136,7 +141,7 @@ export function pillClass(picked = false): string {
 }
 
 /** A menu's panel: glass, 224 to 320 wide. */
-export const MENU_PANEL = `${GLASS} z-[1000] min-w-56 max-w-80 rounded-panel p-1.5 outline-none animate-float-in`;
+export const MENU_PANEL = `${GLASS} z-[1000] min-w-56 max-w-80 rounded-panel p-[5px] outline-none animate-float-in`;
 
 /** A menu item's classes; the one under the pointer or the keys, and an open submenu's, take the accent tint. */
 export function menuItemClass(danger = false): string {

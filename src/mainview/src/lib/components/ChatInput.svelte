@@ -1421,9 +1421,11 @@
 	     says where the focus is (#769). The text inside it has no outline either; its buttons keep the app's own on the
 	     keyboard's focus. With one line it is 48 px tall, as the profile row it stands beside across the sidebar's edge
 	     (ProfileRow.svelte): a line of its text (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with
-	     7. -->
+	     7. Its hairline is a border around those 48 px, the field 1 px bigger on each side and pulled back by as much
+	     (-m-px), with its corners 1 px rounder and its fill inside the line, so the line and what's inside stay as they
+	     were when the line was a shadow. -->
 	<div
-		class="bg-duvet-card pointer-events-auto flex min-h-12 rounded-2xl px-1 shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] {recording
+		class="bg-duvet-card border-duvet-line shadow-duvet-well pointer-events-auto -m-px flex min-h-[50px] rounded-[17px] border bg-clip-padding px-1 {recording
 			? 'items-center gap-2'
 			: 'items-end'}"
 	>

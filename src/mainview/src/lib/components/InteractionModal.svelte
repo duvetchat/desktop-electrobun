@@ -231,7 +231,7 @@
 		{/if}
 
 		{#if input.type === ComponentType.TextInput}
-			{@const invalid = problem ? " shadow-[0_0_0_1px_var(--duvet-danger)]" : ""}
+			<!-- A field with a problem is aria-invalid, which gives it the danger's border (ui/recipes.ts) -->
 			{#if input.style === 2}
 				<textarea
 					id={fieldId(input)}
@@ -244,7 +244,7 @@
 					aria-required={isRequired(input)}
 					aria-invalid={!!problem}
 					aria-describedby={describedBy}
-					class="{fieldClass('area')} resize-y! read-only:opacity-60{invalid}"
+					class="{fieldClass('area')} resize-y! read-only:opacity-60"
 				></textarea>
 			{:else}
 				<input
@@ -258,7 +258,7 @@
 					aria-required={isRequired(input)}
 					aria-invalid={!!problem}
 					aria-describedby={describedBy}
-					class="{fieldClass()} read-only:opacity-60{invalid}"
+					class="{fieldClass()} read-only:opacity-60"
 				/>
 			{/if}
 		{:else if selectTypes.includes(input.type)}
@@ -278,9 +278,9 @@
 				aria-labelledby="{fieldId(input)}-label"
 				aria-describedby={describedBy}
 				aria-required={radio ? isRequired(input) : undefined}
-				class="bg-duvet-card shadow-duvet-well flex flex-col gap-0.5 rounded-[13px] p-1 {problem
-					? 'shadow-[0_0_0_1px_var(--duvet-danger)]'
-					: ''}"
+				class="bg-duvet-card shadow-duvet-well flex flex-col gap-0.5 rounded-[13px] {problem
+					? 'border-duvet-danger border p-[3px]'
+					: 'p-1'}"
 			>
 				{#each input.options ?? [] as o (o.value)}
 					{@const checked = radio

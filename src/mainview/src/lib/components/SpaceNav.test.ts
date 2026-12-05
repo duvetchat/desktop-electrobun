@@ -354,10 +354,9 @@ test("the profile row is the foot's last row, level with the message box", () =>
 	const footBar = classes(/-->\s*<div class="([^"]*)">/.exec(foot));
 	const chat = readFileSync(join(import.meta.dir, "Chat.svelte"), "utf8");
 	const chatBar = classes(/bind:this=\{composerEl\}\s+class="([^"]*)"/.exec(chat));
-	for (const bar of [footBar, chatBar]) {
-		expect(bar).toContain("pt-2");
-		expect(bar.some((each) => each.startsWith("shadow-[0_-1px_0_"))).toBe(true);
-	}
+	// The line over each is its top border (#800): the foot's pulled 1 px up over the rows, the bar's grown 1 px up.
+	expect(footBar).toEqual(expect.arrayContaining(["border-t", "border-duvet-sb-edge", "-mt-px", "pt-2"]));
+	expect(chatBar).toEqual(expect.arrayContaining(["border-t", "border-duvet-line", "pt-2"]));
 	// Under the row, 20 px of padding; under the field, the bar's last row, the strip of 20 px, and no padding.
 	expect(footBar).toContain("pb-5");
 	expect(chatBar.filter((each) => /^(pb|py|p)-/.test(each))).toEqual([]);

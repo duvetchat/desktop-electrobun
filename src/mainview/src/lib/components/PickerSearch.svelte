@@ -2,8 +2,9 @@
 	import { Search, X } from "@lucide/svelte";
 	import { t } from "$lib/i18n";
 
-	// The search field at the top of a picker (emoji, GIFs, stickers): 34 px tall on the field's fill, ringed in the
-	// accent's tint while it has the focus, with a × that clears it once it holds text.
+	// The search field at the top of a picker (emoji, GIFs, stickers): 34 px tall on the field's fill, its border the
+	// accent's, in the accent's tint, while it has the focus, with a × that clears it once it holds text. Its margins are
+	// the picker's 12 px less the glass's 1 px border.
 	let {
 		value = $bindable(""),
 		placeholder,
@@ -24,7 +25,7 @@
 </script>
 
 <div
-	class="bg-duvet-field rounded-control mx-3 mt-3 mb-2 flex h-[34px] shrink-0 items-center gap-2 px-2.5 transition-shadow duration-[120ms] focus-within:shadow-[0_0_0_3px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)] motion-reduce:transition-none"
+	class="bg-duvet-field rounded-control focus-within:border-duvet-accent mx-[11px] mt-[11px] mb-2 flex h-[34px] shrink-0 items-center gap-2 border border-transparent px-[9px] transition-[box-shadow,border-color] duration-[120ms] focus-within:shadow-[0_0_0_2px_var(--duvet-accent-tint)] motion-reduce:transition-none"
 >
 	<Search size={14} class="text-duvet-ink2 shrink-0" aria-hidden="true" />
 	<input

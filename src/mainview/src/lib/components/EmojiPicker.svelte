@@ -122,7 +122,7 @@
 	{#if !isSearching}
 		<!-- Category tabs: Recently used, each Space's, then the dataset's -->
 		<div
-			class="border-duvet-line flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2.5 pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+			class="border-duvet-line flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-[9px] pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 			role="tablist"
 			aria-label={t("media_emoji_categories")}
 			onwheel={(e) => scrollSideways(e, e.currentTarget)}
@@ -186,7 +186,7 @@
 		{#snippet target(props)}
 			<div
 				{...withoutLongPress(props)}
-				class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-2"
+				class="min-h-0 flex-1 overflow-y-auto px-[7px] pt-0.5 pb-[7px]"
 				role="tabpanel"
 				tabindex="-1"
 				onkeydown={gridKeys}

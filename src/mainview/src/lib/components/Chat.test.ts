@@ -112,7 +112,7 @@ describe("who's typing", () => {
 		expect(source("MessageList.svelte")).toContain("pb-[calc(var(--composer-h,76px)+14px)]");
 		// The chat measures the box and hands the height to the list, which sets it on the two things that read it. The
 		// property doesn't inherit, so a box that grows restyles no row.
-		expect(chat).toContain("composerHeight = bar.offsetHeight");
+		expect(chat).toContain("composerHeight = bar.clientHeight");
 		expect(chat).not.toContain('style.setProperty("--composer-h"');
 		expect(source("MessageList.svelte").match(/style:--composer-h=\{composerH\}/g)).toHaveLength(2);
 		// Its default: 8 px over a field of one line, 48 px, and the strip's 20 under it.

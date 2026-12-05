@@ -555,9 +555,11 @@
 	});
 </script>
 
+<!-- Its border is transparent, the field's fill under it, until the focus turns it to the accent: what's inside is
+     placed 1 px closer than it shows, from inside the border. -->
 <div
 	bind:this={box}
-	class="bg-duvet-field focus-within:bg-duvet-card rounded-tile relative mx-1 flex h-[30px] shrink-0 items-center transition-[width,background-color,box-shadow] duration-[220ms] focus-within:shadow-[0_0_0_3px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)] motion-reduce:transition-none {open
+	class="bg-duvet-field focus-within:bg-duvet-card rounded-tile focus-within:border-duvet-accent relative mx-1 flex h-[30px] shrink-0 items-center border border-transparent transition-[width,background-color,box-shadow,border-color] duration-[220ms] focus-within:shadow-[0_0_0_2px_var(--duvet-accent-tint)] motion-reduce:transition-none {open
 		? 'w-64'
 		: text
 			? 'w-48'
@@ -565,12 +567,12 @@
 				? 'w-64 @max-3xl/pane:w-44'
 				: 'w-48 focus-within:w-64 @max-3xl/pane:w-[30px] @max-3xl/pane:not-focus-within:overflow-hidden @max-3xl/pane:focus-within:w-44'}"
 >
-	<SearchIcon size={14} class="text-duvet-ink2 pointer-events-none absolute left-2" />
+	<SearchIcon size={14} class="text-duvet-ink2 pointer-events-none absolute left-[7px]" />
 	<!-- 2px wider on the left than the input's text so a first label's background shows whole -->
-	<div aria-hidden="true" class="pointer-events-none absolute inset-0 pr-7 pl-7.5">
+	<div aria-hidden="true" class="pointer-events-none absolute inset-0 pr-[27px] pl-[29px]">
 		<div
 			bind:this={mirror}
-			class="text-duvet-ink h-full overflow-hidden pl-0.5 text-[12.5px] leading-[30px] font-medium whitespace-pre"
+			class="text-duvet-ink h-full overflow-hidden pl-0.5 text-[12.5px] leading-[28px] font-medium whitespace-pre"
 		>
 			{@html mirrorHtml}
 		</div>
@@ -584,7 +586,7 @@
 		aria-controls={suggestions.length > 0 ? `${uid}-suggestions` : undefined}
 		aria-activedescendant={suggestions.length > 0 && selected >= 0 ? `${uid}-suggestion-${selected}` : undefined}
 		spellcheck="false"
-		class="caret-duvet-ink placeholder:text-duvet-ink2 focus-override relative z-10 h-full w-full border-none bg-transparent pr-7 pl-8 text-[12.5px] font-medium text-transparent focus:ring-0 focus:outline-none"
+		class="caret-duvet-ink placeholder:text-duvet-ink2 focus-override relative z-10 h-full w-full border-none bg-transparent pr-[27px] pl-[31px] text-[12.5px] font-medium text-transparent focus:ring-0 focus:outline-none"
 		onscroll={syncScroll}
 		oninput={() => {
 			syncCaret();
@@ -606,7 +608,7 @@
 	/>
 	{#if text}
 		<button
-			class="text-duvet-ink2 hover:text-duvet-ink absolute right-1.5 z-10 flex size-5 items-center justify-center rounded-md"
+			class="text-duvet-ink2 hover:text-duvet-ink absolute right-[5px] z-10 flex size-5 items-center justify-center rounded-md"
 			aria-label={t("chat_search_clear")}
 			onclick={clear}
 		>
@@ -660,7 +662,9 @@
 								role="listbox"
 								tabindex="-1"
 								aria-label={t("chat_search_suggestions")}
-								class="flex shrink-0 flex-col gap-0.5 p-1.5 {open && !hidden ? 'border-duvet-line border-b' : ''}"
+								class="flex shrink-0 flex-col gap-0.5 px-[5px] pt-[5px] {open && !hidden
+									? 'border-duvet-line border-b pb-1.5'
+									: 'pb-[5px]'}"
 								onmousedown={(e) => e.preventDefault()}
 							>
 								{#each suggestions as s, i (s.key)}
@@ -686,7 +690,11 @@
 							</div>
 						{/if}
 						{#if open && !hidden}
-							<div class="flex shrink-0 items-center justify-between pt-2.5 pr-2 pb-1 pl-3.5">
+							<div
+								class="flex shrink-0 items-center justify-between pr-[7px] pb-1 pl-[13px] {suggestions.length > 0
+									? 'pt-2.5'
+									: 'pt-[9px]'}"
+							>
 								<span class="text-duvet-ink2 text-xs font-medium">
 									{#if shownFailure}
 										{t("chat_search_title")}
@@ -706,7 +714,7 @@
 									<div
 										{...withoutLongPress(props)}
 										bind:this={resultsEl}
-										class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5 pb-2"
+										class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-[5px] pb-[7px]"
 										onclickcapture={(e) => mentionProfile.open(e)}
 										oncontextmenu={(e) => {
 											if (pickMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
