@@ -1773,9 +1773,15 @@ export function messageText(message: Pick<Message, "flags" | "content" | "compon
 	return texts.join("\n");
 }
 
-/** Whether a message is a lone link with its preview: the preview shows in its place, without the link above it. */
+/** Whether a message is a lone link whose preview is a picture, an image or a GIF: the picture shows in its place,
+ * without the link above it. A page's card, a video, a post or any other preview shows under its link (#820). */
 export function previewReplacesText(message: Pick<Message, "content" | "embeds">): boolean {
-	return /^\s*https?:\/\/\S+\s*$/.test(message.content ?? "") && !!message.embeds?.length;
+	const embeds = message.embeds ?? [];
+	return (
+		/^\s*https?:\/\/\S+\s*$/.test(message.content ?? "") &&
+		embeds.length > 0 &&
+		embeds.every((e) => e.type === EmbedType.Image || e.type === EmbedType.Gifv)
+	);
 }
 
 /** Whether a message is a reply that mentions userId, the author of the message it replies to: as a reply does unless
