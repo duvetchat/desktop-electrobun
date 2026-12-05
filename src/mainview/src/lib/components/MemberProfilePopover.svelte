@@ -29,7 +29,7 @@
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import StatusDot from "$lib/components/StatusDot.svelte";
 	import OverlayLayer from "$lib/components/OverlayLayer.svelte";
-	import { GLASS, OVERLINE, buttonClass, menuItemClass } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, OVERLINE, buttonClass, menuItemClass } from "$lib/components/ui/recipes";
 
 	let {
 		member,
@@ -251,11 +251,11 @@
 						collisionPadding={10}
 						role="dialog"
 						aria-label={t("people_profile_label", { name: member.username })}
-						class="{GLASS} animate-float-in rounded-card text-duvet-ink z-[1001] w-80 origin-(--bits-floating-transform-origin) outline-none"
+						class="{FLOATING_CARD} animate-float-in rounded-card text-duvet-ink z-[1001] w-80 origin-(--bits-floating-transform-origin) outline-none"
 					>
 						{@const visibleRoles = member.roles.filter((role) => role.id !== spaceId)}
 						<!-- The banner, 5:2 as it's cropped (600×240). It grows a little past the card on hover; nothing clips it, so its
-						     corners are its own, and what's below clips itself. It covers the glass's edge, 1 px out on three sides, as it
+						     corners are its own, and what's below clips itself. It covers the card's edge, 1 px out on three sides, as it
 						     did when that edge was a shadow under it. The avatar comes later and covers its lower left, so it fades out
 						     while the banner (peer/banner) is hovered. -->
 						<div

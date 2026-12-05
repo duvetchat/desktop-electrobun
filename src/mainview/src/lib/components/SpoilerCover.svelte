@@ -16,7 +16,7 @@
 	}}
 >
 	<span
-		class="bg-duvet-media-scrim text-duvet-media-ink rounded-lg px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em] backdrop-blur-md"
+		class="bg-duvet-media-scrim text-duvet-media-ink rounded-lg px-2.5 py-1 text-[11px] font-semibold tracking-[0.06em]"
 		>{t("media_spoiler")}</span
 	>
 </button>

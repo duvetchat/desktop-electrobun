@@ -2,9 +2,9 @@
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import type { Snippet } from "svelte";
 	import { AlertDialog } from "bits-ui";
-	import { GLASS_STRONG, SCRIM } from "./recipes";
+	import { FLOATING_CARD, SCRIM } from "./recipes";
 
-	// A dialog: a question that needs an answer before anything else (delete this, leave that). The sheet's glass, in
+	// A dialog: a question that needs an answer before anything else (delete this, leave that). The sheet's card, in
 	// a narrower panel, without a close button: a press outside doesn't answer it, Esc is its Cancel. `actions` holds
 	// its buttons, the one that cancels first. While its answer is being carried out it can ignore Esc
 	// (`escapeKeydownBehavior="ignore"`); `onOpenAutoFocus` puts the focus in its field when it has one. `body` is
@@ -47,7 +47,7 @@
 			style={layerStyle(layer)}
 			{escapeKeydownBehavior}
 			{onOpenAutoFocus}
-			class="{GLASS_STRONG} animate-sheet-in text-duvet-ink fixed top-1/2 left-1/2 z-[900] flex max-h-[84%] w-[min(400px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-3xl p-[15px] outline-none {className}"
+			class="{FLOATING_CARD} animate-sheet-in text-duvet-ink fixed top-1/2 left-1/2 z-[900] flex max-h-[84%] w-[min(400px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-3xl p-[15px] outline-none {className}"
 		>
 			<AlertDialog.Title class="font-serif-lg text-[21px] leading-[1.2] font-normal tracking-[-0.01em]">
 				{title}

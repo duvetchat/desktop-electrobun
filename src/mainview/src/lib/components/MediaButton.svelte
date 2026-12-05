@@ -37,7 +37,7 @@
 		/** leave is the destructive fill; the stage tones are for the dark call stage, whatever the theme; quiet is the
 		 * sidebar's own bar: no fill until hovered or pressed. */
 		tone?: "plain" | "quiet" | "leave" | "stage" | "stage-leave";
-		/** The fill a pressed switch takes: the ink one, or the destructive red mute and deafen take. */
+		/** The look a pressed switch takes: the ink's fill, or the tint of the destructive red that mute and deafen take. */
 		pressedTone?: "ink" | "danger";
 		/** panel: 30 tall, as wide as its place (the sidebar's block). square: 30 × 30. bar: 44 × 38 (a voice room's
 		 * bar). stage: 42 × 36 (a call's). */
@@ -61,14 +61,19 @@
 	// Leave is wider than its neighbours in a bar: the one press that ends something.
 	const wide = $derived(tone === "leave" && shape === "bar" ? "w-[54px]" : tone === "stage-leave" ? "w-[52px]" : "");
 
-	// A pressed switch is ink, or the red mute and deafen take; on the call stage, ink is the stage's light fill.
-	const pressedLook = $derived(
-		pressedTone === "danger"
-			? "bg-duvet-call-red text-fixed-white shadow-duvet-press"
-			: tone === "stage"
-				? "bg-duvet-media-ink text-duvet-stage"
-				: "bg-duvet-ink text-duvet-bg shadow-duvet-press",
-	);
+	// A pressed switch is ink, or the red mute and deafen take: a tint of the destructive colour under its glyph, deeper
+	// under the pointer unless disabled, as a moderator's mute or deafen holds it (#807). The call stage is dark in either
+	// theme, so it has its own: its light fill for ink, and for the red the call red's tint behind its light ink, where
+	// the destructive colour, dark in the light theme, would be too dim.
+	const pressedLook = $derived.by(() => {
+		if (pressedTone === "ink") {
+			return tone === "stage" ? "bg-duvet-media-ink text-duvet-stage" : "bg-duvet-ink text-duvet-bg shadow-duvet-press";
+		}
+		if (tone === "stage") {
+			return `bg-duvet-call-red-tint text-duvet-call-red-ink ${disabled ? "" : "hover:bg-duvet-call-red/35"}`;
+		}
+		return `bg-duvet-danger/15 text-duvet-danger ${disabled ? "" : "hover:bg-duvet-danger/25"}`;
+	});
 
 	// A filled control darkens evenly on hover, whatever its fill: an inset shadow of the hover ink.
 	const look = $derived.by(() => {

@@ -43,6 +43,7 @@
 		formatInput,
 		formatKey,
 		mentionAfter,
+		pressedPoint,
 		quoteAfter,
 		rawOf,
 		rawOffsetOf,
@@ -1175,6 +1176,53 @@
 		requestAnimationFrame(takeFocus);
 	}
 
+	// A press on the room round the text (#803). The field has no edge, so that room shows as the field's own: its
+	// padding and the room by its buttons, which the field hands here, and what holds the box hands here (Chat.svelte:
+	// the bar's padding round the field and the strip under it; a thread's box's padding). The box takes it as a press
+	// on its text: the caret goes where it was pressed (the place in the text nearest it), or to the text's end for a
+	// press under the box. A press of another button, or one while there's no text box (a recording), is left alone.
+	export function takePress(e: MouseEvent) {
+		if (e.button !== 0 || e.defaultPrevented || !inputEl) return;
+		// The web view's own focus and selection would go where it was pressed: both go to the box instead.
+		e.preventDefault();
+		inputEl.focus();
+		const css = getComputedStyle(inputEl);
+		const point = pressedPoint(e.clientX, e.clientY, inputEl.getBoundingClientRect(), {
+			left: parseFloat(css.paddingLeft),
+			top: parseFloat(css.paddingTop),
+			right: parseFloat(css.paddingRight),
+			bottom: parseFloat(css.paddingBottom),
+		});
+		setOffset((point && placeAt(point.x, point.y)) ?? getRaw(inputEl).length);
+		revealCaret();
+	}
+
+	// The place in the text a web view finds at a point of the box, as for a press there, as an offset into the raw
+	// text; null where it finds none in the box. A chip the caret can't enter (a mention's, a room's, a custom emoji)
+	// puts it beside the chip, on the side the point is on.
+	function placeAt(x: number, y: number): number | null {
+		let node: Node | null | undefined;
+		let offset = 0;
+		if (typeof document.caretPositionFromPoint === "function") {
+			const found = document.caretPositionFromPoint(x, y);
+			node = found?.offsetNode;
+			offset = found?.offset ?? 0;
+		} else {
+			// WebKit's, from before it had caretPositionFromPoint.
+			const found = document.caretRangeFromPoint(x, y);
+			node = found?.startContainer;
+			offset = found?.startOffset ?? 0;
+		}
+		if (!node || !inputEl.contains(node)) return null;
+		const chip = (node instanceof Element ? node : node.parentElement)?.closest('[contenteditable="false"]');
+		if (chip?.parentNode && inputEl.contains(chip.parentNode)) {
+			const shown = chip.getBoundingClientRect();
+			node = chip.parentNode;
+			offset = [...node.childNodes].indexOf(chip) + (x > shown.left + shown.width / 2 ? 1 : 0);
+		}
+		return measureRawOffset(node, offset);
+	}
+
 	export function focusAndInsert(char: string) {
 		if (!inputEl) return;
 		inputEl.focus();
@@ -1417,17 +1465,19 @@
 	<!-- Hidden file input -->
 	<input bind:this={fileInputEl} type="file" multiple class="hidden" onchange={handleFileSelect} />
 
-	<!-- The field. It shows no mark of the focus: its edges look the same whether or not it has it, and the caret alone
-	     says where the focus is (#769). The text inside it has no outline either; its buttons keep the app's own on the
-	     keyboard's focus. With one line it is 48 px tall, as the profile row it stands beside across the sidebar's edge
-	     (ProfileRow.svelte): a line of its text (16 px at 1.45) with 12.4 px over and under, and its 34 px buttons with
-	     7. Its hairline is a border around those 48 px, the field 1 px bigger on each side and pulled back by as much
-	     (-m-px), with its corners 1 px rounder and its fill inside the line, so the line and what's inside stay as they
-	     were when the line was a shadow. -->
+	<!-- The field. It is flush with what holds it (#803): no fill, shadow or line of its own, its buttons and its text on
+	     the bar's glass. With no edge, the room round its text shows as its own, so a press there goes into the text
+	     (takePress): its own room by its buttons here, and the bar's padding and the strip under it from Chat.svelte. It
+	     shows no mark of the focus, and the caret alone says where the focus is (#769). The text inside it has no outline
+	     either; its buttons keep the app's own on the keyboard's focus. With one line it is 48 px tall, as the profile
+	     row it stands beside across the sidebar's edge (ProfileRow.svelte): a line of its text (16 px at 1.45) with
+	     12.4 px over and under, and its 34 px buttons with 7. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="bg-duvet-card border-duvet-line shadow-duvet-well pointer-events-auto -m-px flex min-h-[50px] rounded-[17px] border bg-clip-padding px-1 {recording
-			? 'items-center gap-2'
-			: 'items-end'}"
+		class="pointer-events-auto flex min-h-12 px-1 {recording ? 'items-center gap-2' : 'items-end'}"
+		onmousedown={(e) => {
+			if (e.target === e.currentTarget) takePress(e);
+		}}
 	>
 		{#if recording}
 			<!-- A voice note being recorded: discard it, how long it is, pause it, or send it -->

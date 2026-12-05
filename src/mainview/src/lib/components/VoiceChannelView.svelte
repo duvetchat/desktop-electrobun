@@ -70,7 +70,7 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import Tooltip from "$lib/components/ui/Tooltip.svelte";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 	import { phaseOf, mediaTitle } from "$lib/media-state";
 	import { capFaces } from "$lib/now";
@@ -522,7 +522,7 @@
 					</span>
 					{#if user.camera && !isLocal && !$incomingVideo}
 						<span
-							class="bg-duvet-media-scrim text-duvet-media-ink absolute -right-1 -bottom-1 rounded-lg p-1.5 backdrop-blur-[14px]"
+							class="bg-duvet-media-scrim text-duvet-media-ink absolute -right-1 -bottom-1 rounded-lg p-1.5"
 							title={t("call_camera_on_incoming_off")}
 						>
 							<VideoOff size={small ? 11 : 14} />
@@ -568,7 +568,7 @@
 								type="button"
 								aria-label={t("call_full_screen")}
 								title={t("call_full_screen")}
-								class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 grid size-[26px] shrink-0 place-items-center rounded-[10px] backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+								class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 grid size-[26px] shrink-0 place-items-center rounded-[10px] transition-colors motion-reduce:transition-none"
 								onclick={(e) => {
 									e.stopPropagation();
 									enterFullScreen(user.id);
@@ -580,7 +580,7 @@
 						{#if !isLocal}
 							<button
 								type="button"
-								class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-duvet-on-call-red flex items-center gap-1.5 rounded-[10px] px-2.5 py-[5px] text-xs font-semibold backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+								class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-duvet-call-red hover:text-duvet-on-call-red flex items-center gap-1.5 rounded-[10px] px-2.5 py-[5px] text-xs font-semibold transition-colors motion-reduce:transition-none"
 								onclick={(e) => {
 									e.stopPropagation();
 									stopWatching(user.id);
@@ -625,7 +625,7 @@
 
 		<!-- Name label -->
 		<div
-			class="bg-duvet-media-scrim text-duvet-media-ink absolute z-10 flex items-center font-semibold backdrop-blur-[14px] {small
+			class="bg-duvet-media-scrim text-duvet-media-ink absolute z-10 flex items-center font-semibold {small
 				? 'bottom-1.5 left-1.5 max-w-[calc(100%-12px)] gap-1 rounded-lg px-[7px] py-1 text-[11.5px]'
 				: 'bottom-2.5 left-2.5 max-w-[calc(100%-20px)] gap-1.5 rounded-[10px] px-2.5 py-[5px] text-[12.5px]'} leading-[1.2]"
 		>
@@ -984,7 +984,7 @@
 		<div class="pointer-events-none absolute inset-x-0 bottom-4 z-3 flex justify-center px-3.5">
 			{#if isConnected}
 				<div
-					class="{GLASS} pointer-events-auto flex items-center gap-1.5 rounded-[18px] p-[5px]"
+					class="{FLOATING_CARD} pointer-events-auto flex items-center gap-1.5 rounded-[18px] p-[5px]"
 					role="toolbar"
 					aria-label={t("call_room_controls")}
 				>
@@ -992,7 +992,7 @@
 				</div>
 			{:else}
 				<div
-					class="{GLASS} pointer-events-auto flex max-w-full items-center gap-4 rounded-[18px] py-[7px] pr-[7px] pl-[15px]"
+					class="{FLOATING_CARD} pointer-events-auto flex max-w-full items-center gap-4 rounded-[18px] py-[7px] pr-[7px] pl-[15px]"
 				>
 					<div class="flex min-w-0 flex-col gap-0.5">
 						<span class="text-duvet-ink truncate font-serif text-[16px] leading-[1.2] font-medium">{channelName}</span>

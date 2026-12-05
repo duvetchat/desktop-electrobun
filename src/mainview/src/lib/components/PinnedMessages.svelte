@@ -39,7 +39,7 @@
 	import type { GatewaySpace, MemberOnSidebar, Message } from "$lib/types";
 	import { hasPermission, Permission } from "$lib/permissions";
 	import { mentionMapOf, sameNames } from "$lib/markdown";
-	import { GLASS, iconButtonClass } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, iconButtonClass } from "$lib/components/ui/recipes";
 
 	// The pin button of a pane's bar (or a conversation's header), and the list of its pinned messages, the
 	// last pinned first. A message jumps to itself; who can pin unpins it from here too.
@@ -207,7 +207,7 @@
 					updatePositionStrategy="always"
 					role="dialog"
 					aria-label={t("chat_pins_title")}
-					class="{GLASS} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(360px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] font-normal outline-none"
+					class="{FLOATING_CARD} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(360px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] font-normal outline-none"
 				>
 					<div class="flex shrink-0 items-baseline gap-2 px-[15px] pt-[13px] pb-1.5">
 						<span class="text-duvet-ink text-[13.5px] font-semibold">{t("chat_pins_title")}</span>

@@ -11,7 +11,7 @@
 	import { audioStore } from "$lib/stores/audio.svelte";
 	import { callRings } from "$lib/status";
 	import { callCardFace } from "$lib/calls";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 	import { openCallChatWith } from "$lib/media-source";
 	import { placeStyle } from "$lib/notice-place";
@@ -115,7 +115,7 @@
 			<section
 				{...props}
 				aria-label={ringing ? t("call_incoming") : t("call_card_calling_label")}
-				class="{GLASS} text-duvet-ink animate-notice-in pointer-events-auto fixed inset-x-0 top-[62px] z-10000 mx-auto flex w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-[18px] py-[11px] pr-[11px] pl-[13px]"
+				class="{FLOATING_CARD} text-duvet-ink animate-notice-in pointer-events-auto fixed inset-x-0 top-[62px] z-10000 mx-auto flex w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-[18px] py-[11px] pr-[11px] pl-[13px]"
 				style={place}
 				bind:offsetHeight={height}
 			>

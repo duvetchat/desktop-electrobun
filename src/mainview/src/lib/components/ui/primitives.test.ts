@@ -3,29 +3,27 @@ import { createRawSnippet } from "svelte";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { statusDotClass } from "$lib/status";
-import { tags, type Tag } from "../server-render";
+import { drawnBorder, drawnWidth, tags, type Tag } from "../server-render";
 import { buttonClass, iconButtonClass, pillClass } from "./recipes";
 
 // What each primitive of the design system (#357) draws, as the server renders it. What they do once open (keys,
 // placement, focus, what closes them) is bits-ui's own, checked in a browser on the foundation's gallery page.
 const load = async (name: string) => (await import(`./${name}.svelte`)).default;
-const [Avatar, Button, ContextMenu, Dialog, Glass, IconButton, Kbd, Menu, Pill, Popover, Segmented, Sheet] =
-	await Promise.all(
-		[
-			"Avatar",
-			"Button",
-			"ContextMenu",
-			"Dialog",
-			"Glass",
-			"IconButton",
-			"Kbd",
-			"Menu",
-			"Pill",
-			"Popover",
-			"Segmented",
-			"Sheet",
-		].map(load),
-	);
+const [Avatar, Button, ContextMenu, Dialog, IconButton, Kbd, Menu, Pill, Popover, Segmented, Sheet] = await Promise.all(
+	[
+		"Avatar",
+		"Button",
+		"ContextMenu",
+		"Dialog",
+		"IconButton",
+		"Kbd",
+		"Menu",
+		"Pill",
+		"Popover",
+		"Segmented",
+		"Sheet",
+	].map(load),
+);
 const [SpaceIcon, Toggle, Tooltip] = await Promise.all(["SpaceIcon", "Toggle", "Tooltip"].map(load));
 
 const text = (label: string) => createRawSnippet(() => ({ render: () => `<span data-label>${label}</span>` }));
@@ -99,23 +97,13 @@ describe("IconButton", () => {
 	});
 });
 
-describe("Kbd and Glass", () => {
+describe("Kbd", () => {
 	test("a key cap is a kbd, 18 px tall on the key fill", async () => {
 		const [kbd] = await tags(Kbd, { children: text("⌘K") });
 		expect(kbd!.name).toBe("kbd");
 		expect(classes(kbd!)).toEqual(
 			expect.arrayContaining(["bg-duvet-kbd", "text-duvet-ink2", "h-[18px]", "rounded-[5px]"]),
 		);
-	});
-
-	test("glass is a div in the glass recipe, the strong one when asked, with the caller's shape", async () => {
-		const [glass] = await tags(Glass, { class: "rounded-[18px]", children: text("A bar") });
-		expect(glass!.name).toBe("div");
-		expect(classes(glass!)).toEqual(
-			expect.arrayContaining(["bg-duvet-glass", "backdrop-blur-[32px]", "rounded-[18px]"]),
-		);
-		const [strong] = await tags(Glass, { strong: true, children: text("A sheet") });
-		expect(classes(strong!)).toContain("bg-duvet-glass-strong");
 	});
 });
 
@@ -290,25 +278,22 @@ describe("Avatar", () => {
 		expect(found.some((tag) => tag.attributes["data-label"] !== undefined)).toBe(true);
 	});
 
-	// #773: the dot every avatar of its size has (presenceSize, presenceRing), drawn by StatusDot as every status dot is,
-	// its ring a border inside its width: it stands the ring's width out, so its colour reaches 1 px past the avatar.
+	// #773: the dot every avatar of its size has (PRESENCE_DOTS), drawn by StatusDot as every status dot is, its 2 px
+	// ring a border inside its width: it stands 3 px out, the ring and 1 px, so its colour reaches 1 px past the avatar.
+	// The profile row's 36 px avatar has a 16 px dot.
 	test("presence is the dot every avatar of its size has, ringed in the color behind it", async () => {
-		for (const [size, dot, ring] of [
-			[20, 8, 2],
-			[32, 8, 2],
-			[35, 8, 2],
-			[40, 9, 2],
-			[64, 15, 3],
-			[80, 19, 4],
+		for (const [size, width] of [
+			[26, 12],
+			[32, 12],
+			[35, 14],
+			[36, 16],
+			[40, 13],
 		] as const) {
 			const found = await tags(Avatar, { size, status: "online", ring: "var(--duvet-sb-ring)" });
 			const [holder, presence] = presenceOf(found);
-			expect(styles(holder!)).toMatchObject({
-				right: `${-1 - ring}px`,
-				bottom: `${-1 - ring}px`,
-				color: "var(--duvet-sb-ring)",
-			});
-			expect(styles(presence!)).toMatchObject({ width: `${dot + 2 * ring}px`, "border-width": `${ring}px` });
+			expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
+			expect(styles(holder!)).toEqual({ color: "var(--duvet-sb-ring)" });
+			expect([drawnWidth(presence), drawnBorder(presence)]).toEqual([width, 2]);
 			expect(classes(presence!)).toEqual(
 				expect.arrayContaining(["rounded-full", "aspect-square", "border-current", statusDotClass("online")]),
 			);
@@ -325,14 +310,22 @@ describe("Avatar", () => {
 		expect(rest).toEqual([]);
 	});
 
+	// As wide as the dot and ringed as it is, in the same place: its ring of what's behind the avatar, then 2 px of the
+	// second ink round a hole of that colour.
 	test("offline is a hollow ring in the second ink, as wide as the dot", async () => {
-		const [offline, ...rest] = presenceOf(await tags(Avatar, { size: 36, status: "offline" }));
-		expect(classes(offline!)).toEqual(expect.arrayContaining(["-right-px", "-bottom-px", "rounded-full"]));
-		expect(styles(offline!)).toMatchObject({
-			width: "8px",
-			height: "8px",
-			"box-shadow": "0 0 0 2px var(--duvet-bg), inset 0 0 0 2px var(--duvet-ink2)",
-		});
+		const [holder, offline, ...rest] = presenceOf(await tags(Avatar, { size: 32, status: "offline" }));
+		expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
+		expect(styles(holder!)).toEqual({ color: "var(--duvet-bg)" });
+		expect(classes(offline!)).toEqual(
+			expect.arrayContaining([
+				"rounded-full",
+				"aspect-square",
+				"border-current",
+				"bg-current",
+				"shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+			]),
+		);
+		expect([drawnWidth(offline), drawnBorder(offline)]).toEqual([12, 2]);
 		expect(classes(offline!)).not.toContain(statusDotClass("online"));
 		expect(rest).toEqual([]);
 	});
@@ -340,9 +333,10 @@ describe("Avatar", () => {
 	// #82: someone connected only from the mobile app shows as a phone, as the app draws it (StatusDot).
 	test("someone only on their phone gets the phone, as wide as the dot and ringed as it is", async () => {
 		const [holder, phone] = presenceOf(await tags(Avatar, { size: 40, status: "online", mobileOnly: true }));
-		expect(styles(holder!)).toMatchObject({ right: "-3px", bottom: "-3px", color: "var(--duvet-bg)" });
+		expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
+		expect(styles(holder!)).toEqual({ color: "var(--duvet-bg)" });
 		expect(classes(phone!)).toContain("aspect-[2/3]");
-		expect(styles(phone!)).toMatchObject({ width: "13px", "border-width": "2px" });
+		expect([drawnWidth(phone), drawnBorder(phone)]).toEqual([13, 2]);
 	});
 });
 
@@ -431,12 +425,12 @@ describe("the floating panels' recipes", () => {
 		}
 	});
 
-	test("the sheet and the dialog are strong glass over the scrim, on the sheets' layer, with a Fraunces title", () => {
+	test("the sheet and the dialog are the floating card over the scrim, on the sheets' layer, with a Fraunces title", () => {
 		for (const name of ["Sheet", "Dialog"]) {
 			const panel = source(name);
 			for (const expected of [
 				"class={SCRIM}",
-				"{GLASS_STRONG} animate-sheet-in",
+				"{FLOATING_CARD} animate-sheet-in",
 				"rounded-3xl",
 				"font-serif-lg",
 				"text-[21px]",

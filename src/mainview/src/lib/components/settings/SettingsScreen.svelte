@@ -69,9 +69,9 @@
 	import { customStatusOf } from "$lib/custom-status";
 	import {
 		accountForUser,
-		activateAccount,
 		forgetAccount as forgetSavedAccount,
 		rememberAccount,
+		switchToAccount,
 		type StoredAccount,
 	} from "$lib/accounts";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
@@ -197,7 +197,12 @@
 	import { defaultMessageLayout } from "$lib/message-layout";
 	import { USER_SCOPE, type StagedImage } from "$lib/staged-images";
 	import { isImageAttachment, isTextAttachment } from "$lib/attachment-preview";
-	import { parseSettingsSection, SETTINGS_SECTION_KEY, type SettingsSection as Section } from "$lib/settings-sections";
+	import {
+		parseSettingsSection,
+		SETTINGS_SECTION_KEY,
+		type SettingsAsk,
+		type SettingsSection as Section,
+	} from "$lib/settings-sections";
 
 	// Settings (#357, DESIGN-MAP.md S-47 to S-57): the user's own account, files, sounds, looks and developer teams. On
 	// the web it is a sheet of the app's page; in the desktop app it fills the Settings window, which has none of the
@@ -221,8 +226,8 @@
 		host?: SettingsHost;
 		/** The section to open on; the one viewed last without it. */
 		section?: Section;
-		/** A section asked of the open window, each time it is: `at` tells one asking from the next. */
-		asked?: { section?: Section; at: number } | null;
+		/** A section asked of the open window or sheet, each time it is: `at` tells one asking from the next. */
+		asked?: SettingsAsk | null;
 		/** The page's encryption engine, which only the app's own page has: Devices and deleting this device's data. */
 		e2e?: DevicesEngine;
 		/** Opens a Space's settings, over these: the app's own page does, for a Space the account's deletion names. */
@@ -313,13 +318,6 @@
 	let addAccountError = $state("");
 	let addingAccount = $state(false);
 
-	function rememberCurrentAccount() {
-		const user = $currentUser;
-		if (!user) return;
-		const account = accountForUser(user);
-		if (account) accounts = rememberAccount(account);
-	}
-
 	$effect(() => {
 		const user = $currentUser;
 		if (!user) return;
@@ -327,13 +325,10 @@
 		if (account) accounts = rememberAccount(account);
 	});
 
-	function switchToAccount(account: StoredAccount) {
-		if (account.id === $currentUser?.id) return;
-		// The account in use may have renewed its tokens since the list was read: keep what's current before leaving it.
-		rememberCurrentAccount();
-		activateAccount(account);
-		void host.switchAccount();
-	}
+	// Asked for with My account, from the status menu's Add account (#809): the form shows.
+	$effect(() => {
+		if (asked?.addAccount) untrack(() => (showAddAccount = true));
+	});
 
 	async function removeSavedAccount(account: StoredAccount) {
 		await confirmAction(
@@ -1802,7 +1797,11 @@
 					{#if current}
 						<span class="{TAG} bg-duvet-alive/20 text-duvet-alive-text">{t("settings_accounts_current")}</span>
 					{:else}
-						<Button variant="secondary" size="sm" onclick={() => switchToAccount(account)}>
+						<Button
+							variant="secondary"
+							size="sm"
+							onclick={() => switchToAccount(account, $currentUser, () => host.switchAccount())}
+						>
 							{t("settings_accounts_switch")}
 						</Button>
 						<IconButton

@@ -26,7 +26,7 @@
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import { isMenuKey, KeyMenuEcho, keyMenuPoint, withoutLongPress } from "$lib/default-menu";
-	import { countBadgeClass, GLASS_STRONG, SCRIM } from "$lib/components/ui/recipes";
+	import { countBadgeClass, FLOATING_CARD, SCRIM } from "$lib/components/ui/recipes";
 
 	/** Jumping to a space, a room of any space, a conversation or a friend by typing part of its name. A result's
 	 * right-click opens it, in a new tab or beside (#445): `how`, which the page has default to how it opened this. */
@@ -248,7 +248,7 @@
 		<Dialog.Overlay style={layerStyle(layer)} class={SCRIM} />
 		<Dialog.Content
 			style={layerStyle(layer)}
-			class="{GLASS_STRONG} animate-pop text-duvet-ink fixed top-[11vh] left-1/2 z-[900] flex max-h-[66vh] w-[min(640px,calc(100%-48px))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-[20px] outline-none"
+			class="{FLOATING_CARD} animate-pop text-duvet-ink fixed top-[11vh] left-1/2 z-[900] flex max-h-[66vh] w-[min(640px,calc(100%-48px))] origin-top -translate-x-1/2 flex-col overflow-hidden rounded-[20px] outline-none"
 			onOpenAutoFocus={(e) => {
 				e.preventDefault();
 				inputEl?.focus();

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Volume1, Volume2, VolumeX } from "@lucide/svelte";
 	import { LinkPreview } from "bits-ui";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
 	import { audioVolume } from "$lib/stores/voiceNotePlayer.svelte";
@@ -40,7 +40,7 @@
 			align="center"
 			sideOffset={4}
 			collisionPadding={10}
-			class="{GLASS} animate-float-in rounded-panel z-[1000] flex flex-col items-center gap-1 p-[7px] pb-[9px]"
+			class="{FLOATING_CARD} animate-float-in rounded-panel z-[1000] flex flex-col items-center gap-1 p-[7px] pb-[9px]"
 		>
 			<input
 				type="range"

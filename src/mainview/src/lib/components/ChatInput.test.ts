@@ -217,3 +217,55 @@ describe("a formatting key", () => {
 		);
 	});
 });
+
+// #803: the message box's field was a card (its fill, the well's shadow and a line round it, a border since #800) on the
+// composer bar. It is flush with the bar now, and with no edge the room round its text shows as the field's own: a
+// press there goes into the text, where a press anywhere on that room focused nothing.
+describe("the field, flush with the bar", () => {
+	const input = source("ChatInput.svelte");
+	const chat = source("Chat.svelte");
+	const field = /<!-- The field\.[\s\S]*?-->\s*<div\s+class="([^"]*)"\s+onmousedown=\{\(e\) => \{([^}]*)\}\}/.exec(
+		input,
+	);
+
+	test("has no card: no fill, shadow, line or corners of its own, and keeps its 48 px", () => {
+		const names = field?.[1]?.split(/\s+/) ?? [];
+		expect(names).toContain("min-h-12");
+		expect(names.filter((name) => /^(?:-m-px|bg-|shadow|border|rounded|ring|inset-ring)/.test(name))).toEqual([]);
+		// Nor has the command's row in its place.
+		const command = /role="group"[\s\S]*?class="([^"]*)"/.exec(source("CommandOptions.svelte"))?.[1] ?? "";
+		expect(command.split(/\s+/).filter((name) => /^(?:bg-|shadow|border|rounded|ring)/.test(name))).toEqual([]);
+	});
+
+	test("its own room by its buttons, the bar's padding round it and the strip under it take a press into the text", () => {
+		// The field's own: a press on it, not on one of its buttons or its text.
+		expect(field?.[2]).toContain("if (e.target === e.currentTarget) takePress(e);");
+		// The bar's own padding, and the strip, whatever of it was pressed.
+		expect(chat).toMatch(
+			/bind:this=\{composerEl\}\s+class="[^"]*"\s+onmousedown=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget \|\| \(e\.target as Element\)\.closest\("\[data-typing-strip\]"\)\)\s*chatInputRef\?\.takePress\(e\);/,
+		);
+		// A thread's box's padding.
+		expect(chat).toMatch(
+			/class="border-duvet-line relative flex shrink-0 flex-col border-t px-4 pt-2 pb-3"\s+onmousedown=\{\(e\) => \{\s*if \(e\.target === e\.currentTarget\) threadInputRef\?\.takePress\(e\);/,
+		);
+	});
+
+	test("the text takes the press as one on itself: the focus, and the caret where it was pressed or at the end", () => {
+		const take = /export function takePress\(e: MouseEvent\) \{[\s\S]*?\n\t\}\n/.exec(input)?.[0] ?? "";
+		// The main button's press, where there's a text box (not during a recording), once.
+		expect(take).toContain("if (e.button !== 0 || e.defaultPrevented || !inputEl) return;");
+		// Neither the web view's focus nor its selection go to the room: both go to the box.
+		expect(take).toMatch(/e\.preventDefault\(\);\s*inputEl\.focus\(\);/);
+		// The point of the text nearest the press (lib/message-box.ts's pressedPoint, tested there), whose place the
+		// web view finds, else the text's end: a press under the box is past it.
+		expect(take).toContain("pressedPoint(e.clientX, e.clientY, inputEl.getBoundingClientRect(), {");
+		expect(take).toContain("setOffset((point && placeAt(point.x, point.y)) ?? getRaw(inputEl).length);");
+		const place = /function placeAt\(x: number, y: number\): number \| null \{[\s\S]*?\n\t\}\n/.exec(input)?.[0] ?? "";
+		expect(place).toContain("document.caretPositionFromPoint(x, y)");
+		expect(place).toContain("document.caretRangeFromPoint(x, y)");
+		expect(place).toContain("if (!node || !inputEl.contains(node)) return null;");
+		// Beside a chip the caret can't enter, never in it.
+		expect(place).toContain(".closest('[contenteditable=\"false\"]')");
+		expect(place).toContain("return measureRawOffset(node, offset);");
+	});
+});

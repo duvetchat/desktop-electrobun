@@ -4,7 +4,7 @@
 
 	// The search field at the top of a picker (emoji, GIFs, stickers): 34 px tall on the field's fill, its border the
 	// accent's, in the accent's tint, while it has the focus, with a × that clears it once it holds text. Its margins are
-	// the picker's 12 px less the glass's 1 px border.
+	// the picker's 12 px less the card's 1 px border.
 	let {
 		value = $bindable(""),
 		placeholder,

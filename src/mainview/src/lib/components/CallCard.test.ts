@@ -70,7 +70,7 @@ const text = () => render(CallCard, { props: { onOpen } }).body;
 const labels = (all: Tag[]) =>
 	all.filter((t) => t.name === "button" && t.attributes["aria-label"]).map((t) => t.attributes["aria-label"]);
 
-// The redesign (#357) moves the call from a card in the bottom right corner to a notice at the top centre, in glass
+// The redesign (#357) moves the call from a card in the bottom right corner to a notice at the top centre
 // (DECISIONS.md, "The incoming call"). It still covers nothing and takes no focus.
 test("a call ringing here is a notice at the top centre, with nothing over the rest of the app", async () => {
 	callIn(DM, "ringing");

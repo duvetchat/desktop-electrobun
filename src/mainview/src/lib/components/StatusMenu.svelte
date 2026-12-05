@@ -2,7 +2,7 @@
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import { DropdownMenu } from "bits-ui";
 	import type { Snippet } from "svelte";
-	import { Check, Copy, Pencil, Settings as GearSixIcon } from "@lucide/svelte";
+	import { Check, Copy, Pencil, Plus, Settings as GearSixIcon } from "@lucide/svelte";
 	import SmilePlusIcon from "$lib/components/ui/icons/SmilePlus.svelte";
 	import { currentUser, everyEmoji } from "$lib/stores.svelte";
 	import { setMyStatus } from "$lib/api/user";
@@ -20,6 +20,11 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import { MENU_PANEL, menuItemClass } from "$lib/components/ui/recipes";
+	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import { accountSwitcher, rememberCurrent, switchToAccount, type StoredAccount } from "$lib/accounts";
+	import { getAvatarURL } from "$lib/common/common";
+	import { pageSettingsHost } from "$lib/settings-host";
+	import { settingsRequest } from "$lib/settings-sections";
 
 	// The user panel's status menu: its trigger is the children, and it lists the statuses the user can choose, then
 	// what sets their custom status (CustomStatusDialog, which the app's page holds). A right-click on it has the user's
@@ -52,6 +57,14 @@
 
 	let open = $state(false);
 
+	// The accounts saved on this device, as Settings lists them, read as the menu opens with the one in use saved first
+	// as it is now (#809): the switcher below the statuses.
+	let accounts = $state<StoredAccount[]>([]);
+	const switcher = $derived(accountSwitcher(accounts, $currentUser?.id));
+	function listAccounts(opening: boolean) {
+		if (opening && $currentUser) accounts = rememberCurrent($currentUser);
+	}
+
 	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
 	const layer = $derived(open ? claimLayer() : 0);
 	$effect(() => {
@@ -60,11 +73,11 @@
 	});
 </script>
 
-<!-- The statuses, by their dot, the one that stands alone (StatusDot), do not disturb's bar in the colour the menu's glass
-     looks (--pop-ring): the chosen one carries the check. -->
+<!-- The statuses, by their dot, the menu's (StatusDot alone: 14 px, #773), centred on the status's name and the line
+     under it, do not disturb's bar in the menu's colour (--pop-ring): the chosen one carries the check. -->
 {#snippet statusLine(choice: (typeof STATUS_CHOICES)[number], chosen: boolean)}
 	<span class="grid w-[18px] shrink-0 place-items-center">
-		<StatusDot status={userStatusToString(choice.status)} class="text-duvet-pop-ring" />
+		<StatusDot status={userStatusToString(choice.status)} alone="menu" class="text-duvet-pop-ring" />
 	</span>
 	<span class="flex min-w-0 flex-1 flex-col gap-px">
 		<span class="truncate">{t(choice.label)}</span>
@@ -80,7 +93,7 @@
 <ContextMenu>
 	{#snippet target(props)}
 		<div {...props} class="contents">
-			<DropdownMenu.Root bind:open>
+			<DropdownMenu.Root bind:open onOpenChange={listAccounts}>
 				<DropdownMenu.Trigger
 					class={className}
 					aria-label={customLabel
@@ -124,6 +137,42 @@
 										>{t("status_custom_menu", { state: hasStatus ? "set" : "unset" })}</span
 									>
 								</DropdownMenu.Item>
+								<!-- The accounts saved on this device (#809), the one in use with the check: a press on
+								     another switches to it as Settings' list does. Then Add account, alone while there's
+								     only the one, which opens Settings' own form for it. -->
+								<MenuSeparator />
+								{#each switcher as row (row.kind === "add" ? "add" : row.account.id)}
+									{#if row.kind === "account"}
+										<DropdownMenu.Item
+											class="{menuItemClass()} cursor-pointer"
+											aria-current={row.current ? "true" : undefined}
+											onSelect={() =>
+												switchToAccount(row.account, $currentUser, () => pageSettingsHost.switchAccount())}
+										>
+											<span class="grid w-[18px] shrink-0 place-items-center">
+												<UserAvatar
+													src={getAvatarURL(row.account.id, row.account.avatar)}
+													name={row.account.name}
+													size={18}
+												/>
+											</span>
+											<span class="min-w-0 flex-1 truncate">{row.account.name}</span>
+											{#if row.current}
+												<Check size={15} class="text-duvet-accent-text shrink-0" />
+											{/if}
+										</DropdownMenu.Item>
+									{:else}
+										<DropdownMenu.Item
+											class="{menuItemClass()} cursor-pointer"
+											onSelect={() => settingsRequest.set({ section: "account", addAccount: true, at: Date.now() })}
+										>
+											<span class="grid w-[18px] shrink-0 place-items-center">
+												<Plus size={15} class="text-duvet-ink2" aria-hidden="true" />
+											</span>
+											<span class="min-w-0 flex-1 truncate">{t("status_add_account")}</span>
+										</DropdownMenu.Item>
+									{/if}
+								{/each}
 							</DropdownMenu.Content>
 						</div>
 					{/if}

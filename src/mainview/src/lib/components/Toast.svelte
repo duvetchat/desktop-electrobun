@@ -3,7 +3,7 @@
 	import { toastStore } from "$lib/stores/toast.svelte";
 	import { callCardBox, toastsBottom } from "$lib/corner";
 	import CircleCheck from "$lib/components/ui/icons/CircleCheck.svelte";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 </script>
 
@@ -18,7 +18,7 @@
 		{#each toastStore.items as item (item.id)}
 			<div
 				role={item.type === "error" ? "alert" : "status"}
-				class="{GLASS} animate-toast-in pointer-events-auto flex max-w-[min(480px,100%)] items-center gap-2 rounded-xl py-2 pr-[7px] pl-[13px] text-[12.5px] leading-[1.3] font-medium {item.type ===
+				class="{FLOATING_CARD} animate-toast-in pointer-events-auto flex max-w-[min(480px,100%)] items-center gap-2 rounded-xl py-2 pr-[7px] pl-[13px] text-[12.5px] leading-[1.3] font-medium {item.type ===
 				'error'
 					? 'text-duvet-danger'
 					: item.type === 'success'

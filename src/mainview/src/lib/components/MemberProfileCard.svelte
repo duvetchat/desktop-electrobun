@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { GLASS, OVERLINE } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, OVERLINE } from "$lib/components/ui/recipes";
 	import type { MemberOnSidebar, Role } from "$lib/types";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import ProfileBio from "$lib/components/ProfileBio.svelte";
@@ -83,10 +83,10 @@
 	);
 </script>
 
-<div class="{GLASS} rounded-card text-duvet-ink w-80">
+<div class="{FLOATING_CARD} rounded-card text-duvet-ink w-80">
 	<!-- Banner: 5:2, as it's cropped (600×240), and as a space's is. Without one, a block of the same size. It grows a
 	     little past the card on hover; nothing clips it, so its corners are its own, and what's below clips itself. It
-	     covers the glass's edge, 1 px out on three sides, as it did when that edge was a shadow under it. The avatar
+	     covers the card's edge, 1 px out on three sides, as it did when that edge was a shadow under it. The avatar
 	     comes later and covers its lower left, so it fades out while the banner (peer/banner) is hovered. -->
 	<div
 		class="group peer/banner relative -mx-px -mt-px aspect-[5/2] overflow-hidden rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
