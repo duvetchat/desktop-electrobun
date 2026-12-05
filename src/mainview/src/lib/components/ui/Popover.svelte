@@ -33,8 +33,11 @@
 		children: Snippet;
 	} = $props();
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822): bits-ui takes the panel away once its exit has ended.
+	let panel = $state<HTMLElement | null>(null);
+	const shown = $derived(open || panel !== null);
+	const layer = $derived(shown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -49,9 +52,11 @@
 	</Popover.Trigger>
 	<Popover.Portal>
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!open}>
 				<Popover.Content
+					bind:ref={panel}
 					{side}
 					{align}
 					{sideOffset}
@@ -59,7 +64,7 @@
 					{onOpenAutoFocus}
 					role="dialog"
 					aria-label={label}
-					class="{FLOATING_CARD} animate-float-in z-[1000] origin-(--bits-floating-transform-origin) overflow-hidden outline-none {className}"
+					class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out z-[1000] origin-(--bits-floating-transform-origin) overflow-hidden outline-none {className}"
 				>
 					{@render children()}
 				</Popover.Content>

@@ -17,6 +17,9 @@
 	import { placeStyle } from "$lib/notice-place";
 	import { noticeArea, watchNoticePlace } from "$lib/stores/notice-place.svelte";
 	import { onDestroy, onMount } from "svelte";
+	import { cubicIn } from "svelte/easing";
+	import { fly } from "svelte/transition";
+	import { motionMs } from "$lib/motion";
 
 	// A call ringing here, or one the user places, as a notice at the top centre of the app (#357: the redesign moves
 	// it there from the bottom right corner, DECISIONS.md): it covers nothing else and takes no focus, so the user goes
@@ -111,9 +114,11 @@
 	<ContextMenu above={10000}>
 		{#snippet target(props)}
 			<!-- Above every dialog's layer, so none covers a ringing call (CallCard.test.ts checks them all), and taking clicks
-	     while a modal dialog turns them off on the body, as a toast does. Under the title bar, where the notices are. -->
+	     while a modal dialog turns them off on the body, as a toast does. Under the title bar, where the notices are.
+	     It leaves as it came, up and away (#822), as it was when the call stopped ringing. -->
 			<section
 				{...props}
+				out:fly|global={{ y: -20, duration: motionMs(180), easing: cubicIn }}
 				aria-label={ringing ? t("call_incoming") : t("call_card_calling_label")}
 				class="{FLOATING_CARD} text-duvet-ink animate-notice-in pointer-events-auto fixed inset-x-0 top-[62px] z-10000 mx-auto flex w-[min(420px,calc(100vw-32px))] items-center gap-3 rounded-[18px] py-[11px] pr-[11px] pl-[13px]"
 				style={place}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
+	import { held } from "$lib/motion";
 	import { buttonClass, FLOATING_CARD, SCRIM, iconButtonClass } from "$lib/components/ui/recipes";
 	import { calloutClass, CHECKBOX, SELECT } from "$lib/components/settings/recipes";
 	import { Dialog } from "bits-ui";
@@ -110,8 +111,11 @@
 		}
 	}
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts): this can open over a sheet.
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts): this can open over a sheet. It keeps
+	// its layer while it leaves (#822): bits-ui takes it away once its exit has ended.
+	let content = $state<HTMLElement | null>(null);
+	const shown = $derived(open || content !== null);
+	const layer = $derived(shown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -127,143 +131,173 @@
 	}
 >
 	<Dialog.Portal>
-		<Dialog.Overlay style={layerStyle(layer)} class={SCRIM} />
-		<Dialog.Content style={layerStyle(layer)} class="fixed inset-0 z-[900] flex items-center justify-center p-4">
-			<div
-				class="{FLOATING_CARD} animate-sheet-in text-duvet-ink flex w-full max-w-md flex-col gap-3 rounded-3xl p-[15px]"
-			>
-				<div class="flex items-start justify-between gap-4">
-					<div class="min-w-0">
-						<Dialog.Title class="font-serif-lg text-[21px] leading-[1.2] font-normal tracking-[-0.01em]"
-							>{t("storage_move_title", { count: files.length })}</Dialog.Title
-						>
-						<Dialog.Description class="text-duvet-ink2 mt-1 truncate text-[13px]">
-							{source
-								? t("storage_move_from", {
-										from: source.isBucket ? "named" : "default",
-										name: source.name,
-										size: formatFileSize(totalBytes),
-									})
-								: t("storage_move_from_unknown", { size: formatFileSize(totalBytes) })}
-						</Dialog.Description>
-					</div>
-					<Dialog.Close class={iconButtonClass()} aria-label={t("storage_close")} disabled={starting}>
-						<XIcon class="size-4" />
-					</Dialog.Close>
-				</div>
-
-				<div class="flex flex-col gap-4">
-					{#if targets.length === 0}
-						<p class="text-duvet-ink2 text-sm">{t("storage_move_no_target")}</p>
-					{:else}
-						<div>
-							<label for="move-target" class="text-duvet-ink2 mb-1.5 block text-[13px] font-medium"
-								>{t("storage_move_to_label")}</label
-							>
-							<select
-								id="move-target"
-								bind:value={targetId}
-								disabled={starting}
-								class="{SELECT} h-[38px]! w-full max-w-none!"
-							>
-								{#each targets as choice (choice.id)}
-									<option value={choice.id}
-										>{choice.active ? t("storage_move_target_active", { name: choice.name }) : choice.name}</option
-									>
-								{/each}
-							</select>
-							{#if target && room}
-								<div class="mt-1.5 space-y-1 text-xs">
-									{#if room.files === 0}
-										<p class="text-duvet-danger">
-											{t("storage_move_none_fit", {
-												to: target.isBucket ? "named" : "default",
-												name: target.name,
-												limit: formatFileSize(target.fileLimit ?? 0),
-											})}
-										</p>
-									{:else if room.free === null}
-										<p class="text-duvet-ink2">
-											{t("storage_move_size_no_limit", { size: formatFileSize(room.bytes) })}
-										</p>
-									{:else if room.fits}
-										<p class="text-duvet-ink2">
-											{t("storage_move_size_free", {
-												size: formatFileSize(room.bytes),
-												free: formatFileSize(room.free),
-											})}
-										</p>
-									{:else}
-										<p class="text-duvet-danger">
-											{t("storage_move_size_too_big", {
-												size: formatFileSize(room.bytes),
-												free: formatFileSize(room.free),
-											})}
-										</p>
-									{/if}
-									{#if room.skipped > 0 && room.files > 0}
-										{@const limit = formatFileSize(target.fileLimit ?? 0)}
-										<p class="text-duvet-warn/90">
+		<!-- Leaving, the scrim and the card take no presses: the page under them has them at once (#822). -->
+		<Dialog.Overlay style={layerStyle(layer)} inert={!open} class={SCRIM} />
+		<Dialog.Content
+			bind:ref={content}
+			style={layerStyle(layer)}
+			inert={!open}
+			class="animate-sheet-in data-[state=closed]:animate-sheet-out fixed inset-0 z-[900] flex items-center justify-center p-4"
+		>
+			<!-- Drawn as its child, so that bits-ui lifts its lock on the page as the dialog starts to close, not once its
+			     card has gone; what it says is held as it was while it leaves (lib/motion.ts). -->
+			{#snippet child({ props })}
+				<div {...props}>
+					<div class="{FLOATING_CARD} text-duvet-ink flex w-full max-w-md flex-col gap-3 rounded-3xl p-[15px]">
+						{#if open}
+							<div class="contents" out:held>
+								<div class="flex items-start justify-between gap-4">
+									<div class="min-w-0">
+										<Dialog.Title class="font-serif-lg text-[21px] leading-[1.2] font-normal tracking-[-0.01em]"
+											>{t("storage_move_title", { count: files.length })}</Dialog.Title
+										>
+										<Dialog.Description class="text-duvet-ink2 mt-1 truncate text-[13px]">
 											{source
-												? t("storage_move_skipped", {
+												? t("storage_move_from", {
 														from: source.isBucket ? "named" : "default",
-														count: room.skipped,
-														limit,
 														name: source.name,
+														size: formatFileSize(totalBytes),
 													})
-												: t("storage_move_skipped_unknown_source", { count: room.skipped, limit })}
-										</p>
+												: t("storage_move_from_unknown", { size: formatFileSize(totalBytes) })}
+										</Dialog.Description>
+									</div>
+									<Dialog.Close class={iconButtonClass()} aria-label={t("storage_close")} disabled={starting}>
+										<XIcon class="size-4" />
+									</Dialog.Close>
+								</div>
+
+								<div class="flex flex-col gap-4">
+									{#if targets.length === 0}
+										<p class="text-duvet-ink2 text-sm">{t("storage_move_no_target")}</p>
+									{:else}
+										<div>
+											<label for="move-target" class="text-duvet-ink2 mb-1.5 block text-[13px] font-medium"
+												>{t("storage_move_to_label")}</label
+											>
+											<select
+												id="move-target"
+												bind:value={targetId}
+												disabled={starting}
+												class="{SELECT} h-[38px]! w-full max-w-none!"
+											>
+												{#each targets as choice (choice.id)}
+													<option value={choice.id}
+														>{choice.active
+															? t("storage_move_target_active", { name: choice.name })
+															: choice.name}</option
+													>
+												{/each}
+											</select>
+											{#if target && room}
+												<div class="mt-1.5 space-y-1 text-xs">
+													{#if room.files === 0}
+														<p class="text-duvet-danger">
+															{t("storage_move_none_fit", {
+																to: target.isBucket ? "named" : "default",
+																name: target.name,
+																limit: formatFileSize(target.fileLimit ?? 0),
+															})}
+														</p>
+													{:else if room.free === null}
+														<p class="text-duvet-ink2">
+															{t("storage_move_size_no_limit", { size: formatFileSize(room.bytes) })}
+														</p>
+													{:else if room.fits}
+														<p class="text-duvet-ink2">
+															{t("storage_move_size_free", {
+																size: formatFileSize(room.bytes),
+																free: formatFileSize(room.free),
+															})}
+														</p>
+													{:else}
+														<p class="text-duvet-danger">
+															{t("storage_move_size_too_big", {
+																size: formatFileSize(room.bytes),
+																free: formatFileSize(room.free),
+															})}
+														</p>
+													{/if}
+													{#if room.skipped > 0 && room.files > 0}
+														{@const limit = formatFileSize(target.fileLimit ?? 0)}
+														<p class="text-duvet-warn/90">
+															{source
+																? t("storage_move_skipped", {
+																		from: source.isBucket ? "named" : "default",
+																		count: room.skipped,
+																		limit,
+																		name: source.name,
+																	})
+																: t("storage_move_skipped_unknown_source", { count: room.skipped, limit })}
+														</p>
+													{/if}
+												</div>
+											{/if}
+										</div>
+
+										{#if source?.isBucket}
+											<label class="flex cursor-pointer items-start gap-2">
+												<input
+													type="checkbox"
+													bind:checked={keepSource}
+													disabled={starting}
+													class="{CHECKBOX} mt-0.5"
+												/>
+												<span class="text-duvet-ink text-xs">
+													{t("storage_move_keep_originals", { name: source.name })}
+													<span class="text-duvet-ink2 block">{t("storage_move_keep_originals_note")}</span>
+												</span>
+											</label>
+										{/if}
+
+										{#if target && !target.active}
+											<label class="flex cursor-pointer items-start gap-2">
+												<input
+													type="checkbox"
+													bind:checked={makeActive}
+													disabled={starting}
+													class="{CHECKBOX} mt-0.5"
+												/>
+												<span class="text-duvet-ink text-xs">
+													{t("storage_move_make_active", {
+														to: target.isBucket ? "named" : "default",
+														name: target.name,
+													})}
+													<span class="text-duvet-ink2 block">{t("storage_move_make_active_note")}</span>
+												</span>
+											</label>
+										{/if}
+
+										{#if source?.isBucket}
+											<p class="text-duvet-ink2 text-[11px]">
+												{t("storage_move_egress_note", { name: source.name })}
+											</p>
+										{/if}
+									{/if}
+
+									{#if error}
+										<p class={calloutClass("danger")} role="alert">{error}</p>
 									{/if}
 								</div>
-							{/if}
-						</div>
 
-						{#if source?.isBucket}
-							<label class="flex cursor-pointer items-start gap-2">
-								<input type="checkbox" bind:checked={keepSource} disabled={starting} class="{CHECKBOX} mt-0.5" />
-								<span class="text-duvet-ink text-xs">
-									{t("storage_move_keep_originals", { name: source.name })}
-									<span class="text-duvet-ink2 block">{t("storage_move_keep_originals_note")}</span>
-								</span>
-							</label>
+								<div class="mt-1 flex justify-end gap-2">
+									<Dialog.Close class={buttonClass("quiet")} disabled={starting}>{t("storage_cancel")}</Dialog.Close>
+									{#if targets.length > 0}
+										<button class="{buttonClass()} min-w-24" disabled={!canStart || starting} onclick={start}>
+											{#if starting}
+												<span class="size-3.5 animate-spin rounded-full border-2 border-current/30 border-t-current"
+												></span>
+												{t("storage_move_starting")}
+											{:else}
+												{t("storage_move_button", { count: room?.files ?? 0 })}
+											{/if}
+										</button>
+									{/if}
+								</div>
+							</div>
 						{/if}
-
-						{#if target && !target.active}
-							<label class="flex cursor-pointer items-start gap-2">
-								<input type="checkbox" bind:checked={makeActive} disabled={starting} class="{CHECKBOX} mt-0.5" />
-								<span class="text-duvet-ink text-xs">
-									{t("storage_move_make_active", { to: target.isBucket ? "named" : "default", name: target.name })}
-									<span class="text-duvet-ink2 block">{t("storage_move_make_active_note")}</span>
-								</span>
-							</label>
-						{/if}
-
-						{#if source?.isBucket}
-							<p class="text-duvet-ink2 text-[11px]">
-								{t("storage_move_egress_note", { name: source.name })}
-							</p>
-						{/if}
-					{/if}
-
-					{#if error}
-						<p class={calloutClass("danger")} role="alert">{error}</p>
-					{/if}
+					</div>
 				</div>
-
-				<div class="mt-1 flex justify-end gap-2">
-					<Dialog.Close class={buttonClass("quiet")} disabled={starting}>{t("storage_cancel")}</Dialog.Close>
-					{#if targets.length > 0}
-						<button class="{buttonClass()} min-w-24" disabled={!canStart || starting} onclick={start}>
-							{#if starting}
-								<span class="size-3.5 animate-spin rounded-full border-2 border-current/30 border-t-current"></span>
-								{t("storage_move_starting")}
-							{:else}
-								{t("storage_move_button", { count: room?.files ?? 0 })}
-							{/if}
-						</button>
-					{/if}
-				</div>
-			</div>
+			{/snippet}
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>

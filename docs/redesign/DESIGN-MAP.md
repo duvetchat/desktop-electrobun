@@ -405,7 +405,7 @@ Shadows written in place:
 - A toast lasts 2.2 s.
 - An open chat is marked read 1.4 s after it's shown.
 
-**There is no exit motion.** Popovers, menus, sheets, notices and windows vanish at once. theme.dart has `panelOut` 250 ms on `decelerate` (§9).
+**There is no exit motion** in the prototype: popovers, menus, sheets, notices and windows vanish at once. theme.dart has `panelOut` 250 ms on `decelerate` (§9). The app has them leave as the mirror of their arrival (#822), in less time and accelerating away: app.css's `--animate-*-out` for bits-ui's panels, an `out:` transition for what Svelte draws.
 
 **Reduced motion.** `@media (prefers-reduced-motion: reduce)` cuts every animation and transition to .01 ms and one iteration, and shows Prism's light at once. Appearance in Settings has a "Reduce motion: System · On" control that does nothing in the prototype. The app follows the OS through CSS today; keep that.
 

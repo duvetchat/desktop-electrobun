@@ -319,5 +319,6 @@ describe.skipIf(process.platform !== "darwin")("macOS's signing, on macOS", () =
 		for (const key of Object.keys({ ...ELECTROBUN_ENTITLEMENTS, ...config.build.mac.entitlements })) {
 			expect(granted.stdout + granted.stderr).toContain(key);
 		}
-	});
+		// Real compilers and codesign on a shared runner: 1 s most runs, past Bun's 5 s on a slow one (#831).
+	}, 60_000);
 });

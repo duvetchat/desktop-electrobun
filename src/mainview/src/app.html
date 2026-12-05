@@ -20,6 +20,9 @@
         const pick = localStorage.getItem("duvet.theme.v1");
         const systemLight = !!window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
         if (pick === "light" || (pick !== "dark" && systemLight)) document.documentElement.classList.add("duvet-light");
+        // Reduced motion (lib/motion.ts), when picked other than System, which app.css's motion variants read first.
+        const motion = localStorage.getItem("duvet.motion.v1");
+        if (motion === "reduce" || motion === "full") document.documentElement.classList.add("duvet-" + motion + "-motion");
       } catch {}
 
       const path = window.location.pathname;

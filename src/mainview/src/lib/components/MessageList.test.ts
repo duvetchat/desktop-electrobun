@@ -211,8 +211,10 @@ test("a row's reaction picker mounts its portal only while it's open", () => {
 	const guarded = list.match(/\{#if reactingMessageId === message\.id\}\s*<Popover\.Portal>/g) ?? [];
 	expect(guarded).toHaveLength(1);
 	expect(list.match(/<Popover\.Portal>/g)).toHaveLength(1);
-	// And so does its More menu's: left mounted, scrolling a long chat with the pointer over it kept 75 MB of menus (#357).
-	expect(list.match(/\{#if moreMenuFor === message\.id\}\s*<DropdownMenu\.Portal>/g)).toHaveLength(1);
+	// And so does its More menu's, and while it leaves (#822): left mounted, scrolling a long chat with the pointer over
+	// it kept 75 MB of menus (#357).
+	expect(list.match(/\{#if moreMenuShown === message\.id\}\s*<DropdownMenu\.Portal>/g)).toHaveLength(1);
+	expect(list).toContain("const moreMenuShown = $derived(moreMenuFor ?? moreMenuHold?.dataset.message ?? null);");
 	expect(list.match(/<DropdownMenu\.Portal>/g)).toHaveLength(1);
 });
 
@@ -286,10 +288,10 @@ describe("a row's action toolbar", () => {
 		const list = source("MessageList.svelte");
 		expect(list).toContain("onmouseover={hoverRow}");
 		expect(list).toContain("hoveredMessageId = row?.dataset.messageId ?? null;");
-		// Also while its More menu is open, and on the row the keyboard's focus is in. One condition (barShown), which each
-		// layout's row asks: bubbles and flat rows.
+		// Also while its More menu is open or leaving (#822), and on the row the keyboard's focus is in. One condition
+		// (barShown), which each layout's row asks: bubbles and flat rows.
 		expect(list).toMatch(
-			/\{@const barShown =\s*\(hoveredMessageId === message\.id \|\|\s*focusedMessageId === message\.id \|\|\s*reactingMessageId === message\.id \|\|\s*moreMenuFor === message\.id\) &&\s*!isPending &&/,
+			/\{@const barShown =\s*\(hoveredMessageId === message\.id \|\|\s*focusedMessageId === message\.id \|\|\s*reactingMessageId === message\.id \|\|\s*moreMenuShown === message\.id\) &&\s*!isPending &&/,
 		);
 		expect(list.match(/\{:else if barShown\}\s*\{@render hoverBar\(/g)).toHaveLength(2);
 		expect(list).not.toContain("hidden group-hover:flex");

@@ -57,9 +57,11 @@
 	} = $props();
 
 	let showPermissions = $state(false);
-	// Whether it's open, as its owner says (open) or as its trigger opens and closes it: its portal mounts only then, as
-	// bits-ui's Portal mounts what it holds as it's created, open or not, under every author and member row (#319).
+	// Whether it's open, as its owner says (open) or as its trigger opens and closes it: its portal mounts only then, and
+	// while its card leaves (#822), as bits-ui's Portal mounts what it holds as it's created, open or not, under every
+	// author and member row (#319). bits-ui takes the card away once its exit has ended.
 	let shown = $derived(open);
+	let card = $state<HTMLElement | null>(null);
 	let friendRequestState = $state<Record<string, "idle" | "loading" | "sent" | "error">>({});
 	let togglingRoles = $state<Record<string, boolean>>({});
 
@@ -223,8 +225,11 @@
 	{open}
 	onOpenChange={(o) => {
 		shown = o;
-		if (!o) showPermissions = false;
 		onOpenChange(o);
+	}}
+	onOpenChangeComplete={(o) => {
+		// Once its card has gone, not as it leaves: the card keeps its look to the end.
+		if (!o) showPermissions = false;
 	}}
 >
 	<!-- A trigger says whose row it is, which a list's one right-click menu reads (MemberList, #423). -->
@@ -233,14 +238,16 @@
 			{@render children()}
 		</Popover.Trigger>
 	{/if}
-	{#if shown}
+	{#if shown || card}
 		<Popover.Portal>
 			<!-- Beside an anchor the focus isn't handed back as it closes: a press on a mention's chip focused the text around it,
 			     a whole message or search result, and a focus there would scroll it into view, ring it, and have Enter edit it. -->
-			<!-- In front of what it opened from, the members popover too (lib/overlay-layers.ts). -->
-			<OverlayLayer>
+			<!-- In front of what it opened from, the members popover too (lib/overlay-layers.ts). Leaving, it takes no
+			     presses: the page under it has them at once (#822). -->
+			<OverlayLayer inert={!shown}>
 				{#snippet children()}
 					<Popover.Content
+						bind:ref={card}
 						customAnchor={anchor}
 						onCloseAutoFocus={(e) => {
 							if (anchor) e.preventDefault();
@@ -251,19 +258,22 @@
 						collisionPadding={10}
 						role="dialog"
 						aria-label={t("people_profile_label", { name: member.username })}
-						class="{FLOATING_CARD} animate-float-in rounded-card text-duvet-ink z-[1001] w-80 origin-(--bits-floating-transform-origin) outline-none"
+						class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out rounded-card text-duvet-ink z-[1001] w-80 origin-(--bits-floating-transform-origin) outline-none"
 					>
 						{@const visibleRoles = member.roles.filter((role) => role.id !== spaceId)}
 						<!-- The banner, 5:2 as it's cropped (600×240). It grows a little past the card on hover; nothing clips it, so its
 						     corners are its own, and what's below clips itself. It covers the card's edge, 1 px out on three sides, as it
 						     did when that edge was a shadow under it. The avatar comes later and covers its lower left, so it fades out
-						     while the banner (peer/banner) is hovered. -->
+						     while the banner (peer/banner) is hovered. A picture rather than a background, so that one that moves keeps
+						     still with reduced motion (lib/still-images.ts). -->
 						<div
-							class="peer/banner -mx-px -mt-px aspect-[5/2] rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
-							style={member.banner_url
-								? `background-image: url('${member.banner_url}'); background-size: cover; background-position: center;`
-								: getMemberBannerStyle(member)}
-						></div>
+							class="peer/banner -mx-px -mt-px aspect-[5/2] overflow-hidden rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
+							style={member.banner_url ? undefined : getMemberBannerStyle(member)}
+						>
+							{#if member.banner_url}
+								<img src={member.banner_url} alt="" class="size-full object-cover" draggable="false" />
+							{/if}
+						</div>
 
 						<div class="relative px-[15px] pb-[15px]">
 							<!-- The avatar, with its status dot: it fades out while the banner before this section is hovered, over the

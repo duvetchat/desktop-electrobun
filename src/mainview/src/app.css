@@ -4,6 +4,30 @@
 @import "tailwindcss";
 @plugin "tailwindcss-animate";
 
+/* Reduced motion as Appearance picks it (#821, lib/motion.ts): a class on <html>, which app.html's script sets before
+   anything paints, and the system's setting only while the pick is System, which sets neither class. Tailwind's own
+   motion-reduce: and motion-safe: give way to these, and so does every rule below that moves something. */
+@custom-variant motion-reduce {
+	&:where(.duvet-reduce-motion, .duvet-reduce-motion *) {
+		@slot;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		&:not(:where(.duvet-full-motion, .duvet-full-motion *)) {
+			@slot;
+		}
+	}
+}
+@custom-variant motion-safe {
+	&:where(.duvet-full-motion, .duvet-full-motion *) {
+		@slot;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		&:not(:where(.duvet-reduce-motion, .duvet-reduce-motion *)) {
+			@slot;
+		}
+	}
+}
+
 /* Duvet's palette (docs/redesign/DESIGN-MAP.md §1, from mobile's theme.dart): dark here, the light values in
    .duvet-light, which app.html's script puts on <html> before anything paints (lib/theme.ts). The names are the app's
    own where it had one; the prototype's name is noted where it differs. */
@@ -521,8 +545,8 @@
 }
 
 /* The redesign's motion (docs/redesign/DESIGN-MAP.md §1.10, theme.dart's curves): what arrives overshoots, what settles
-   decelerates, and nothing has an exit. Not inline, unlike the theme above: each is a variable, so that reduced motion
-   can turn them all off below, whichever component names them. */
+   decelerates, and what leaves accelerates away (#822). Not inline, unlike the theme above: each is a variable, so that
+   reduced motion can turn them all off below, whichever component names them. */
 @theme {
 	/* The app's own from before the redesign: the typing dots, a ringing avatar's pulse, the sign-in pages' drift and
 	   bits-ui's. Their keyframes are in the theme block above. */
@@ -564,6 +588,19 @@
 	--animate-tip-in: fade-in 0.12s ease;
 	/* notices */
 	--animate-notice-in: notice-in 0.45s cubic-bezier(0.34, 1.12, 0.64, 1);
+	/* What leaves (#822): the mirror of what came, in less time and accelerating away, kept at its last frame until
+	   it's gone. bits-ui keeps a closing panel until its animation ends, so each panel names its exit for its closed
+	   state (data-[state=closed]:animate-float-out); what Svelte draws leaves through an out: transition. */
+	/* popovers and menus */
+	--animate-float-out: float-out 0.14s ease-in forwards;
+	/* sheets and dialogs */
+	--animate-sheet-out: sheet-out 0.18s ease-in forwards;
+	/* ⌘K */
+	--animate-pop-out: pop-out 0.14s ease-in forwards;
+	/* scrims, and the image viewer's backdrop: gone before the card they're under */
+	--animate-scrim-out: fade-out 0.15s ease-in forwards;
+	/* tooltips */
+	--animate-tip-out: fade-out 0.1s ease-in forwards;
 	/* a message after a jump to it: a ring, held, then gone */
 	--animate-flash: flash 1.6s cubic-bezier(0.2, 0.9, 0.3, 1);
 	/* typing and ringing dots (delay each 0.15s after the last) */
@@ -647,6 +684,28 @@
 			opacity: 0;
 			translate: 0 -20px;
 			scale: 0.96;
+		}
+	}
+
+	/* The exits start from the panel as it's styled, and end where its arrival started. */
+	@keyframes float-out {
+		to {
+			opacity: 0;
+			transform: scale(0.97);
+		}
+	}
+
+	@keyframes sheet-out {
+		to {
+			opacity: 0;
+			transform: translateY(14px) scale(0.98);
+		}
+	}
+
+	@keyframes pop-out {
+		to {
+			opacity: 0;
+			transform: scale(0.96);
 		}
 	}
 
@@ -738,12 +797,12 @@
 	}
 }
 
-/* Reduced motion, as the system asks: nothing of the above moves. What arrives is simply there, the loops rest (their
-   state shows without them), and Prism's light is lit at once. Transitions are each component's to drop
-   (motion-reduce:transition-none), and a Svelte transition takes its duration from motionMs (lib/motion.ts):
-   lib/motion.test.ts holds every one of them to it. */
-@media (prefers-reduced-motion: reduce) {
-	:root {
+/* Reduced motion, as Appearance picks it or the system asks (the motion-reduce: variant above): nothing of the above
+   moves. What arrives is simply there, the loops rest (their state shows without them), and Prism's light is lit at
+   once. Transitions are each component's to drop (motion-reduce:transition-none), and a Svelte transition takes its
+   duration from motionMs (lib/motion.ts): lib/motion.test.ts holds every one of them to it. */
+:root {
+	@variant motion-reduce {
 		--animate-accordion-down: none;
 		--animate-accordion-up: none;
 		--animate-caret-blink: none;
@@ -774,6 +833,11 @@
 		--animate-scrim-in: none;
 		--animate-tip-in: none;
 		--animate-notice-in: none;
+		--animate-float-out: none;
+		--animate-sheet-out: none;
+		--animate-pop-out: none;
+		--animate-scrim-out: none;
+		--animate-tip-out: none;
 		--animate-flash: none;
 		--animate-dot: none;
 		--animate-ghost-dot: none;
@@ -785,10 +849,12 @@
 		--animate-marquee: none;
 		--animate-prism-arrive: prism-arrive 0.01ms both;
 	}
+}
 
-	/* app.css's own transitions: a code block's Copy button and a spoiler. */
-	.msg-code-copy,
-	.msg-spoiler {
+/* app.css's own transitions: a code block's Copy button and a spoiler. */
+.msg-code-copy,
+.msg-spoiler {
+	@variant motion-reduce {
 		transition: none;
 	}
 }
@@ -878,6 +944,22 @@
 	a {
 		color: var(--duvet-accent-text);
 		text-decoration: underline;
+	}
+
+	/* A picture kept still while motion is reduced (lib/still-images.ts): a canvas before it shows its first frame. The
+	   canvas takes the picture's classes and style, and is laid out as the picture would be, under them: no wider than
+	   what holds it, at the picture's own width and ratio. The picture itself shows, and moves, while the pointer is on
+	   what holds them both, or the keyboard's focus is. */
+	canvas[data-frozen-frame] {
+		max-width: 100%;
+		height: auto;
+		width: var(--frozen-width);
+		aspect-ratio: var(--frozen-ratio);
+	}
+
+	img[data-frozen]:not(:is(:hover, :focus-visible) > *),
+	:is(:hover, :focus-visible) > canvas[data-frozen-frame] {
+		display: none !important;
 	}
 }
 

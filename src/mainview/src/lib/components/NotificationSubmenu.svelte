@@ -48,8 +48,11 @@
 
 	let open = $state(false);
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822): bits-ui takes the panel away once its exit has ended.
+	let panel = $state<HTMLElement | null>(null);
+	const shown = $derived(open || panel !== null);
+	const layer = $derived(shown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -78,9 +81,11 @@
 	     window's edge, 2 px from the menu, its first item level with Notifications. -->
 	<DropdownMenu.Portal>
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!open}>
 				<DropdownMenu.SubContent
+					bind:ref={panel}
 					class="{contentClass} origin-(--bits-floating-transform-origin)"
 					side="right"
 					align="start"

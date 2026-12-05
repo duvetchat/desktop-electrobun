@@ -89,8 +89,8 @@ export function cardIconButtonClass(danger = false): string {
  *  1 px less of it, so what's inside stays where it was. Nothing shows through it (#808: no glass, no backdrop blur). */
 export const FLOATING_CARD = "bg-duvet-card border-duvet-line border shadow-duvet-float";
 
-/** What dims the page under a dialog, a sheet or the quick switcher. */
-export const SCRIM = "bg-duvet-scrim animate-scrim-in fixed inset-0 z-[900]";
+/** What dims the page under a dialog, a sheet or the quick switcher; it fades out as they close (#822). */
+export const SCRIM = "bg-duvet-scrim animate-scrim-in data-[state=closed]:animate-scrim-out fixed inset-0 z-[900]";
 
 // One text field for the whole app (#357, the prototype's `.field > input`): on the card's fill, recessed (the well)
 // inside a hairline border, 11 px corners, 13.5 px text. Focused, the border turns to the accent inside a 3 px tint; a
@@ -137,8 +137,8 @@ export function pillClass(picked = false): string {
 	);
 }
 
-/** A menu's panel: the floating card, 224 to 320 wide. */
-export const MENU_PANEL = `${FLOATING_CARD} z-[1000] min-w-56 max-w-80 rounded-panel p-[5px] outline-none animate-float-in`;
+/** A menu's panel: the floating card, 224 to 320 wide, which floats in and out (#822). */
+export const MENU_PANEL = `${FLOATING_CARD} z-[1000] min-w-56 max-w-80 rounded-panel p-[5px] outline-none animate-float-in data-[state=closed]:animate-float-out`;
 
 /** A menu item's classes; the one under the pointer or the keys, and an open submenu's, take the accent tint. */
 export function menuItemClass(danger = false): string {

@@ -142,8 +142,11 @@
 		options[to]?.focus();
 	}
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822): bits-ui takes the panel away once its exit has ended.
+	let panel = $state<HTMLElement | null>(null);
+	const drawn = $derived(open || panel !== null);
+	const layer = $derived(drawn ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -153,11 +156,12 @@
 <Popover.Root
 	bind:open
 	onOpenChange={(o) => {
+		// The search starts empty as it opens, not as it closes, so the leaving panel keeps its list (#822).
 		if (o) {
 			openedWith = [...chosen];
+			query = "";
 			return;
 		}
-		query = "";
 		if (max > 1 && !sameChoice(chosen, openedWith) && chosen.length >= min) submit();
 	}}
 >
@@ -194,14 +198,16 @@
 	</Popover.Trigger>
 	<Popover.Portal>
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!open}>
 				<Popover.Content
+					bind:ref={panel}
 					side="bottom"
 					align="start"
 					sideOffset={6}
 					collisionPadding={10}
-					class="{FLOATING_CARD} animate-float-in text-duvet-ink rounded-panel z-[1000] flex max-h-80 w-(--bits-popover-anchor-width) min-w-56 origin-(--bits-floating-transform-origin) flex-col overflow-hidden outline-none"
+					class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out text-duvet-ink rounded-panel z-[1000] flex max-h-80 w-(--bits-popover-anchor-width) min-w-56 origin-(--bits-floating-transform-origin) flex-col overflow-hidden outline-none"
 				>
 					{#if searchable}
 						<input

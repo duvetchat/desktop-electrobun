@@ -421,7 +421,10 @@ describe("the floating panels' recipes", () => {
 		for (const name of ["Menu", "ContextMenu", "MenuSub", "Popover"]) {
 			// A context menu over what floats above every overlay (the call card, the notices) goes above it too (#445).
 			expect(source(name), name).toMatch(/style=\{layerStyle\((?:layer|Math\.max\(layer, above \+ 1\))\)\}/);
-			expect(source(name), name).toMatch(/const layer = \$derived\(open \? claimLayer\(\) : 0\);/);
+			// Claimed as it opens and kept while its panel leaves (#822).
+			expect(source(name), name).toMatch(
+				/const shown = \$derived\(open \|\| (?:panel|hold) !== null\);\s*const layer = \$derived\(shown \? claimLayer\(\) : 0\);/,
+			);
 		}
 	});
 

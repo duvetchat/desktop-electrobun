@@ -12,6 +12,7 @@
 	import { MESSAGE_CARD, MESSAGE_CARD_ACTION } from "$lib/message-styles";
 	import type { Attachment } from "$lib/types";
 	import type { MessageLink } from "$lib/urls";
+	import { typeMayMove } from "$lib/still-images";
 
 	// A conversation's file as a message draws it (PLAN-E2E-CLIENTES.md, «Adjuntos»): its thumbnail first, the file
 	// downloaded from its signed URL and opened by this device's core (lib/e2e/decrypted-files.svelte.ts), then drawn in
@@ -181,6 +182,7 @@
 			src={ready.url}
 			alt={file.name}
 			data-decrypted
+			data-static={typeMayMove(ready.type) ? undefined : ""}
 			class="relative size-full transition-transform duration-[350ms] group-hover/tile:scale-[1.03] motion-reduce:transition-none {fit}"
 			onerror={() => (undrawable = true)}
 		/>

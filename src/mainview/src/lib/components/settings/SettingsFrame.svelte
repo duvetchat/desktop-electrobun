@@ -7,6 +7,7 @@
 	import { countBadgeClass, iconButtonClass } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 	import { formatNumber } from "$lib/i18n/format";
+	import { held } from "$lib/motion";
 	import { filterNav, navItemClass, navLabel, NAV_TILE, type SettingsNavGroup } from "./recipes";
 
 	// The chassis of Settings and of a Space's settings (#357, DESIGN-MAP.md S-47, S-58): a side panel that lists the
@@ -151,15 +152,31 @@
 {#if mode === "sheet"}
 	<Dialog.Root bind:open>
 		<Dialog.Portal>
-			<Dialog.Overlay class="bg-duvet-scrim animate-scrim-in fixed inset-0 z-500" />
+			<!-- Leaving, the scrim and the sheet take no presses: the page under them has them at once (#822). -->
+			<Dialog.Overlay
+				inert={!open}
+				class="bg-duvet-scrim animate-scrim-in data-[state=closed]:animate-scrim-out fixed inset-0 z-500"
+			/>
 			<!-- No edge: the side panel and the page fill it to its rounded corners, which covered the 1 px inner edge it had
 			     when that edge was a shadow, so a border would show a line that never showed. -->
 			<Dialog.Content
+				inert={!open}
 				aria-label={name}
-				class="text-duvet-ink shadow-duvet-float animate-sheet-in fixed top-1/2 left-1/2 z-501 flex h-[min(760px,calc(100%-48px))] w-[min(1040px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl outline-none"
+				class="text-duvet-ink shadow-duvet-float animate-sheet-in data-[state=closed]:animate-sheet-out fixed top-1/2 left-1/2 z-501 flex h-[min(760px,calc(100%-48px))] w-[min(1040px,calc(100%-48px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl outline-none"
 			>
-				{@render side()}
-				{@render page()}
+				<!-- Drawn as its child, so that bits-ui lifts its lock on the page as it starts to close, not once it has gone
+				     (#822); what it shows is held as it was while it leaves (lib/motion.ts): a close sets some of it back (a
+				     room's settings to their first section, a role being edited), which the leaving sheet would show. -->
+				{#snippet child({ props })}
+					<div {...props}>
+						{#if open}
+							<div class="contents" out:held>
+								{@render side()}
+								{@render page()}
+							</div>
+						{/if}
+					</div>
+				{/snippet}
 			</Dialog.Content>
 		</Dialog.Portal>
 	</Dialog.Root>
