@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tags } from "./server-render";
+import { drawnBorder, drawnWidth, tags } from "./server-render";
 
 const { default: StatusDot } = await import("./StatusDot.svelte");
 const card = readFileSync(join(import.meta.dir, "MemberProfileCard.svelte"), "utf8");
@@ -23,7 +23,7 @@ test("the profile card's status dot is a StatusDot of the member's status, sized
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
 		expect.arrayContaining(["bg-duvet-alive", "rounded-full", "aspect-square", "border-current", "text-duvet-bg"]),
 	);
-	expect(drawn!.attributes.style).toBe("width: 27px; border-width: 4px;");
+	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([27, 4, undefined]);
 });
 
 // For a member connected only from the mobile app, a phone takes the dot's place, as wide and in the same ring (#82).
@@ -39,5 +39,5 @@ test("the profile card draws a phone for a member only on mobile", async () => {
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
 		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", "text-duvet-bg"]),
 	);
-	expect(drawn!.attributes.style).toBe("width: 27px; border-width: 4px;");
+	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([27, 4, undefined]);
 });
