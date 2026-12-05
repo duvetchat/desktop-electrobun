@@ -209,7 +209,7 @@
 					aria-label={t("chat_pins_title")}
 					class="{GLASS} animate-float-in text-duvet-ink z-[1000] flex max-h-[min(560px,72vh)] w-[min(360px,calc(100vw-20px))] origin-(--bits-floating-transform-origin) flex-col overflow-hidden rounded-[20px] font-normal outline-none"
 				>
-					<div class="flex shrink-0 items-baseline gap-2 px-4 pt-3.5 pb-1.5">
+					<div class="flex shrink-0 items-baseline gap-2 px-[15px] pt-[13px] pb-1.5">
 						<span class="text-duvet-ink text-[13.5px] font-semibold">{t("chat_pins_title")}</span>
 						{#if pins.length > 0}
 							<span class="text-duvet-ink2 text-xs">{formatNumber(pins.length)}</span>
@@ -219,7 +219,7 @@
 						{#snippet target(props)}
 							<div
 								{...withoutLongPress(props)}
-								class="flex flex-col gap-0.5 overflow-y-auto px-1.5 pb-2"
+								class="flex flex-col gap-0.5 overflow-y-auto px-[5px] pb-[7px]"
 								onclickcapture={(e) => mentionProfile.open(e)}
 								oncontextmenu={(e) => {
 									if (pickMenu(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);

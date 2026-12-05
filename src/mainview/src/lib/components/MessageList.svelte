@@ -1442,7 +1442,7 @@
 									<span class="ml-1 text-[11px] tabular-nums opacity-75">{clockTime(message.created_at)}</span>
 								</p>
 								{#if canDeleteNotices && (hoveredMessageId === message.id || focusedMessageId === message.id)}
-									<div class="{GLASS} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-[3px]">
+									<div class="{GLASS} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-0.5">
 										{@render deleteButton(message)}
 									</div>
 								{/if}
@@ -1653,7 +1653,9 @@
 	>
 		<ArrowDownIcon size={16} />
 		{#if unreadCount > 0}
-			<span class="{countBadgeClass()} absolute -top-1 -right-1" aria-hidden="true">{formatNumber(unreadCount)}</span>
+			<span class="{countBadgeClass()} absolute -top-[5px] -right-[5px]" aria-hidden="true"
+				>{formatNumber(unreadCount)}</span
+			>
 		{/if}
 	</button>
 {/if}
@@ -1838,7 +1840,7 @@
 {#snippet cursorHint(message: Message, mine: boolean, bare: boolean)}
 	{#if keyboard.cursor === message.id && !bare}
 		<span
-			class="{GLASS} text-duvet-ink2 pointer-events-none absolute right-3 -bottom-3 z-10 flex items-center gap-2 rounded-lg px-2 py-0.5 text-[11px] font-medium"
+			class="{GLASS} text-duvet-ink2 pointer-events-none absolute right-3 -bottom-3 z-10 flex items-center gap-2 rounded-lg px-[7px] py-px text-[11px] font-medium"
 			aria-hidden="true"
 		>
 			<span><Rich key="chat_cursor_reply" values={{ key: "r" }} tags={{ kbd: hintKey }} /></span>
@@ -1853,7 +1855,7 @@
 {#snippet failedBar(message: Message, mine: boolean)}
 	<div
 		use:fitBar
-		class="{GLASS} pointer-events-auto absolute z-10 flex items-center gap-px rounded-xl p-[3px] whitespace-nowrap {flat
+		class="{GLASS} pointer-events-auto absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
 			? '-top-4 right-3.5'
 			: mine
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'
@@ -1881,7 +1883,7 @@
 {#snippet hoverBar(message: Message, mine: boolean, time: string | null)}
 	<div
 		use:fitBar
-		class="{GLASS} animate-tip-in absolute z-10 flex items-center gap-px rounded-xl p-[3px] whitespace-nowrap {flat
+		class="{GLASS} animate-tip-in absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
 			? '-top-4 right-3.5'
 			: mine
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 flex-row-reverse data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'

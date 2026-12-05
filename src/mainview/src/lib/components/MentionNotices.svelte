@@ -79,7 +79,7 @@
 								<Notice class="group/notice" data-notice={notice.id}>
 									<button
 										type="button"
-										class="focus-override flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-[18px] py-3 pr-1 pl-3.5 text-left outline-none focus-visible:shadow-[0_0_0_2px_var(--duvet-accent)]"
+										class="focus-override flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-[17px] py-[11px] pr-1 pl-[13px] text-left outline-none focus-visible:shadow-[0_0_0_2px_var(--duvet-accent)]"
 										onclick={() => open(notice)}
 									>
 										<span class="shrink-0">
@@ -124,7 +124,7 @@
 									<!-- Out of sight until the notice is under the pointer, or the button itself has the focus. -->
 									<button
 										type="button"
-										class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink m-2.5 grid size-6 shrink-0 place-items-center rounded-lg opacity-0 transition-opacity group-hover/notice:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
+										class="text-duvet-ink2 hover:bg-duvet-hover hover:text-duvet-ink m-[9px] grid size-6 shrink-0 place-items-center rounded-lg opacity-0 transition-opacity group-hover/notice:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
 										aria-label={t("chat_mention_notice_dismiss")}
 										onclick={() => dismissMentionNotice(notice.id)}
 									>

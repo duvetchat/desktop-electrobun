@@ -92,7 +92,7 @@
 		{#snippet target(props)}
 			<div
 				{...withoutLongPress(props)}
-				class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-2"
+				class="min-h-0 flex-1 overflow-y-auto px-[7px] pt-0.5 pb-[7px]"
 				oncontextmenu={(e) => {
 					if (pickSticker(e)) (props.oncontextmenu as ((e: MouseEvent) => void) | undefined)?.(e);
 				}}

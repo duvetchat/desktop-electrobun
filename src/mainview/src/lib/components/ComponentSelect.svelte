@@ -163,7 +163,7 @@
 >
 	<Popover.Trigger
 		disabled={c.disabled || waiting}
-		class="bg-duvet-card shadow-duvet-well rounded-control flex min-h-[38px] w-full max-w-100 items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-shadow duration-[120ms] outline-none focus-visible:shadow-[0_0_0_4px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)] disabled:pointer-events-none disabled:opacity-45 data-[state=open]:shadow-[0_0_0_4px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)] motion-reduce:transition-none"
+		class="bg-duvet-card shadow-duvet-well rounded-control focus-visible:border-duvet-accent data-[state=open]:border-duvet-accent flex min-h-[38px] w-full max-w-100 items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-shadow duration-[120ms] outline-none focus-visible:border focus-visible:px-[11px] focus-visible:py-[5px] focus-visible:shadow-[0_0_0_3px_var(--duvet-accent-tint)] disabled:pointer-events-none disabled:opacity-45 data-[state=open]:border data-[state=open]:px-[11px] data-[state=open]:py-[5px] data-[state=open]:shadow-[0_0_0_3px_var(--duvet-accent-tint)] motion-reduce:transition-none"
 	>
 		<span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
 			{#if chosenChoices.length === 0}
@@ -213,12 +213,12 @@
 								e.preventDefault();
 								optionsEl?.querySelector<HTMLElement>('[role="option"]:not(:disabled)')?.focus();
 							}}
-							class="bg-duvet-field text-duvet-ink placeholder:text-duvet-ink2 focus-override rounded-tile m-1.5 mb-0 h-8 shrink-0 px-2.5 text-[13px] outline-none focus:shadow-[0_0_0_3px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)]"
+							class="bg-duvet-field text-duvet-ink placeholder:text-duvet-ink2 focus-override rounded-tile focus:border-duvet-accent m-[5px] mb-0 h-8 shrink-0 border border-transparent px-[9px] text-[13px] outline-none focus:shadow-[0_0_0_2px_var(--duvet-accent-tint)]"
 						/>
 					{/if}
 					<div
 						bind:this={optionsEl}
-						class="overflow-y-auto p-1.5"
+						class="overflow-y-auto px-[5px] pb-[5px] {searchable ? 'pt-1.5' : 'pt-[5px]'}"
 						role="listbox"
 						aria-label={c.placeholder || t("chat_select_options")}
 						aria-multiselectable={max > 1}
@@ -246,7 +246,7 @@
 									<span
 										class="grid size-4 shrink-0 place-items-center rounded-[5px] {isChosen
 											? 'bg-duvet-accent'
-											: 'bg-duvet-secondary-fill shadow-[inset_0_0_0_1px_var(--duvet-line)]'}"
+											: 'bg-duvet-secondary-fill border-duvet-line border'}"
 									>
 										{#if isChosen}
 											<CheckIcon class="text-duvet-on-accent size-3" />

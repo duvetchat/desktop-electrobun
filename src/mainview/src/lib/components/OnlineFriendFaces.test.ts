@@ -28,7 +28,7 @@ test("each face keeps its presence in the corner, and its cloud is portalled out
 		"<Tooltip.Portal>",
 		"<Tooltip.Content",
 		'side="top"',
-		"sideOffset={10}",
+		"sideOffset={9}",
 		"collisionPadding={8}",
 		"z-[3000]",
 		"<Avatar {size} status={friend.status} mobileOnly={friend.mobileOnly} {ring}>",
@@ -45,9 +45,9 @@ test("each face keeps its presence in the corner, and its cloud is portalled out
 		"Tooltip.Arrow",
 		"bg-duvet-pill",
 		"shadow-duvet-float",
-		"ring-duvet-line",
-		"ring-1",
-		"max-w-48",
+		"border-duvet-line",
+		"border bg-clip-padding",
+		"max-w-[194px]",
 	])
 		expect(faces, part).toContain(part);
 });
