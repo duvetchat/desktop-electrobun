@@ -2,23 +2,18 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { statusDotClass } from "$lib/status";
-import { tags, type Tag } from "./server-render";
+import { drawnBorder, drawnWidth, tags, type Tag } from "./server-render";
+import { PRESENCE_DOTS, PRESENCE_DOTS_ALONE, type PresenceAvatar } from "./ui/recipes";
 
 const { default: StatusDot } = await import("./StatusDot.svelte");
+const { default: Avatar } = await import("./ui/Avatar.svelte");
 
 const classes = (tag: Tag) => tag.attributes.class!.split(/\s+/);
-const styles = (tag: Tag) =>
-	Object.fromEntries(
-		(tag.attributes.style ?? "")
-			.split(";")
-			.map((declaration) => declaration.split(":").map((part) => part.trim()))
-			.filter(([name]) => name),
-	);
 // As the members column places and rings it, on its 35 px avatar.
 const placed = "text-duvet-bg absolute -right-0.5 -bottom-0.5";
 
-// #773: an avatar's dot has the size and the ring every avatar of that size gives it (presenceSize, presenceRing), so
-// the members column's is the profile row's: 12 px across, its 2 px ring a border inside, 8 px of colour.
+// #773: an avatar's dot has the size and the ring every avatar of that size gives it (PRESENCE_DOTS): the members
+// list's is 14 px across, its 2 px ring a border inside, 10 px of colour.
 test("draws a round dot in the status's colour, sized and ringed for its avatar in the class's text colour", async () => {
 	const [dot, ...rest] = await tags(StatusDot, { status: "online", avatar: 35, class: placed });
 	expect(dot!.name).toBe("span");
@@ -33,24 +28,26 @@ test("draws a round dot in the status's colour, sized and ringed for its avatar 
 			...placed.split(" "),
 		]),
 	);
-	expect(styles(dot!)).toMatchObject({ width: "12px", "border-width": "2px" });
+	expect([drawnWidth(dot), drawnBorder(dot)]).toEqual([14, 2]);
 });
 
 test("a larger avatar's dot is larger, its ring too", async () => {
 	const [dot] = await tags(StatusDot, { status: "online", avatar: 80, class: placed });
-	expect(styles(dot!)).toMatchObject({ width: "27px", "border-width": "4px" });
+	expect([drawnWidth(dot), drawnBorder(dot)]).toEqual([27, 4]);
 });
 
-// Beside a status's name (the status menu, a DM's header), with no avatar to cut a ring out of.
-test("alone, it is the 8 px dot, with no ring", async () => {
+// Beside a status's name, with no avatar to cut a ring out of: a DM's header's, and the status menu's (#773).
+test("alone, it has no ring: 8 px in a line, 14 px in the status menu", async () => {
 	const [dot, ...rest] = await tags(StatusDot, { status: "online" });
-	expect(styles(dot!)).toMatchObject({ width: "8px", "border-width": "0px" });
+	expect([drawnWidth(dot), drawnBorder(dot)]).toEqual([8, NaN]);
 	expect(rest).toEqual([]);
+	const [menu] = await tags(StatusDot, { status: "online", alone: "menu" });
+	expect([drawnWidth(menu), drawnBorder(menu)]).toEqual([14, NaN]);
 });
 
 // #773: as the profile row's dot has it, so shape tells do not disturb from online wherever a dot is.
 test("puts the do-not-disturb bar across the dot, in the colour of what's behind it", async () => {
-	for (const avatar of [35, undefined]) {
+	for (const avatar of [35, undefined] as const) {
 		const [dot, bar, ...rest] = await tags(StatusDot, { status: "dnd", avatar, class: placed });
 		expect(classes(dot!)).toEqual(
 			expect.arrayContaining(["rounded-full", "items-center", "justify-center", statusDotClass("dnd")]),
@@ -79,7 +76,7 @@ test("draws a phone in the dot's place for someone only on mobile", async () => 
 	expect(classes(phone!)).toEqual(
 		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", ...placed.split(" ")]),
 	);
-	expect(styles(phone!)).toMatchObject({ width: "12px", "border-width": "2px" });
+	expect([drawnWidth(phone), drawnBorder(phone)]).toEqual([14, 2]);
 	expect(classes(phone!)).not.toContain(statusDotClass("online"));
 	// The phone in the status's colour, with a deeper edge below its screen than above.
 	expect(classes(body!)).toEqual(expect.arrayContaining([statusDotClass("online"), "pt-[20%]", "pb-[45%]"]));
@@ -117,9 +114,9 @@ function filesUnder(dir: string): string[] {
 }
 
 // #773: a dot sized at each call site drifted from the others (the members column's was 6 px of colour, the profile
-// row's 11). None gives one a width or a ring of its own: one on an avatar says the avatar's size, and the rest are the
-// dot that stands alone.
-test("every status dot takes its size from its avatar, or is the dot that stands alone", () => {
+// row's 11). None gives one a width, a ring or a style of its own: one on an avatar says the avatar's size, and the
+// rest stand alone, each taking its size from the table (PRESENCE_DOTS, PRESENCE_DOTS_ALONE).
+test("every status dot takes its size from the table, by its avatar or as a dot alone", () => {
 	const src = join(import.meta.dir, "..", "..");
 	const dots = filesUnder(src)
 		.filter((file) => file.endsWith(".svelte"))
@@ -133,6 +130,33 @@ test("every status dot takes its size from its avatar, or is the dot that stands
 	for (const { file, dot } of dots) {
 		const onAvatar = /\babsolute\b/.test(dot) || file === "lib/components/ui/Avatar.svelte";
 		expect({ file, sized: /\bavatar=\{/.test(dot) }).toEqual({ file, sized: onAvatar });
-		expect({ file, dot }).not.toEqual({ file, dot: expect.stringMatching(/\s(?:w|size|border)-(?:\d|\[)/) });
+		expect({ file, dot }).not.toEqual({ file, dot: expect.stringMatching(/\s(?:w|size|border)-(?:\d|\[)|\sstyle=/) });
 	}
+});
+
+// #773: a dot's size is the table's classes, never a style on the element, as the dots had (`width: 12px; border-width:
+// 2px`). No dot has a style, whatever it stands for, nor has what Avatar holds it in, but for its colour: the colour of
+// what's behind the avatar, any CSS colour its caller gives.
+test("no dot has its size in a style, nor has what Avatar holds it in", async () => {
+	const avatars = Object.keys(PRESENCE_DOTS)
+		.map(Number)
+		.filter((size): size is PresenceAvatar => size in PRESENCE_DOTS);
+	const alone = Object.keys(PRESENCE_DOTS_ALONE).filter(
+		(place): place is keyof typeof PRESENCE_DOTS_ALONE => place in PRESENCE_DOTS_ALONE,
+	);
+	for (const status of ["online", "idle", "dnd", "offline"] as const)
+		for (const mobileOnly of [false, true]) {
+			for (const props of [...avatars.map((avatar) => ({ avatar })), ...alone.map((place) => ({ alone: place }))]) {
+				const drawn = await tags(StatusDot, { status, mobileOnly, ...props });
+				expect(drawn.length).toBeGreaterThan(0);
+				for (const tag of drawn) expect({ props, style: tag.attributes.style }).toEqual({ props, style: undefined });
+			}
+			for (const size of avatars) {
+				// After the avatar's frame and its clip: what holds the presence, then the presence.
+				const [holder, ...presence] = (await tags(Avatar, { size, status, mobileOnly })).slice(2);
+				expect({ size, style: holder?.attributes.style }).toEqual({ size, style: "color: var(--duvet-bg);" });
+				expect(presence.length).toBeGreaterThan(0);
+				for (const tag of presence) expect({ size, style: tag.attributes.style }).toEqual({ size, style: undefined });
+			}
+		}
 });

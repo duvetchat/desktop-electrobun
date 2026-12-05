@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render } from "svelte/server";
-import { tags } from "./server-render";
+import { drawnBorder, drawnWidth, tags } from "./server-render";
 import type { MemberOnSidebar } from "$lib/types";
 
 // UserAvatar draws with facehash-sv, whose package names its entry for the "svelte" condition alone, which Bun doesn't read.
@@ -84,14 +84,17 @@ test("on the pane, the list takes the pane's colour; in the popover, the popover
 	for (const cls of inColumn) expect(cls).toContain("bg-duvet-bg");
 });
 
-// #773: a member's dot is the one every 35 px avatar has, the profile row's too: 12 px across with its 2 px ring, 8 of
-// them colour (it was 10 across, 6 of colour, too small beside the rest).
-test("a member's status dot is 12 px across, ringed 2 px", async () => {
-	const dots = (await tags(MemberList, { members: crew, channelId: "group-1" })).filter((tag) =>
-		(tag.attributes.class ?? "").includes("absolute -right-0.5 -bottom-0.5"),
-	);
-	expect(dots).toHaveLength(crew.length);
-	for (const dot of dots) expect(dot.attributes.style).toBe("width: 12px; border-width: 2px;");
+// #773: a member's dot is the one every 35 px avatar has: 14 px across with its 2 px ring, 10 of them colour (it was
+// 10 across, 6 of colour, then 12, 8 of colour), in the members column and its popover alike.
+test("a member's status dot is 14 px across, ringed 2 px", async () => {
+	for (const surface of ["pane", "popover"] as const) {
+		const dots = (await tags(MemberList, { members: crew, channelId: "group-1", surface })).filter((tag) =>
+			(tag.attributes.class ?? "").includes("absolute -right-0.5 -bottom-0.5"),
+		);
+		expect(dots).toHaveLength(crew.length);
+		for (const dot of dots)
+			expect([drawnWidth(dot), drawnBorder(dot), dot.attributes.style]).toEqual([14, 2, undefined]);
+	}
 });
 
 // What a webview does with it, which a server's render leaves out: the column scrolls on its own, and a Space's members

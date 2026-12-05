@@ -3,7 +3,7 @@
 	import { Gamepad2 as GameIcon, Music as MusicIcon } from "@lucide/svelte";
 	import Avatar from "$lib/components/ui/Avatar.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
-	import { FOCUS_RING } from "$lib/components/ui/recipes";
+	import { FOCUS_RING, type PresenceAvatar } from "$lib/components/ui/recipes";
 	import { formatNumber } from "$lib/i18n/format";
 	import { t } from "$lib/i18n";
 	import type { MemberOnSidebar } from "$lib/types";
@@ -31,7 +31,7 @@
 			activity?: { kind: "listening" | "playing"; text: string } | null;
 		}[];
 		more?: number;
-		size?: number;
+		size?: PresenceAvatar;
 		/** The colour of the halo around a face: what the row sits on. */
 		ring?: string;
 		class?: string;

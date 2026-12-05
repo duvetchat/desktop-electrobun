@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { drawnHeight, tags } from "./server-render";
+import { drawnBorder, drawnHeight, drawnWidth, tags } from "./server-render";
 import { buttonClass } from "./ui/recipes";
 
 const { default: StatusDot } = await import("./StatusDot.svelte");
@@ -24,7 +24,7 @@ test("the profile popover's status dot is a StatusDot of the member's status, si
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
 		expect.arrayContaining(["bg-duvet-alive", "rounded-full", "aspect-square", "border-current", "text-duvet-bg"]),
 	);
-	expect(drawn!.attributes.style).toBe("width: 27px; border-width: 4px;");
+	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([27, 4, undefined]);
 });
 
 // A bot or an app is nobody to befriend: its card has no friend request action at all.
@@ -47,7 +47,7 @@ test("the profile popover draws a phone for a member only on mobile", async () =
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
 		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", "text-duvet-bg"]),
 	);
-	expect(drawn!.attributes.style).toBe("width: 27px; border-width: 4px;");
+	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([27, 4, undefined]);
 });
 
 // #319: bits-ui's Portal mounts what it holds as it's created, open or not, so every message's author and every member
