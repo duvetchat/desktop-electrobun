@@ -1,5 +1,6 @@
-// The accounts signed in on this device (#?): each keeps its own tokens, so Settings can switch between them without
-// asking for a password again. Plain functions over localStorage, so the page and the settings window share them.
+// The accounts signed in on this device (#?): each keeps its own tokens, so Settings and the status menu (#809) can
+// switch between them without asking for a password again. Plain functions over localStorage, so the page and the
+// settings window share them.
 import { keepNextUser, ownSession } from "$lib/e2e/client";
 
 export const ACCOUNTS_KEY = "duvet.accounts.v1";
@@ -121,4 +122,45 @@ export function activateAccount(account: StoredAccount) {
 	else localStorage.removeItem(REFRESH_KEY);
 	// The next page starts a session from now: an old rotation stamp would renew it before its time.
 	localStorage.setItem(REFRESHED_KEY, String(Date.now()));
+}
+
+/** Saves the account in use as it is now (its name, picture and tokens may have changed since it was saved), then gives
+ * back the accounts saved on this device. */
+export function rememberCurrent(user: AccountUser): StoredAccount[] {
+	const account = accountForUser(user);
+	return account ? rememberAccount(account) : readAccounts();
+}
+
+/**
+ * Leaves the account in use for a saved one, from Settings' list or the status menu (#809): the one in use is saved
+ * first with its tokens as they are now (renewed, maybe, since the list was read; once another account is named they're
+ * no longer this page's to read), then the saved one's are the session's, which `reload` loads. Nothing for the one in
+ * use.
+ */
+export function switchToAccount(
+	account: StoredAccount,
+	user: AccountUser | null,
+	reload: () => void | Promise<void>,
+): void {
+	if (account.id === user?.id) return;
+	if (user) rememberCurrent(user);
+	activateAccount(account);
+	void reload();
+}
+
+/** A row of the status menu's account switcher (#809): a saved account, the one in use marked, or Add account. */
+export type AccountSwitcherRow = { kind: "account"; account: StoredAccount; current: boolean } | { kind: "add" };
+
+/** The status menu's account switcher (#809): Add account alone while no account but the one in use is saved on this
+ * device; with others, every saved account, in the order they were added, the one in use marked, then Add account. */
+export function accountSwitcher(
+	accounts: readonly StoredAccount[],
+	currentId: string | undefined,
+): AccountSwitcherRow[] {
+	const add: AccountSwitcherRow = { kind: "add" };
+	if (accounts.every((account) => account.id === currentId)) return [add];
+	return [
+		...accounts.map((account) => ({ kind: "account" as const, account, current: account.id === currentId })),
+		add,
+	];
 }
