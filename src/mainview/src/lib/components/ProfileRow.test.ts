@@ -220,9 +220,9 @@ test("the profile row is 48 px, as tall as the message box's field with one line
 	expect(row).toMatch(/<StatusMenu\s+class="[^"]*\bh-12\b/);
 	expect(row).toContain("<Avatar size={36}");
 	const box = source("ChatInput");
-	// 48 px inside its 1 px border, which it's pulled back by (#800).
+	// 48 px, flush with the bar since #803: no border to pull it back by, as there was since #800.
 	const field = /<!-- The field\.[\s\S]*?-->\s*<div\s+class="([^"]*)"/.exec(box)?.[1]?.split(/\s+/) ?? [];
-	expect(field).toEqual(expect.arrayContaining(["bg-duvet-card", "min-h-[50px]", "border", "-m-px"]));
+	expect(field).toContain("min-h-12");
 	expect(box).toMatch(/contenteditable="true"[^]*?\bpy-\[12\.4px\] text-\[16px\] leading-\[1\.45\]/);
 	expect(box.match(/my-\[7px\] grid size-\[34px\]/g)).toHaveLength(8);
 	expect(box).not.toContain("my-1 grid size-[34px]");
