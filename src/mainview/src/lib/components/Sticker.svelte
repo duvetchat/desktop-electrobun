@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { play } from "$lib/stickers/fun";
+	import { paint, play } from "$lib/stickers/fun";
 	import type { Icon, Palette, Player } from "$lib/stickers/fun";
 	import { duvetPalette } from "$lib/stickers/duvet";
+	import { reducedMotion } from "$lib/motion";
 
 	let {
 		icon,
@@ -35,6 +36,13 @@
 	}
 
 	onMount(() => {
+		// The kit keeps its stickers still for the system's setting alone (fun.ts, kept as it ships): with motion reduced
+		// otherwise (Appearance), each is painted at rest instead, on its still frame, and again as its size changes.
+		if (reducedMotion()) {
+			const sizes = new ResizeObserver(() => paint(canvas, icon, icon.still ?? 0, 1, palette));
+			sizes.observe(canvas);
+			return () => sizes.disconnect();
+		}
 		player = play(canvas, icon, { palette, loop, enter, offset });
 		return () => player?.stop();
 	});

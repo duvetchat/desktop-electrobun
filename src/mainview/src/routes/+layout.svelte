@@ -16,6 +16,8 @@
 	import { getElectrobunRpc } from "$lib/electrobun-rpc";
 	import { driftSpecksOnScreen } from "$lib/spoiler-specks";
 	import { followSystemTheme } from "$lib/theme.svelte";
+	import { reducedMotion } from "$lib/motion";
+	import { keepPicturesStill } from "$lib/still-images";
 	import { currentLocale, followLocale } from "$lib/i18n";
 	import { failedEmojis, retitleFailedEmojis } from "$lib/emoji-retry";
 	import { followSystemLanguages, tellBunLanguage } from "$lib/i18n/bun-link";
@@ -45,6 +47,12 @@
 	// lib/i18n/bun-link.ts): Bun is told it as the page starts and each time it changes.
 	$effect(() => {
 		if (shell.window === "main" && shell.chrome !== "web") tellBunLanguage(currentLocale());
+	});
+
+	// With motion reduced, a picture that moves shows its first frame until the pointer is on it (lib/still-images.ts).
+	// Nothing of it runs otherwise.
+	$effect(() => {
+		if (reducedMotion()) return keepPicturesStill(document);
 	});
 
 	// A custom emoji that gave up shows its name, with a tooltip written as it gave up (lib/emoji-retry.ts): put in the

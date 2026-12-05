@@ -257,13 +257,16 @@
 						<!-- The banner, 5:2 as it's cropped (600×240). It grows a little past the card on hover; nothing clips it, so its
 						     corners are its own, and what's below clips itself. It covers the card's edge, 1 px out on three sides, as it
 						     did when that edge was a shadow under it. The avatar comes later and covers its lower left, so it fades out
-						     while the banner (peer/banner) is hovered. -->
+						     while the banner (peer/banner) is hovered. A picture rather than a background, so that one that moves keeps
+						     still with reduced motion (lib/still-images.ts). -->
 						<div
-							class="peer/banner -mx-px -mt-px aspect-[5/2] rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
-							style={member.banner_url
-								? `background-image: url('${member.banner_url}'); background-size: cover; background-position: center;`
-								: getMemberBannerStyle(member)}
-						></div>
+							class="peer/banner -mx-px -mt-px aspect-[5/2] overflow-hidden rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
+							style={member.banner_url ? undefined : getMemberBannerStyle(member)}
+						>
+							{#if member.banner_url}
+								<img src={member.banner_url} alt="" class="size-full object-cover" draggable="false" />
+							{/if}
+						</div>
 
 						<div class="relative px-[15px] pb-[15px]">
 							<!-- The avatar, with its status dot: it fades out while the banner before this section is hovered, over the

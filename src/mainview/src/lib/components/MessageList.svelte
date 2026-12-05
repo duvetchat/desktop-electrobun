@@ -38,6 +38,7 @@
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { keyboard } from "$lib/keyboard.svelte";
 	import { rowKey, rowToward, staysWithRow, tabStop } from "$lib/message-focus";
+	import { reducedMotion } from "$lib/motion";
 	import { DropdownMenu, Popover } from "bits-ui";
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import {
@@ -730,7 +731,7 @@
 		}
 		if (gone || channelId !== chId || !scrollEl) return;
 		const near = -scrollEl.scrollTop < scrollEl.clientHeight * 3;
-		const smooth = near && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const smooth = near && !reducedMotion();
 		scrollEl.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
 	}
 
