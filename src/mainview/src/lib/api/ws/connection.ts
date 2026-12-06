@@ -1337,7 +1337,14 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 				const result: typeof rooms = {};
 				for (const [roomId, msgs] of Object.entries(rooms)) {
 					result[roomId] = msgs.map((m) =>
-						m.author_id === raw.id ? { ...m, author_name: newName, author_avatar_url: newAvatar } : m,
+						m.author_id === raw.id
+							? {
+									...m,
+									author_name: newName,
+									author_avatar_url: newAvatar,
+									author_status: { ...m.author_status, ...status },
+								}
+							: m,
 					);
 				}
 				return result;
@@ -1355,6 +1362,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 								alias: raw.alias,
 								avatar: raw.avatar,
 								banner: raw.banner,
+								...status,
 							},
 						};
 					});

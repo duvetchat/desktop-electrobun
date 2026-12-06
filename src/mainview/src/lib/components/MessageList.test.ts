@@ -697,3 +697,61 @@ describe("a message that comes", () => {
 		expect(shown({ messages: [message] })).not.toContain("animate-message-in");
 	});
 });
+
+// #845: an author's custom status's emoji goes after their name and its tag, the whole status in its tooltip: as the
+// chat's members have it, which USER_UPDATE keeps current, else as their message brought it.
+describe("an author's custom status", () => {
+	const ME = "0190a3b2-0000-7000-8000-000000000001";
+	const ana = (status_text: string | null, status_emoji: string | null): MemberOnSidebar => ({
+		...{ id: message.author_id, member_id: "member-ana", username: "Ana", raw_username: "ana", avatar_url: null },
+		...{ banner_url: null, status: "online", mobile_only: false, badges: 0, is_bot: false, is_owner: false },
+		...{ roles: [], bio: "", status_text, status_emoji },
+	});
+	const drawn = async (layout: "flat" | "bubbles", members: MemberOnSidebar[], sent: Message = message) => {
+		(await import("$lib/stores/message-layout.svelte")).messageLayout.value = layout;
+		return tags(MessageList, { ...props({ messages: [sent] }), spaceId: "space", members });
+	};
+	const emojis = (elements: { name: string; attributes: Record<string, string> }[]) =>
+		elements.filter((t) => t.name === "img" && t.attributes.class?.includes("size-[1em]"));
+
+	beforeEach(() => {
+		currentUser.set({
+			...{ id: ME, username: "me", email_verified: true, alias: null, avatar: null, banner: null, bio: null },
+			...{ flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		});
+	});
+	afterEach(async () => {
+		currentUser.set(null);
+		const { messageLayout } = await import("$lib/stores/message-layout.svelte");
+		messageLayout.value = (await import("$lib/message-layout")).defaultMessageLayout();
+	});
+
+	test("goes after the name in a flat row, before its time, and says the whole status in its tooltip", async () => {
+		const elements = await drawn("flat", [ana("Away", "🌴")]);
+		const emoji = elements.findIndex((t) => t.name === "img" && t.attributes.alt === "🌴");
+		const time = elements.findIndex((t) => t.attributes.class?.includes("tabular-nums") && t.name === "span");
+		const name = elements.findIndex(
+			(t) => t.name === "button" && t.attributes["data-author-menu"] === message.author_id,
+		);
+		expect([name > -1, name < emoji, emoji < time]).toEqual([true, true, true]);
+		expect(elements[emoji]?.attributes.title).toBe("🌴 Away");
+		expect(elements[emoji]?.attributes.class?.split(" ")).toEqual(
+			expect.arrayContaining(["size-[1em]", "self-center"]),
+		);
+	});
+
+	test("goes after the name over a group's first bubble", async () => {
+		const elements = await drawn("bubbles", [ana("Away", "🌴")]);
+		expect(emojis(elements).map((t) => [t.attributes.alt, t.attributes.title])).toEqual([["🌴", "🌴 Away"]]);
+	});
+
+	test("is the member's when the chat has them, else the one the message brought, and none without either", async () => {
+		const brought: Message = { ...message, author_status: { status_text: "Lunch", status_emoji: "🍕" } };
+		const alt = async (members: MemberOnSidebar[], sent: Message) =>
+			emojis(await drawn("flat", members, sent)).map((t) => t.attributes.alt);
+		expect(await alt([ana("Away", "🌴")], brought)).toEqual(["🌴"]);
+		expect(await alt([], brought)).toEqual(["🍕"]);
+		expect(await alt([ana("Away", null)], brought)).toEqual([]);
+		expect(await alt([], message)).toEqual([]);
+	});
+});

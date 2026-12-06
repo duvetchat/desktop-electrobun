@@ -123,6 +123,7 @@
 	import type { PickerGroup } from "$lib/space-emojis";
 
 	import AuthorTag from "$lib/components/AuthorTag.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import DeferredResponse from "$lib/components/DeferredResponse.svelte";
 	import MessageCards from "$lib/components/MessageCards.svelte";
 	import MessageReactions from "$lib/components/MessageReactions.svelte";
@@ -362,6 +363,10 @@
 
 	// A member's name as the list shows them, by their user ID: the start of the ID for one it doesn't know.
 	const memberName = (userId: string) => members.find((m) => m.id === userId)?.username ?? userId.slice(0, 8);
+
+	// The custom status whose emoji goes after an author's name (#845): the member's, which USER_UPDATE keeps current,
+	// else (one who left, or whose page isn't here) the one their message brought.
+	const authorStatus = (message: Message) => members.find((m) => m.id === message.author_id) ?? message.author_status;
 
 	// The author a menu is about, as the member menu takes them: the member the list has, else (one who left, or whose
 	// page isn't here) the name their message has.
@@ -1505,6 +1510,7 @@
 										<div class="flex max-w-full items-baseline gap-2 text-sm leading-[1.2] font-semibold">
 											{@render authorName(message, "var(--duvet-ink)")}
 											<AuthorTag {message} class="self-center" />
+											<StatusEmoji status={authorStatus(message)} afterName class="self-center" />
 											<span class="text-duvet-ink2 shrink-0 text-[11.5px] font-normal tabular-nums"
 												>{headTime(message.created_at, now)}</span
 											>
@@ -1563,6 +1569,7 @@
 											<div class="flex max-w-full items-center gap-1.5 px-1 text-[12.5px] leading-[1.2] font-semibold">
 												{@render authorName(message, "var(--duvet-ink2)")}
 												<AuthorTag {message} />
+												<StatusEmoji status={authorStatus(message)} afterName />
 											</div>
 										{/if}
 										<MessageReference
