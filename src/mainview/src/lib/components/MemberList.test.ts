@@ -178,3 +178,55 @@ test("a Space's members are built without a scan per member", () => {
 	]);
 	expect(members[1]!.roles.map((r) => r.id)).toEqual(["admins", "mods", "space"]);
 });
+
+// #845: a member's custom status's emoji goes after their name and its tags, the whole status in its tooltip, and the
+// line under the name keeps the status's text alone.
+describe("a member's custom status", () => {
+	const ID = "0192d3e0-0000-7000-8000-0000000000f1";
+	const owner = (status: Pick<MemberOnSidebar, "status_text" | "status_emoji">): MemberOnSidebar => ({
+		...{ id: ID, member_id: "member-f1", username: "Fern", raw_username: "fern", avatar_url: null, banner_url: null },
+		...{ status: "online", mobile_only: false, badges: 0, is_bot: true, is_owner: true, roles: [], bio: "" },
+		...status,
+	});
+	const drawn = (status: Pick<MemberOnSidebar, "status_text" | "status_emoji">) =>
+		tags(MemberList, { members: [owner(status)], spaceId: "space" });
+	const isLine = (tag: { attributes: Record<string, string> }) =>
+		tag.attributes.class === "text-duvet-ink2 truncate text-[11.5px] leading-4";
+
+	test("has its emoji after the name, the BOT tag and the crown, and its text alone on the line under it", async () => {
+		const elements = await drawn({ status_text: "Away", status_emoji: "🌴" });
+		const at = (found: (tag: (typeof elements)[number]) => boolean) => elements.findIndex(found);
+		const bot = at((t) => t.name === "span" && !!t.attributes.class?.includes("rounded-[5px]"));
+		const crown = at((t) => !!t.attributes.class?.includes("text-duvet-crown"));
+		const emoji = at((t) => t.name === "img" && t.attributes.alt === "🌴");
+		const line = at(isLine);
+		expect(bot).toBeGreaterThan(-1);
+		expect([bot < crown, crown < emoji, emoji < line]).toEqual([true, true, true]);
+		expect(elements[emoji]?.attributes.title).toBe("🌴 Away");
+		expect(elements[emoji]?.attributes.class).toContain("size-[1em]");
+		// The emoji shows once, after the name: none on the line under it.
+		expect(elements.filter((t) => t.name === "img" && t.attributes.alt === "🌴")).toHaveLength(1);
+		const html = render(MemberList, { props: { members: [owner({ status_text: "Away", status_emoji: "🌴" })] } }).body;
+		expect(html.replace(/<!--.*?-->/g, "")).toContain('text-[11.5px] leading-4">Away</span>');
+	});
+
+	test("an emoji alone leaves the line under the name to what they're doing", async () => {
+		const { userActivities } = await import("$lib/stores.svelte");
+		userActivities.set({ [ID]: [{ name: "Chess" }] });
+		const status = { status_text: null, status_emoji: "🌴" };
+		const elements = await drawn(status);
+		expect(elements.find((t) => t.name === "img" && t.attributes.alt === "🌴")?.attributes.title).toBe("🌴");
+		expect(elements.filter(isLine).map((t) => t.name)).toEqual(["p"]);
+		expect(render(MemberList, { props: { members: [owner(status)] } }).body).toContain(">Chess</p>");
+		userActivities.set({});
+	});
+
+	test("of an offline member dims with the BOT tag and the crown", async () => {
+		const elements = await tags(MemberList, {
+			members: [{ ...owner({ status_text: null, status_emoji: "🌴" }), status: "offline" }],
+			spaceId: "space",
+		});
+		const emoji = elements.find((t) => t.name === "img" && t.attributes.alt === "🌴");
+		expect(emoji?.attributes.class?.split(" ")).toContain("opacity-60");
+	});
+});

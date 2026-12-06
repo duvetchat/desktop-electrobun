@@ -8,6 +8,7 @@ import {
 	MessageType,
 	previewReplacesText,
 	type GatewayMessage,
+	type GatewaySpace,
 } from "$lib/types";
 
 // An API from before reactions by ID groups a message's reactions by name, so one custom emoji under two names (renamed
@@ -88,6 +89,47 @@ describe("an author the client doesn't know", () => {
 		};
 		const message = gatewayMessageToMessage({ ...raw, user }, []);
 		expect(authorLabel(message)).toBe("ana");
+	});
+});
+
+// #845: a message keeps its author's custom status as it brought it, which the emoji after their name goes by where the
+// chat's members don't have them: from its author, else as the client knows them, as their name.
+describe("an author's custom status", () => {
+	const at = "2026-11-18T10:00:00Z";
+	const status = { status_text: "Away", status_emoji: "🌴" };
+	const none = { status_text: null, status_emoji: null };
+	const profile = { id: "ana", username: "ana", alias: null, avatar: null, banner: null };
+
+	test("a room's", () => {
+		const raw: GatewayMessage = {
+			...{ id: "m", room_id: "r", author_id: "ana", content: "hi", type: MessageType.Text },
+			...{ created_at: at, updated_at: at },
+		};
+		const user = {
+			...{ ...profile, email_verified: true, bio: null, flags: 0, badges: 0, is_bot: false },
+			...{ created_at: at, updated_at: at, ...status },
+		};
+		const space: GatewaySpace = {
+			...{ id: "s", name: "S", description: null, banner: null, owner_id: "ana", locale: null, member_roles: {} },
+			...{ room_overwrites: [], rooms: [], roles: [], users: [user], created_at: at, updated_at: at },
+			members: [{ id: "m-ana", space_id: "s", user_id: "ana", alias: null, created_at: at, updated_at: at }],
+		};
+		expect(gatewayMessageToMessage({ ...raw, user }, []).author_status).toEqual(status);
+		expect(gatewayMessageToMessage(raw, [space]).author_status).toEqual(status);
+		expect(gatewayMessageToMessage(raw, []).author_status).toEqual(none);
+	});
+
+	test("a conversation's", () => {
+		const raw: DirectMessage = {
+			...{ id: "m", conversation_id: "c", author_id: "ana", content: "hi", type: MessageType.Text },
+			...{ created_at: at, updated_at: at, seq: 1 },
+		};
+		const member = { id: "c-ana", conversation_id: "c", user_id: "ana", created_at: at, updated_at: at };
+		expect(directMessageToMessage({ ...raw, user: { ...profile, ...status } }, [])?.author_status).toEqual(status);
+		expect(directMessageToMessage(raw, [{ ...member, user: { ...profile, ...status } }])?.author_status).toEqual(
+			status,
+		);
+		expect(directMessageToMessage(raw, [])?.author_status).toEqual(none);
 	});
 });
 

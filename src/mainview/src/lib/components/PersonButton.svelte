@@ -4,6 +4,7 @@
 	import MemberBanner from "$lib/components/MemberBanner.svelte";
 	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
 	import StatusDot from "$lib/components/StatusDot.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import { t } from "$lib/i18n";
 	import type { GatewaySpace, MemberOnSidebar } from "$lib/types";
@@ -23,6 +24,7 @@
 		size = "sm",
 		banner = false,
 		badges = false,
+		statusEmoji = false,
 		typing = false,
 		recording = false,
 		dimOffline = false,
@@ -46,6 +48,9 @@
 		banner?: boolean;
 		/** The BOT tag and the owner's crown, as a Space's members column shows them. */
 		badges?: boolean;
+		/** Their custom status's emoji after their name and tags, the whole status in its tooltip, as the members column
+		 * shows it (#845). */
+		statusEmoji?: boolean;
 		/** The member is typing (or recording): the avatar says it in place of their presence. */
 		typing?: boolean;
 		recording?: boolean;
@@ -119,6 +124,9 @@
 				{/if}
 				{#if badges && member.is_owner}
 					<CrownSimpleIcon class="text-duvet-crown size-[13px] shrink-0 {offline ? 'opacity-60' : ''}" />
+				{/if}
+				{#if statusEmoji}
+					<StatusEmoji status={member} afterName class={offline ? "opacity-60" : ""} />
 				{/if}
 			</span>
 			{#if subtitle}{@render subtitle()}{/if}

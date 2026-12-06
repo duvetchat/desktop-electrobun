@@ -692,6 +692,36 @@ describe("a user's custom status", () => {
 		expect(shown().inSpace).toMatchObject({ status_text: null, status_emoji: null });
 		expect(shown().inDM).toMatchObject({ status_text: null, status_emoji: null });
 	});
+
+	// #845: the emoji after an author's name goes by the message's own copy of them when the chat's members don't have
+	// them, which follows them as the name there does.
+	test("comes with USER_UPDATE to the messages' own copy of their author, a room's and a conversation's", () => {
+		const room = conversation(61);
+		stores.channelMessages.update((all) => ({
+			...all,
+			[room]: [{ ...roomMessage(message(61)), author_status: { status_text: null, status_emoji: null } }],
+		}));
+		stores.dmMessages.update((all) => ({
+			...all,
+			[DM]: [
+				{
+					...{ id: message(62), conversation_id: DM, author_id: ALICE, content: "hi", type: MessageType.Text },
+					...{ created_at: "", updated_at: "", user: profile(ALICE, "alice") },
+				},
+			],
+		}));
+		const inRoom = () => get(stores.channelMessages)[room]![0]!.author_status;
+		const inDM = () => get(stores.dmMessages)[DM]![0]!.user;
+
+		deliver("USER_UPDATE", update({ status_text: "Away", status_emoji: "🌴" }));
+		expect(inRoom()).toEqual({ status_text: "Away", status_emoji: "🌴" });
+		expect(inDM()).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+
+		// An API from before custom statuses sends neither: the one shown stays.
+		deliver("USER_UPDATE", update({ alias: "Alice" }));
+		expect(inRoom()).toEqual({ status_text: "Away", status_emoji: "🌴" });
+		expect(inDM()).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+	});
 });
 
 // #775: the status the user chose, from READY and from an update about them in any of their sessions. Everyone sees an

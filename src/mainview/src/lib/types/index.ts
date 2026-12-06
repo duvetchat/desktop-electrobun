@@ -1,5 +1,5 @@
 import { getAvatarURL } from "$lib/common/common";
-import { customStatusOf } from "$lib/custom-status";
+import { customStatusOf, type CustomStatus } from "$lib/custom-status";
 import { t } from "$lib/i18n";
 import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
@@ -405,6 +405,9 @@ export interface Message {
 	author_name: string;
 	author_avatar_url: string | null;
 	author_is_bot: boolean;
+	/** The author's custom status as their message brought it, which USER_UPDATE keeps current as author_name: what its
+	 * emoji after their name goes by when the chat's members don't have them (#845). */
+	author_status?: CustomStatus;
 	created_at: string;
 	updated_at: string;
 	nonce?: string;
@@ -1529,6 +1532,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 	let author_name = "";
 	let author_avatar_url: string | null = null;
 	let author_is_bot = false;
+	let author_status = customStatusOf(msg.user);
 
 	if (msg.user) {
 		author_name = msg.user.alias ?? msg.user.username;
@@ -1542,6 +1546,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 				author_name = member?.alias ?? user.alias ?? user.username;
 				author_avatar_url = getAvatarURL(user.id, user.avatar);
 				author_is_bot = user.is_bot ?? false;
+				author_status = customStatusOf(user);
 				break;
 			}
 		}
@@ -1557,6 +1562,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 		author_name,
 		author_avatar_url,
 		author_is_bot,
+		author_status,
 		created_at: sentAt(msg),
 		updated_at: msg.updated_at,
 		seq: msg.seq,
@@ -1705,6 +1711,7 @@ export function directMessageToMessage(
 			msg.author_id.slice(0, 8),
 		author_avatar_url: getAvatarURL(msg.author_id, msg.user?.avatar ?? member?.user?.avatar),
 		author_is_bot: msg.user?.is_bot ?? false,
+		author_status: customStatusOf(msg.user ?? member?.user),
 		created_at: sentAt(msg),
 		updated_at: msg.updated_at,
 		nonce: msg.nonce,
