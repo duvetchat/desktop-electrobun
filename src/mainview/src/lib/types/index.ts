@@ -1,5 +1,5 @@
 import { getAvatarURL } from "$lib/common/common";
-import { customStatusOf } from "$lib/custom-status";
+import { customStatusOf, type CustomStatus } from "$lib/custom-status";
 import { t } from "$lib/i18n";
 import { mergedByKey } from "$lib/reactions";
 import { memberMobileOnly, memberStatus } from "$lib/status";
@@ -405,6 +405,9 @@ export interface Message {
 	author_name: string;
 	author_avatar_url: string | null;
 	author_is_bot: boolean;
+	/** The author's custom status as their message brought it, which USER_UPDATE keeps current as author_name: what its
+	 * emoji after their name goes by when the chat's members don't have them (#845). */
+	author_status?: CustomStatus;
 	created_at: string;
 	updated_at: string;
 	nonce?: string;
@@ -591,7 +594,9 @@ export interface GatewayRole {
 	position: number;
 }
 
-export type UserStatus = 0 | 1 | 2; // 0 = offline, 1 = online, 2 = do not disturb
+// 0 = offline, 1 = online, 2 = do not disturb, 3 = idle (away), 4 = invisible: chosen, and seen only by its user, as
+// everyone sees an invisible user offline (#775).
+export type UserStatus = 0 | 1 | 2 | 3 | 4;
 
 /** The statuses a user can choose: offline isn't one, the gateway says it while they have no connection. */
 export type ChosenStatus = Exclude<UserStatus, 0>;
@@ -1527,6 +1532,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 	let author_name = "";
 	let author_avatar_url: string | null = null;
 	let author_is_bot = false;
+	let author_status = customStatusOf(msg.user);
 
 	if (msg.user) {
 		author_name = msg.user.alias ?? msg.user.username;
@@ -1540,6 +1546,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 				author_name = member?.alias ?? user.alias ?? user.username;
 				author_avatar_url = getAvatarURL(user.id, user.avatar);
 				author_is_bot = user.is_bot ?? false;
+				author_status = customStatusOf(user);
 				break;
 			}
 		}
@@ -1555,6 +1562,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 		author_name,
 		author_avatar_url,
 		author_is_bot,
+		author_status,
 		created_at: sentAt(msg),
 		updated_at: msg.updated_at,
 		seq: msg.seq,
@@ -1703,6 +1711,7 @@ export function directMessageToMessage(
 			msg.author_id.slice(0, 8),
 		author_avatar_url: getAvatarURL(msg.author_id, msg.user?.avatar ?? member?.user?.avatar),
 		author_is_bot: msg.user?.is_bot ?? false,
+		author_status: customStatusOf(msg.user ?? member?.user),
 		created_at: sentAt(msg),
 		updated_at: msg.updated_at,
 		nonce: msg.nonce,
@@ -1904,13 +1913,15 @@ export interface MemberOnSidebar {
 	status_emoji: string | null;
 }
 
-/** How a status_id shows: online, do not disturb, or else offline. */
+/** How a status_id shows: online, do not disturb, away, or else offline, as invisible shows too (#775). */
 export function userStatusToString(statusId: UserStatus): MemberOnSidebar["status"] {
 	switch (statusId) {
 		case 1:
 			return "online";
 		case 2:
 			return "dnd";
+		case 3:
+			return "idle";
 		default:
 			return "offline";
 	}

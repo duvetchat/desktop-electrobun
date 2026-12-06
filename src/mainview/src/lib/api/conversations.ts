@@ -78,6 +78,9 @@ export interface DirectMessage {
 		alias: string | null;
 		avatar: string | null;
 		banner: string | null;
+		/** The custom status (lib/custom-status.ts), each null when there's none. */
+		status_text?: string | null;
+		status_emoji?: string | null;
 		is_bot?: boolean;
 	};
 	attachments?: import("$lib/types").Attachment[] | null;

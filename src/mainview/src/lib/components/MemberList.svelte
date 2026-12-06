@@ -9,7 +9,7 @@
 	import { userStatusCache } from "$lib/api/ws/connection";
 	import { memberMobileOnly, memberStatus } from "$lib/status";
 	import { getAvatarURL } from "$lib/common/common";
-	import { customStatusOf, hasCustomStatus } from "$lib/custom-status";
+	import { customStatusOf } from "$lib/custom-status";
 
 	function convertMember(
 		member: GatewayMember,
@@ -312,6 +312,7 @@
 						{onRemoveMember}
 						banner
 						badges
+						statusEmoji
 						dimOffline
 						offlineDot={false}
 						typing={isTyping(member.id)}
@@ -321,13 +322,10 @@
 						nameStyle={getMemberColorStyle(member)}
 					>
 						{#snippet subtitle()}
-							<!-- What they wrote of themselves, else what they're doing: one line, as the row's height holds it. -->
-							{#if hasCustomStatus(member)}
-								<CustomStatus
-									text={member.status_text}
-									emoji={member.status_emoji}
-									class="text-duvet-ink2 truncate text-[11.5px] leading-4"
-								/>
+							<!-- What they wrote of themselves, else what they're doing: one line, as the row's height holds it. Their
+							     status's emoji is after their name (#845), so a status that is an emoji alone leaves the line. -->
+							{#if member.status_text}
+								<CustomStatus text={member.status_text} class="text-duvet-ink2 truncate text-[11.5px] leading-4" />
 							{:else if shownActivities($userActivities[member.id]).length}
 								{@const activity = shownActivities($userActivities[member.id])[0]!}
 								<p class="text-duvet-ink2 truncate text-[11.5px] leading-4">

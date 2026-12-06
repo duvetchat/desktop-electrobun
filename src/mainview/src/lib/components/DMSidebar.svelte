@@ -13,10 +13,10 @@
 	import ChatMenuItems from "$lib/components/ChatMenuItems.svelte";
 	import GroupMark from "$lib/components/GroupMark.svelte";
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import type { Conversation } from "$lib/api/conversations";
 	import { getAvatarURL } from "$lib/common/common";
-	import { hasCustomStatus } from "$lib/custom-status";
 	import { getUserMobileOnly, getUserOnlineStatus } from "$lib/api/ws/connection";
 	import { userStatusToString, type MemberOnSidebar } from "$lib/types";
 	import { groupChats } from "$lib/nav";
@@ -142,6 +142,8 @@
 										? 'text-duvet-ink2 font-medium'
 										: 'text-duvet-ink font-medium'}">{convTitle(conv)}</span
 							>
+							<!-- A DM's other person's custom status's emoji, after their name, at its size (#845); a group has none -->
+							<StatusEmoji status={other?.user} afterName class="text-[13.5px]" />
 							<!-- The pin's mark, as a pinned Space's row has it -->
 							{#if pinned}
 								<PinIcon class="text-duvet-ink2 size-[11px] shrink-0" role="img" aria-label={t("shell_pinned")} />
@@ -161,11 +163,11 @@
 								<PhoneCallIcon class="size-3 shrink-0" aria-hidden="true" />
 								<span class="truncate">{t("shell_in_a_call")}</span>
 							</span>
-						{:else if !typing && other?.user && hasCustomStatus(other.user)}
-							<!-- A DM's other person's custom status, in place of saying it's a direct message -->
+						{:else if !typing && other?.user?.status_text}
+							<!-- A DM's other person's custom status, in place of saying it's a direct message: its text, as its
+							     emoji is after their name -->
 							<CustomStatus
 								text={other.user.status_text}
-								emoji={other.user.status_emoji}
 								class="truncate text-[12.5px] leading-[1.3] {unread ? 'text-duvet-ink' : 'text-duvet-ink2'}"
 							/>
 						{:else}

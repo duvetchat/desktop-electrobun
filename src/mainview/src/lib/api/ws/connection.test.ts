@@ -692,6 +692,63 @@ describe("a user's custom status", () => {
 		expect(shown().inSpace).toMatchObject({ status_text: null, status_emoji: null });
 		expect(shown().inDM).toMatchObject({ status_text: null, status_emoji: null });
 	});
+
+	// #845: the emoji after an author's name goes by the message's own copy of them when the chat's members don't have
+	// them, which follows them as the name there does.
+	test("comes with USER_UPDATE to the messages' own copy of their author, a room's and a conversation's", () => {
+		const room = conversation(61);
+		stores.channelMessages.update((all) => ({
+			...all,
+			[room]: [{ ...roomMessage(message(61)), author_status: { status_text: null, status_emoji: null } }],
+		}));
+		stores.dmMessages.update((all) => ({
+			...all,
+			[DM]: [
+				{
+					...{ id: message(62), conversation_id: DM, author_id: ALICE, content: "hi", type: MessageType.Text },
+					...{ created_at: "", updated_at: "", user: profile(ALICE, "alice") },
+				},
+			],
+		}));
+		const inRoom = () => get(stores.channelMessages)[room]![0]!.author_status;
+		const inDM = () => get(stores.dmMessages)[DM]![0]!.user;
+
+		deliver("USER_UPDATE", update({ status_text: "Away", status_emoji: "🌴" }));
+		expect(inRoom()).toEqual({ status_text: "Away", status_emoji: "🌴" });
+		expect(inDM()).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+
+		// An API from before custom statuses sends neither: the one shown stays.
+		deliver("USER_UPDATE", update({ alias: "Alice" }));
+		expect(inRoom()).toEqual({ status_text: "Away", status_emoji: "🌴" });
+		expect(inDM()).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+	});
+});
+
+// #775: the status the user chose, from READY and from an update about them in any of their sessions. Everyone sees an
+// invisible user offline, the user too, so offline about them, while they're connected, says they're invisible.
+describe("the user's own status", () => {
+	const status = () => get(stores.currentUser)?.status;
+	const about = (status_id: number, space_id?: string) =>
+		deliver("USER_STATUS_UPDATE", { user_id: ME, status_id, ...(space_id ? { space_id } : {}) });
+
+	test("is what they chose, from READY and from an update about them", () => {
+		ready({ user: { id: ME, username: "me", status: 4 } });
+		expect(status()).toBe(4);
+		about(3);
+		expect(status()).toBe(3);
+		about(2);
+		expect(status()).toBe(2);
+		about(1);
+		expect(status()).toBe(1);
+	});
+
+	test("is invisible once an update about them says offline, and a Space's update leaves it alone", () => {
+		ready({ user: { id: ME, username: "me", status: 1 } });
+		about(0);
+		expect(status()).toBe(4);
+		about(1, "01920000-0000-7000-8000-0000000005ac");
+		expect(status()).toBe(4);
+	});
 });
 
 // A message moves its conversation up the list, as the API orders it, whatever it notifies.

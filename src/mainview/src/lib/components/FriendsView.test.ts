@@ -100,3 +100,19 @@ test("copying the ID says what it came to, to a screen reader too", () => {
 	expect(friendsView).toMatch(/\{:else if idCopy === "failed"\}\s*\{t\("people_code_copy_failed"\)\}/);
 	expect(friendsView).toMatch(/catch \(err\) \{[\s\S]*?idCopy = "failed";/);
 });
+
+// #845: a custom status's emoji follows each person's name on the Friends page, as in the members list: the friends'
+// rows through PersonButton's statusEmoji, the requests' through the person snippet, from each request's user.
+test("the Friends page puts a custom status's emoji after each person's name", () => {
+	const friendRow = friendsView.slice(friendsView.indexOf("<PersonButton"), friendsView.indexOf("</PersonButton>"));
+	expect(friendRow).toMatch(/\n\s*statusEmoji\n/);
+	const person = friendsView.slice(
+		friendsView.indexOf("{#snippet person("),
+		friendsView.indexOf("{/snippet}", friendsView.indexOf("{#snippet person(")),
+	);
+	expect(person).toMatch(
+		/<span class="text-duvet-ink truncate font-bold">\{name\}<\/span>\s*<StatusEmoji status=\{custom\} afterName \/>/,
+	);
+	// Both lists of requests, received and sent, hand the snippet their request's user.
+	expect(friendsView.match(/\{@render person\([^)]*\breq\.user,?\s*\)\}/g)?.length).toBe(2);
+});

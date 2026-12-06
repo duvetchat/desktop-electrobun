@@ -177,6 +177,10 @@ test("the user's own status dot opens the statuses to choose from", () => {
 	expect(popover).toMatch(/aria-expanded=\{picking\}\s*onclick=\{\(\) => \(picking = !picking\)\}/);
 	const pill = /\{#if picking\}([^]*?)\{\/if\}/.exec(popover)?.[1] ?? "";
 	expect(pill).toContain('role="radiogroup"');
+	// Its four statuses (#775), 27 px each, 6 px apart, between 7 px and 10 px of padding and its 1 px border: the
+	// frame's 145 px.
+	expect(pill).toContain("gap-1.5 rounded-full border pr-[10px] pl-[7px]");
+	expect(2 * 1 + 7 + 4 * 27 + 3 * 6 + 10).toBe(145);
 	expect(pill).toContain("{#each STATUS_CHOICES as choice (choice.status)}");
 	expect(pill).toMatch(/role="radio"\s*aria-checked=\{choice\.status === chosen\}/);
 	expect(pill).toContain("onclick={() => pick(choice.status)}");

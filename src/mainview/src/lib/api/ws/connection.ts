@@ -121,6 +121,7 @@ import {
 	isMobileOnly,
 	noteConversationMemberStatus,
 	noteMemberStatus,
+	ownStatus,
 	rememberConversationPresences,
 	rememberFriendPresences,
 } from "$lib/status";
@@ -1336,7 +1337,14 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 				const result: typeof rooms = {};
 				for (const [roomId, msgs] of Object.entries(rooms)) {
 					result[roomId] = msgs.map((m) =>
-						m.author_id === raw.id ? { ...m, author_name: newName, author_avatar_url: newAvatar } : m,
+						m.author_id === raw.id
+							? {
+									...m,
+									author_name: newName,
+									author_avatar_url: newAvatar,
+									author_status: { ...m.author_status, ...status },
+								}
+							: m,
 					);
 				}
 				return result;
@@ -1354,6 +1362,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 								alias: raw.alias,
 								avatar: raw.avatar,
 								banner: raw.banner,
+								...status,
 							},
 						};
 					});
@@ -1402,12 +1411,11 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 						return next;
 					});
 				}
-			} else {
-				// Our own while we're connected is the status we chose, here or in another session.
-				const me = get(currentUser);
-				if (!raw.space_id && me?.id === raw.user_id && me.status !== raw.status_id) {
-					currentUser.set({ ...me, status: raw.status_id });
-				}
+			}
+			// Our own while we're connected is the status we chose, here or in another session; offline, invisible.
+			const me = get(currentUser);
+			if (!raw.space_id && me?.id === raw.user_id && me.status !== ownStatus(raw.status_id)) {
+				currentUser.set({ ...me, status: ownStatus(raw.status_id) });
 			}
 			// Create new object references for affected spaces so Svelte detects the change
 			gatewaySpaces.update((spaces) => spaces.map((s) => (s.users.some((u) => u.id === raw.user_id) ? { ...s } : s)));

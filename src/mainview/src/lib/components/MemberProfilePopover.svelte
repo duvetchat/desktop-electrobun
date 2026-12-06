@@ -506,13 +506,13 @@
 							{/if}
 
 							{#if picking}
-								<!-- The statuses the user can choose, the first over the dot. -->
+								<!-- The statuses the user can choose, the first over the dot: four of them, 145 px across, as the frame. -->
 								<div
 									bind:this={pill}
 									role="radiogroup"
 									aria-label={t("people_profile_status")}
 									out:scale={{ start: 0.97, duration: motionMs(140), easing: cubicIn }}
-									class="bg-duvet-pill border-duvet-line shadow-duvet-float animate-float-in absolute top-[19px] left-[86px] z-30 flex h-[41px] items-center gap-1 rounded-full border px-2"
+									class="bg-duvet-pill border-duvet-line shadow-duvet-float animate-float-in absolute top-[19px] left-[86px] z-30 flex h-[41px] items-center gap-1.5 rounded-full border pr-[10px] pl-[7px]"
 								>
 									{#each STATUS_CHOICES as choice (choice.status)}
 										<Tooltip text={t(choice.label)} side="top">
