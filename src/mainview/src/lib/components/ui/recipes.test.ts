@@ -231,8 +231,9 @@ describe("a menu item", () => {
 describe("the sums", () => {
 	// #773: a presence dot's width, its ring included, and its ring, by the avatar it sits on: the profile row's 36 px
 	// avatar has a 16 px dot, and the members list's 35 px one a 14 px dot, as the chats list's 32 px one beside it does;
-	// the rest as #786 made them (a third of the avatar, at least 8 px of colour). With no avatar under it, it has no
-	// ring: 8 px in a line, 14 in the status menu.
+	// the rest as #786 made them (a third of the avatar, at least 8 px of colour), but a profile's 100 px one, whose 34 px
+	// dot in a 4 px ring is its frame's (#844). With no avatar under it, it has no ring: 8 px in a line, 14 in the status
+	// menu, and the frame's 27 in a profile's status pill.
 	test("a presence dot's size and ring, by its avatar, and alone", () => {
 		const drawn = (dot: string) => {
 			const tag = { name: "span", attributes: { class: dot } };
@@ -245,10 +246,12 @@ describe("the sums", () => {
 			36: [16, 2],
 			40: [13, 2],
 			80: [27, 4],
+			100: [34, 4],
 		});
 		expect(Object.fromEntries(Object.entries(PRESENCE_DOTS_ALONE).map(([place, dot]) => [place, drawn(dot)]))).toEqual({
 			line: [8, NaN],
 			menu: [14, NaN],
+			pick: [27, NaN],
 		});
 	});
 
