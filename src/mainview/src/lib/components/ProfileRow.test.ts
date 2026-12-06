@@ -250,7 +250,8 @@ test("the profile row is 48 px, as tall as the message box's field with one line
 });
 
 // #774: the row's line is the custom status the user set, in Do not disturb as when online, as the avatar's dot says
-// which (ui/Avatar.svelte); without one, it's the status they chose. The status menu's button reads the row for a screen
+// which (ui/Avatar.svelte); without one, it's the status they chose. Its emoji follows the name (#845), so the line keeps
+// its words, and a status that is an emoji alone leaves the line to the status they chose. The status menu's button reads the row for a screen
 // reader, with Do not disturb before the custom status, since the row shows it only by the dot.
 describe("the profile row's status line", () => {
 	const drawn = (chosen: 1 | 2, custom: CustomStatus = {}) => {
@@ -267,6 +268,12 @@ describe("the profile row's status line", () => {
 					.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, "$1 ")
 					.trim(),
 				label: /<button class="[^"]*" aria-label="([^"]*)"[^>]*\baria-haspopup="menu"/.exec(body)?.[1],
+				// The custom status's emoji after the name (#845), with its title: the whole status.
+				emoji: (() => {
+					const after = body.slice(body.indexOf(">Ana</span>"));
+					const img = /<img\b[^>]*\balt="([^"]*)"[^>]*\btitle="([^"]*)"[^>]*\bclass="[^"]*size-\[1em\]/.exec(after);
+					return img ? `${img[1]} (${img[2]})` : null;
+				})(),
 				// The avatar's dot in Do not disturb's colour, whatever else draws it (#773 gives it a ring of its own).
 				dnd: /<span class="[^"]*\brounded-full\b[^"]*\bbg-duvet-danger\b/.test(body),
 			};
@@ -277,8 +284,13 @@ describe("the profile row's status line", () => {
 
 	test("shows the custom status in Do not disturb, as when online, the avatar's dot saying which", () => {
 		const custom = { status_text: "Away", status_emoji: "🌴" };
-		expect(drawn(1, custom)).toEqual({ line: "🌴 Away", label: "Ana, 🌴 Away", dnd: false });
-		expect(drawn(2, custom)).toEqual({ line: "🌴 Away", label: "Ana, Do not disturb, 🌴 Away", dnd: true });
+		expect(drawn(1, custom)).toEqual({ line: "Away", label: "Ana, 🌴 Away", dnd: false, emoji: "🌴 (🌴 Away)" });
+		expect(drawn(2, custom)).toEqual({
+			line: "Away",
+			label: "Ana, Do not disturb, 🌴 Away",
+			dnd: true,
+			emoji: "🌴 (🌴 Away)",
+		});
 	});
 
 	test("shows a custom status that is a text alone or an emoji alone in Do not disturb too", () => {
@@ -286,22 +298,25 @@ describe("the profile row's status line", () => {
 			line: "Away",
 			label: "Ana, Do not disturb, Away",
 			dnd: true,
+			emoji: null,
 		});
 		expect(drawn(2, { status_text: null, status_emoji: "🌴" })).toEqual({
-			line: "🌴",
+			line: "Do not disturb",
 			label: "Ana, Do not disturb, 🌴",
 			dnd: true,
+			emoji: "🌴 (🌴)",
 		});
 	});
 
 	test("without a custom status, says the status the user chose", () => {
-		expect(drawn(1)).toEqual({ line: "Online", label: "Ana, Online", dnd: false });
-		expect(drawn(2)).toEqual({ line: "Do not disturb", label: "Ana, Do not disturb", dnd: true });
+		expect(drawn(1)).toEqual({ line: "Online", label: "Ana, Online", dnd: false, emoji: null });
+		expect(drawn(2)).toEqual({ line: "Do not disturb", label: "Ana, Do not disturb", dnd: true, emoji: null });
 		// A cleared one, as the API keeps it.
 		expect(drawn(2, { status_text: null, status_emoji: null })).toEqual({
 			line: "Do not disturb",
 			label: "Ana, Do not disturb",
 			dnd: true,
+			emoji: null,
 		});
 	});
 });

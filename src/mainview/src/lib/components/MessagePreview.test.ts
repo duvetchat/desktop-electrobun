@@ -33,6 +33,7 @@ mock.module("$lib/stores.svelte", () => ({
 	openRoomMention: () => {},
 	openDuvetLink: () => {},
 	spaceStickers: readable({}),
+	everyEmoji: readable({}),
 }));
 const { default: MessagePreview } = await import("./MessagePreview.svelte");
 
@@ -293,4 +294,33 @@ test("a preview of a message with text beside its sticker shows the text, then t
 	const drawnHtml = html(message({ content: said, default_sticker_id: "ghost/headphones" }));
 	expect(drawnHtml).toContain(said);
 	expect(drawnHtml.search(/<div[^>]*role="img"[^>]*aria-label="Sticker"/)).toBeGreaterThan(drawnHtml.indexOf(said));
+});
+
+// #845: an author's custom status's emoji goes after their name and tag in a preview too (a thread's messages, the pins,
+// search results), the whole status in its tooltip: the chat's member's, else the one their message brought.
+describe("an author's custom status in a preview", () => {
+	const emojis = async (custom: { status_text: string | null; status_emoji: string | null }, sent: Message) =>
+		(await tags(MessagePreview, { ...props(sent), members: [{ ...members[0]!, ...custom }] })).filter(
+			(t) => t.name === "img" && t.attributes.class?.includes("size-[1em]"),
+		);
+
+	test("goes after the name, with the whole status as its title", async () => {
+		const found = await emojis({ status_text: "Away", status_emoji: "🌴" }, message({ content: "hi" }));
+		expect(found.map((t) => [t.attributes.alt, t.attributes.title])).toEqual([["🌴", "🌴 Away"]]);
+		expect(found[0]?.attributes.class?.split(" ")).toContain("self-center");
+	});
+
+	test("is the member's when the chat has them, else the one the message brought, and none without either", async () => {
+		const brought = message({ content: "hi", author_status: { status_text: "Lunch", status_emoji: "🍕" } });
+		const none = { status_text: null, status_emoji: null };
+		expect((await emojis({ status_text: "Away", status_emoji: "🌴" }, brought)).map((t) => t.attributes.alt)).toEqual([
+			"🌴",
+		]);
+		expect(await emojis(none, message({ content: "hi" }))).toEqual([]);
+		// One the chat doesn't have: the status their message brought.
+		const stranger = await tags(MessagePreview, { ...props({ ...brought, author_id: ME }), members: [] });
+		expect(
+			stranger.filter((t) => t.name === "img" && t.attributes.alt === "🍕").map((t) => t.attributes.title),
+		).toEqual(["🍕 Lunch"]);
+	});
 });

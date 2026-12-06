@@ -58,6 +58,8 @@
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import StatusDot from "$lib/components/StatusDot.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
+	import type { CustomStatus } from "$lib/custom-status";
 	import ConversationView from "$lib/components/ConversationView.svelte";
 	import { buttonClass, cardIconButtonClass, countBadgeClass, FOCUS_RING } from "$lib/components/ui/recipes";
 	import { FRIEND_ROW_TRIGGER } from "$lib/components/people/recipes";
@@ -432,7 +434,14 @@
 
 {#snippet tabular(text: string)}<span class="tabular-nums">{text}</span>{/snippet}
 
-{#snippet person(id: string, avatar: string | null, name: string, username: string, status?: MemberOnSidebar["status"])}
+{#snippet person(
+	id: string,
+	avatar: string | null,
+	name: string,
+	username: string,
+	custom: CustomStatus | null | undefined,
+	status?: MemberOnSidebar["status"],
+)}
 	<div class="relative shrink-0">
 		<UserAvatar src={getAvatarURL(id, avatar)} {name} size={40} />
 		{#if status}
@@ -440,7 +449,11 @@
 		{/if}
 	</div>
 	<div class="flex min-w-0 flex-1 flex-col leading-tight">
-		<span class="text-duvet-ink truncate text-sm font-bold">{name}</span>
+		<!-- Their custom status's emoji after their name (#845), as the friends' rows have it. -->
+		<span class="flex min-w-0 items-center gap-1 text-sm">
+			<span class="text-duvet-ink truncate font-bold">{name}</span>
+			<StatusEmoji status={custom} afterName />
+		</span>
 		<span class="text-duvet-ink2 truncate text-xs">@{username}</span>
 	</div>
 {/snippet}
@@ -612,6 +625,7 @@
 														onOpenChange={(o) => (profileOpenFor = o ? friend.id : null)}
 														triggerClass={FRIEND_ROW_TRIGGER}
 														size="lg"
+														statusEmoji
 														statusClass="text-duvet-bg"
 													>
 														{#snippet subtitle()}
@@ -679,7 +693,13 @@
 												triggerClass={FRIEND_ROW_TRIGGER}
 											>
 												{#snippet children()}
-													{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
+													{@render person(
+														other.id,
+														other.avatar,
+														other.alias ?? other.username,
+														other.username,
+														req.user,
+													)}
 												{/snippet}
 											</MemberProfilePopover>
 											{#if !Number.isNaN(Date.parse(req.created_at))}
@@ -722,7 +742,7 @@
 											data-friend-row="sent:{req.id}"
 											class="rounded-card bg-duvet-card shadow-duvet-raised flex items-center gap-3 p-3"
 										>
-											{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
+											{@render person(other.id, other.avatar, other.alias ?? other.username, other.username, req.user)}
 											<span class="text-duvet-ink2 flex items-center gap-1.5 text-xs"
 												><Clock class="size-3.5" />{t("people_sent_waiting")}</span
 											>

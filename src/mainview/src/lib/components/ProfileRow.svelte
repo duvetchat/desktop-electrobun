@@ -3,6 +3,7 @@
 	import { speakingUsers, currentUser } from "$lib/stores.svelte";
 	import { getAvatarURL } from "$lib/common/common";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import ProfileControls from "$lib/components/ProfileControls.svelte";
 	import StatusMenu from "$lib/components/StatusMenu.svelte";
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
@@ -10,7 +11,6 @@
 	import { ownMobileOnly } from "$lib/api/ws/connection";
 	import { t } from "$lib/i18n";
 	import { STATUS_CHOICES, chosenStatus } from "$lib/status";
-	import { hasCustomStatus } from "$lib/custom-status";
 	import { userStatusToString } from "$lib/types";
 
 	// The profile row at the sidebar's foot (#357, S-07): who the user is (their avatar with its status, their name
@@ -49,17 +49,15 @@
 				</Avatar>
 			</span>
 			<span class="flex min-w-0 flex-1 flex-col">
-				<span class="text-duvet-ink truncate text-[14.5px] leading-tight font-semibold"
-					>{$currentUser.alias || $currentUser.username}</span
-				>
-				<!-- The custom status they set, else the status they chose. Do not disturb doesn't take the custom status's
-				     place: the avatar's dot says it, as it says Online (#774). -->
-				{#if hasCustomStatus($currentUser)}
-					<CustomStatus
-						text={$currentUser.status_text}
-						emoji={$currentUser.status_emoji}
-						class="text-duvet-ink2 truncate text-[12px] leading-[1.3]"
-					/>
+				<span class="flex min-w-0 items-center gap-1 text-[14.5px] leading-tight">
+					<span class="text-duvet-ink truncate font-semibold">{$currentUser.alias || $currentUser.username}</span>
+					<StatusEmoji status={$currentUser} afterName />
+				</span>
+				<!-- The custom status's words, else the status they chose: its emoji is after their name (#845), so a status that
+				     is an emoji alone leaves the line. Do not disturb doesn't take the words' place: the avatar's dot says it, as
+				     it says Online (#774). -->
+				{#if $currentUser.status_text}
+					<CustomStatus text={$currentUser.status_text} class="text-duvet-ink2 truncate text-[12px] leading-[1.3]" />
 				{:else}
 					<span class="text-duvet-ink2 truncate text-[12px] leading-[1.3]">{myStatusLabel}</span>
 				{/if}
