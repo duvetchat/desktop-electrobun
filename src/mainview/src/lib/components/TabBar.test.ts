@@ -197,6 +197,7 @@ describe("a tab's shortcut", () => {
 
 // #777: the tabs can be hidden whole. The title line then has neither them nor New tab, but Show tabs; a tab's menu
 // hides them, and so do Settings (lib/layout-prefs.ts: openChats "hidden") and ⌃⌘T or Ctrl Shift T (shellShortcut).
+// Since #834 the line itself goes with them: the chat's bar takes its place, with its corners (TitleCorner.svelte).
 describe("the tabs hidden", () => {
 	const strip = (more: Partial<ComponentProps<typeof TitleStrip>>) => {
 		shell = shellOf("windows");
@@ -213,15 +214,66 @@ describe("the tabs hidden", () => {
 		return render(TitleStrip, { props: { tabBar, onNewTab: () => {}, ...more } }).body;
 	};
 
-	test("the title line has the tabs and New tab, or, while they're hidden, Show tabs alone", () => {
+	test("the title line has the tabs and New tab, and the window's buttons at its end", () => {
 		const shown = strip({});
 		expect(shown).toContain('role="tablist"');
 		expect(shown).toContain('aria-label="New tab"');
 		expect(shown).not.toContain('aria-label="Show tabs"');
-		const hidden = strip({ tabBar: null, onShowTabs: () => {}, tabsKeys: "Ctrl Shift T" });
-		expect(hidden).not.toContain('role="tablist"');
-		expect(hidden).not.toContain('aria-label="New tab"');
-		expect(hidden).toContain('aria-label="Show tabs"');
+		expect(shown).toContain('aria-label="Minimize window"');
+	});
+
+	// #834: hidden, the tabs take the title line with them. The chat's bar goes up into its place, level with the
+	// sidebar's header: the room after its title drags the window, the line's start (the lights' corner and Show sidebar
+	// while the sidebar isn't docked, then Show tabs) leads the bar at the window's top left, and the line's end (Restart
+	// to update, the window's buttons) ends the one at its top right.
+	test("hidden, they take the title line with them, and the chat's bar holds its corners", async () => {
+		const { default: TitleCorner } = await import("./TitleCorner.svelte");
+		const corner = (chrome: Shell["chrome"], props: ComponentProps<typeof TitleCorner>) => {
+			shell = shellOf(chrome);
+			return render(TitleCorner, { props }).body;
+		};
+		const start = corner("windows", { side: "start", onShowTabs: () => {}, tabsKeys: "Ctrl Shift T" });
+		expect(start).toContain('aria-label="Show tabs"');
+		expect(start).not.toContain('aria-label="Show sidebar"');
+		expect(start).toContain("pl-2.5");
+		const lead = corner("mac", { side: "start", lead: true, onShowSidebar: () => {}, onShowTabs: () => {} });
+		expect(lead).toContain("data-traffic-lights");
+		expect(lead.indexOf('aria-label="Show sidebar"')).toBeLessThan(lead.indexOf('aria-label="Show tabs"'));
+		expect(lead).not.toContain("pl-2.5");
+		// Windows' buttons touch the window's edge; elsewhere the corner keeps the bar's room.
+		expect(corner("windows", { side: "end" })).toContain('aria-label="Close window"');
+		expect(corner("windows", { side: "end" })).not.toContain("pr-2.5");
+		expect(corner("web", { side: "end" })).toContain("pr-2.5");
+		expect(corner("web", { side: "end" })).not.toContain('aria-label="Close window"');
+
+		// Side by side, both panes are at the top, the first with the line's start and the second with its end; one
+		// above the other, the first has all of it.
+		const { splitTitle } = await import("../pane");
+		const line = { start: "start", end: "end" };
+		expect(splitTitle(line, "h", "a")).toEqual({ start: "start" });
+		expect(splitTitle(line, "h", "b")).toEqual({ end: "end" });
+		expect(splitTitle(line, "v", "a")).toEqual(line);
+		expect(splitTitle(line, "v", "b")).toBeNull();
+		expect(splitTitle(null, "h", "a")).toBeNull();
+
+		const read = (path: string) => readFileSync(join(import.meta.dir, path), "utf8");
+		const page = read("../../routes/app/+page.svelte");
+		expect(page).toContain('const tabsHidden = $derived(layoutPrefs.openChats === "hidden");');
+		expect(page).toContain("const titleLine = $derived(tabsHidden ? { start: titleStart, end: titleEnd } : null);");
+		expect(page).toMatch(/\{#if tabsHidden\}[\s\S]*?data-title-line[\s\S]*?\{:else\}\s*<TitleStrip/);
+		expect(page).toMatch(/\{tabsHidden\s*\?\s*'row-span-2 row-start-1'\s*:\s*'row-start-2'\}/);
+		expect(page).toMatch(/\{#snippet titleStart\(\)\}\s*<TitleCorner\s+side="start"[\s\S]*?onShowTabs=\{toggleTabs\}/);
+		expect(page.match(/title=\{titleLine\}/g)).toHaveLength(2);
+		const pane = read("PaneView.svelte");
+		expect(pane).toContain('title={splitTitle(title, node.direction, "a")}');
+		expect(pane).toContain('title={splitTitle(title, node.direction, "b")}');
+		expect(pane).toMatch(/\{@render title\?\.start\?\.\(\)\}\s*<!-- Its right-click/);
+		expect(pane).toMatch(/\{#if title\}\s*<DragRegion class="h-full flex-1" \/>\s*\{\/if\}/);
+		expect(pane).toMatch(/\{@render title\?\.end\?\.\(\)\}\s*<\/div>\s*<!-- Content -->/);
+		const friends = read("FriendsView.svelte");
+		expect(friends).toContain("{@render title?.start?.()}");
+		expect(friends).toMatch(/\{#if title\}\s*<DragRegion class="h-full flex-1" \/>/);
+		expect(friends).toContain("{@render title?.end?.()}");
 	});
 
 	test("a tab's menu hides them, and hidden they're in neither the strip nor the sidebar", () => {
@@ -234,7 +286,7 @@ describe("the tabs hidden", () => {
 		expect(page).toContain('layoutPrefs.openChats = layoutPrefs.openChats === "hidden" ? shownChats : "hidden";');
 		expect(page).toContain('if (layoutPrefs.openChats !== "hidden") shownChats = layoutPrefs.openChats;');
 		expect(page).toContain("onHide: toggleTabs,");
-		expect(page).toContain('onShowTabs={layoutPrefs.openChats === "hidden" ? toggleTabs : null}');
+		expect(page).toContain("onShowTabs={toggleTabs}");
 		expect(page).toMatch(/command === "toggle-tabs"\) \{\s*toggleTabs\(\);/);
 		expect(page).toMatch(/const stripTabs = \$derived\(\s*layoutPrefs\.openChats === "tabs"/);
 		expect(page).toContain('openChats={layoutPrefs.openChats === "vertical" ? focusedChats : null}');

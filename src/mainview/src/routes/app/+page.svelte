@@ -8,6 +8,7 @@
 	import FriendsView, { type FriendsTab } from "$lib/components/FriendsView.svelte";
 	import PaneView from "$lib/components/PaneView.svelte";
 	import TitleStrip from "$lib/components/TitleStrip.svelte";
+	import TitleCorner from "$lib/components/TitleCorner.svelte";
 	import KeyboardLayer from "$lib/components/KeyboardLayer.svelte";
 	import QuickSwitcher from "$lib/components/QuickSwitcher.svelte";
 	import SpaceNav from "$lib/components/SpaceNav.svelte";
@@ -497,6 +498,9 @@
 	function toggleTabs() {
 		layoutPrefs.openChats = layoutPrefs.openChats === "hidden" ? shownChats : "hidden";
 	}
+	// Hidden, they take the title line with them (#834): the chat's bar goes up into its place, and holds its corners.
+	const tabsHidden = $derived(layoutPrefs.openChats === "hidden");
+	const titleLine = $derived(tabsHidden ? { start: titleStart, end: titleEnd } : null);
 
 	// ── Quick switcher: Cmd+K on macOS, Ctrl+K elsewhere ─────────────────────
 	let switcherOpen = $state(false);
@@ -933,6 +937,21 @@
 
 <svelte:window onkeydown={handleWindowKeydown} />
 
+<!-- The title line's corners, which the chat's bar holds while the tabs are hidden (#834): TitleCorner.svelte. -->
+{#snippet titleStart()}
+	<TitleCorner
+		side="start"
+		lead={!navDocked}
+		onShowSidebar={navDocked ? null : toggleSidebar}
+		sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
+		onShowTabs={toggleTabs}
+		tabsKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.tabs) : undefined}
+	/>
+{/snippet}
+{#snippet titleEnd()}
+	<TitleCorner side="end" />
+{/snippet}
+
 {#if !$currentUser || !$friendsReady}
 	<div class="bg-duvet-bg flex h-full items-center justify-center">
 		<div class="flex flex-col items-center gap-4">
@@ -1019,23 +1038,33 @@
 			{/if}
 		</div>
 
-		<TitleStrip
-			class="row-start-1 {navDocked ? 'border-duvet-line col-start-2 border-l' : 'col-span-2 col-start-1'}"
-			lead={!navDocked}
-			onShowSidebar={navDocked ? null : toggleSidebar}
-			sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
-			tabBar={stripTabs}
-			onShowTabs={layoutPrefs.openChats === "hidden" ? toggleTabs : null}
-			tabsKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.tabs) : undefined}
-			onNewTab={() => openSwitcher("tab")}
-			newTabKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.newTab) : undefined}
-		/>
+		{#if tabsHidden}
+			<!-- No strip while the tabs are hidden (#834): the chat's bar is the title line (titleLine). This empty box keeps
+			     the line's place for what is laid out under it, the notices (lib/stores/notice-place.svelte.ts). -->
+			<div
+				class="pointer-events-none row-start-1 {navDocked ? 'col-start-2' : 'col-span-2 col-start-1'}"
+				aria-hidden="true"
+				data-title-line
+			></div>
+		{:else}
+			<TitleStrip
+				class="row-start-1 {navDocked ? 'border-duvet-line col-start-2 border-l' : 'col-span-2 col-start-1'}"
+				lead={!navDocked}
+				onShowSidebar={navDocked ? null : toggleSidebar}
+				sidebarKeys={keysFor(isMac, SHELL_KEYS.sidebar)}
+				tabBar={stripTabs}
+				onNewTab={() => openSwitcher("tab")}
+				newTabKeys={desktopApp ? keysFor(isMac, SHELL_KEYS.newTab) : undefined}
+			/>
+		{/if}
 
 		<!-- The page's main landmark: the chats, or the Friends view. Its own background, under its edge too: beside a
 		     glass sidebar nothing else is behind that line. With the sidebar hidden it has no such line, which would stand
-		     alone at the window's left. -->
+		     alone at the window's left. While the tabs are hidden it starts at the window's top. -->
 		<main
-			class="border-duvet-line bg-duvet-bg col-start-2 row-start-2 flex min-h-0 min-w-0 {navDocked ? 'border-l' : ''}"
+			class="border-duvet-line bg-duvet-bg col-start-2 flex min-h-0 min-w-0 {tabsHidden
+				? 'row-span-2 row-start-1'
+				: 'row-start-2'} {navDocked ? 'border-l' : ''}"
 		>
 			<div class="bg-duvet-bg relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 				{#if friendsViewEverShown}
@@ -1047,6 +1076,7 @@
 							bind:tab={friendsTab}
 							onOpenConversation={openConversationTab}
 							onOpenMessage={openMentioned}
+							title={titleLine}
 						/>
 					</div>
 				{/if}
@@ -1063,6 +1093,7 @@
 						{focusedPaneId}
 						onFocus={handleFocusChange}
 						isActive={!showFriendsView}
+						title={titleLine}
 					/>
 				</div>
 			</div>

@@ -105,7 +105,7 @@ describe("the shell over the glass", () => {
 		// The main column's left edge is a 1 px line of its own border beside the sidebar: with no background under it,
 		// the glass would show through that line, a seam beside the sidebar. With the sidebar hidden there is no line.
 		expect(page).toMatch(
-			/<main\s+class="border-duvet-line bg-duvet-bg col-start-2 row-start-2 flex min-h-0 min-w-0 \{navDocked \? 'border-l' : ''\}"\s*>/,
+			/<main\s+class="border-duvet-line bg-duvet-bg col-start-2 flex min-h-0 min-w-0 \{tabsHidden\s*\?\s*'row-span-2 row-start-1'\s*:\s*'row-start-2'\} \{navDocked \? 'border-l' : ''\}"\s*>/,
 		);
 	});
 
