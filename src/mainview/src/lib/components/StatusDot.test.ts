@@ -152,15 +152,22 @@ test("every status dot takes its size from the table, by its avatar or as a dot 
 	const src = join(import.meta.dir, "..", "..");
 	const dots = filesUnder(src)
 		.filter((file) => file.endsWith(".svelte"))
-		.flatMap((file) =>
-			[...readFileSync(file, "utf8").matchAll(/<StatusDot\b[^>]*\/>/g)].map((dot) => ({
+		.flatMap((file) => {
+			const source = readFileSync(file, "utf8");
+			return [...source.matchAll(/<StatusDot\b[^>]*\/>/g)].map((dot) => ({
 				file: relative(src, file).split(sep).join("/"),
 				dot: dot[0],
-			})),
-		);
+				// The tag before it, which holds it when it's a button's.
+				holder: source.slice(source.lastIndexOf("<", (dot.index ?? 0) - 1), dot.index),
+			}));
+		});
 	expect(dots.length).toBeGreaterThanOrEqual(7);
-	for (const { file, dot } of dots) {
-		const onAvatar = /\babsolute\b/.test(dot) || file === "lib/components/ui/Avatar.svelte";
+	for (const { file, dot, holder } of dots) {
+		// On an avatar it's placed over it, by itself or by the button that holds it (a profile's own dot, #844).
+		const onAvatar =
+			/\babsolute\b/.test(dot) ||
+			/^<button\b[^]*?\bclass="[^"]*\babsolute\b/.test(holder) ||
+			file === "lib/components/ui/Avatar.svelte";
 		expect({ file, sized: /\bavatar=\{/.test(dot) }).toEqual({ file, sized: onAvatar });
 		expect({ file, dot }).not.toEqual({ file, dot: expect.stringMatching(/\s(?:w|size|border)-(?:\d|\[)|\sstyle=/) });
 	}

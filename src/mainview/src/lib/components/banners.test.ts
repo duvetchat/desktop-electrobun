@@ -39,10 +39,13 @@ test("the profile card draws only what Settings' preview shows", () => {
 		expect(use).toContain(handler);
 });
 
-test("the profile popover shows the banner at 5:2", () => {
+// The popover's banner is its frame's (#844): 132 px tall on its 352 px card, so a 5:2 crop loses 3% at its top and
+// its bottom.
+test("the profile popover shows the banner as its frame does, 132 px tall on a 352 px card", () => {
 	const popover = source("MemberProfilePopover.svelte");
 	const frame = /<div\s+class="([^"]*)"\s+style=\{member\.banner_url/.exec(popover)?.[1]?.split(/\s+/);
-	expect(frame).toEqual(expect.arrayContaining(["aspect-[5/2]", "-mx-px", "-mt-px"]));
+	expect(frame).toEqual(expect.arrayContaining(["h-[132px]", "-mx-px", "-mt-px"]));
+	expect(classLists(popover).some((list) => list.includes("w-[352px]"))).toBe(true);
 });
 
 // On hover a profile's banner grows a little past the card's outline, as a Space's icon did on hover (#81), unless the
@@ -65,14 +68,25 @@ describe("a profile's banner on hover", () => {
 		expect(textBox(card)).toContain("overflow-hidden");
 	});
 
+	// The popover's corners are its frame's 20 px (#844), and its banner's transition is its dimming's too, as the
+	// status pill dims it; what's under the name scrolls, which clips what's too long for it.
 	test("grows on the popover, and nothing clips it", () => {
 		const popover = source("MemberProfilePopover.svelte");
 		const frame = /<div\s+class="([^"]*)"\s+style=\{member\.banner_url/.exec(popover)?.[1]?.split(/\s+/);
-		expect(frame).toEqual(expect.arrayContaining(GROWS));
-		const root = classLists(popover).find((list) => list.includes("w-80"));
-		expect(root).toContain("rounded-card");
+		expect(frame).toEqual(
+			expect.arrayContaining([
+				"rounded-t-[19px]",
+				"transition-[opacity,scale]",
+				"duration-150",
+				"motion-safe:hover:scale-105",
+			]),
+		);
+		const root = classLists(popover).find((list) => list.includes("w-[352px]"));
+		expect(root).toContain("rounded-[20px]");
 		expect(root).not.toContain("overflow-hidden");
-		expect(textBox(popover)).toContain("overflow-hidden");
+		expect(classLists(popover).some((list) => list.includes("mt-[22px]") && list.includes("overflow-y-auto"))).toBe(
+			true,
+		);
 	});
 });
 
@@ -108,12 +122,13 @@ describe("a profile's avatar while its banner is hovered", () => {
 		const popover = source("MemberProfilePopover.svelte");
 		const frame = /<div\s+class="([^"]*)"\s+style=\{member\.banner_url/.exec(popover)?.[1]?.split(/\s+/);
 		expect(frame).toContain("peer/banner");
+		// After the round buttons over the banner (#844).
 		const avatar =
-			/style=\{member\.banner_url[^]*?<\/div>\s*<div class="relative px-\[15px\] pb-\[15px\]">\s*(?:<!--[^]*?-->\s*)?<div\s+class="([^"]*)"/.exec(
+			/style=\{member\.banner_url[^]*?<\/div>\s*<div class="relative px-\[26px\] pb-\[26px\]">\s*(?:<!--[^]*?-->\s*)?<div\s+class="([^"]*)"/.exec(
 				popover,
 			);
 		fadesAsMeant(avatar?.[1]?.split(/\s+/));
-		expect(avatar?.[1]).toContain("-top-12");
+		expect(avatar?.[1]).toContain("-top-[55px]");
 	});
 
 	// What Tailwind makes of the fade: the box transparent inside an element that follows a hovered banner, only where

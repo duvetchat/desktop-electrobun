@@ -10,7 +10,8 @@
 	// it mentions show by the names the app knows, its rooms as #unknown, and its custom emojis as the ones the reader
 	// doesn't have. A mention opens nothing here. A bare link is a plain <a>, which lib/external-links.ts opens as any,
 	// and a duvet:// one stays text.
-	let { bio }: { bio: string } = $props();
+	// textSize: a profile's popover draws it at the design's 11 px (#818); Settings' card keeps text-sm.
+	let { bio, textSize = "text-sm" }: { bio: string; textSize?: string } = $props();
 
 	const emojiOnly = $derived(isOnlyEmojis(bio) && countEmojis(bio) <= 5);
 	// Only a bio that names someone looks them up: the spaces change with every presence.
@@ -29,7 +30,7 @@
 <!-- The click is a code block's copy button's, which the keyboard reaches as a button. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-	class="font-content text-duvet-ink overflow-x-auto overflow-y-hidden text-sm break-words whitespace-pre-wrap select-text [&_.msg-mention]:pointer-events-none {messageTextClass()} {emojiOnly
+	class="font-content text-duvet-ink overflow-x-auto overflow-y-hidden {textSize} break-words whitespace-pre-wrap select-text [&_.msg-mention]:pointer-events-none {messageTextClass()} {emojiOnly
 		? 'leading-12'
 		: ''}"
 	onclick={copyCode}
