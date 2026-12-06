@@ -63,8 +63,9 @@ test("puts the do-not-disturb bar across the dot, in the colour of what's behind
 	}
 });
 
-test("draws no bar for online, idle or offline", async () => {
-	for (const status of ["online", "idle", "offline"] as const) {
+// Away draws its moon instead (#775: "away is a moon cut by what's behind it", below).
+test("draws no bar for online or offline", async () => {
+	for (const status of ["online", "offline"] as const) {
 		const [, ...rest] = await tags(StatusDot, { status, avatar: 35, class: placed });
 		expect(rest).toEqual([]);
 	}
@@ -198,4 +199,23 @@ test("no dot has its size in a style, nor has what Avatar holds it in", async ()
 				for (const tag of presence) expect({ size, style: tag.attributes.style }).toEqual({ size, style: undefined });
 			}
 		}
+});
+
+// #775: away is a moon, the dot with a circle of what's behind it over it from 44% of its width, as the status pill's
+// frame draws it: on an avatar, where its ring is that colour too, and alone.
+test("away is a moon cut by what's behind it", async () => {
+	for (const props of [{ avatar: 100 as const }, { alone: "pick" as const }]) {
+		const [dot, cut, ...rest] = await tags(StatusDot, { status: "idle", ...props, class: "text-duvet-pill" });
+		expect(dot!.attributes.class!.split(/\s+/)).toEqual(
+			expect.arrayContaining(["bg-duvet-warn", "rounded-full", "overflow-hidden", "text-duvet-pill"]),
+		);
+		expect(cut!.attributes.class!.split(/\s+/)).toEqual(
+			expect.arrayContaining(["size-full", "translate-x-[44%]", "rounded-full", "bg-current"]),
+		);
+		expect(rest).toEqual([]);
+	}
+	// Online keeps no clip and no cut.
+	const online = await tags(StatusDot, { status: "online", alone: "pick" });
+	expect(online).toHaveLength(1);
+	expect(online[0]!.attributes.class).not.toContain("overflow-hidden");
 });

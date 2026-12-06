@@ -591,7 +591,9 @@ export interface GatewayRole {
 	position: number;
 }
 
-export type UserStatus = 0 | 1 | 2; // 0 = offline, 1 = online, 2 = do not disturb
+// 0 = offline, 1 = online, 2 = do not disturb, 3 = idle (away), 4 = invisible: chosen, and seen only by its user, as
+// everyone sees an invisible user offline (#775).
+export type UserStatus = 0 | 1 | 2 | 3 | 4;
 
 /** The statuses a user can choose: offline isn't one, the gateway says it while they have no connection. */
 export type ChosenStatus = Exclude<UserStatus, 0>;
@@ -1904,13 +1906,15 @@ export interface MemberOnSidebar {
 	status_emoji: string | null;
 }
 
-/** How a status_id shows: online, do not disturb, or else offline. */
+/** How a status_id shows: online, do not disturb, away, or else offline, as invisible shows too (#775). */
 export function userStatusToString(statusId: UserStatus): MemberOnSidebar["status"] {
 	switch (statusId) {
 		case 1:
 			return "online";
 		case 2:
 			return "dnd";
+		case 3:
+			return "idle";
 		default:
 			return "offline";
 	}

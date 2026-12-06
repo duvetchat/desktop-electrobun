@@ -11,7 +11,8 @@
 
 	// A status: a dot, or a phone for someone connected only from the mobile app (isMobileOnly in lib/status.ts), drawn
 	// as the mobile app draws it. Do not disturb puts a bar across the dot, or across the phone's screen, so shape still
-	// tells it from online (#773), and offline is hollow: a ring of the second ink round a hole of what's behind it
+	// tells it from online (#773), away is a moon (#775), and offline is hollow: a ring of the second ink round a hole of
+	// what's behind it
 	// (PRESENCE_HOLLOW). On an avatar (`avatar`, its size) it has the size and the ring every avatar of that size gives
 	// it (PRESENCE_DOTS: ui/recipes.ts), the ring a border inside its width; alone, beside a status's name, it has no
 	// ring, and the size of where it stands (`alone`, PRESENCE_DOTS_ALONE). class places it and gives its text colour,
@@ -53,11 +54,14 @@
 {:else}
 	<!-- The status's colour stops inside the ring (bg-clip-padding), so none of it shows round the ring's edge -->
 	<span
-		class="flex aspect-square items-center justify-center rounded-full border-current bg-clip-padding {statusDotClass(
-			status,
-		)} {size} {className}"
+		class="flex aspect-square items-center justify-center rounded-full border-current bg-clip-padding {status === 'idle'
+			? 'overflow-hidden'
+			: ''} {statusDotClass(status)} {size} {className}"
 	>
 		<!-- Do not disturb's bar across its middle, about half its width, in the colour of what's behind it, as the ring -->
 		{#if status === "dnd"}<span class="h-0.5 w-[52%] shrink-0 rounded-[1px] bg-current"></span>{/if}
+		<!-- Away's moon: a circle of what's behind it covers the dot from 44% of its width, as the status pill's frame
+		     draws it (#775) -->
+		{#if status === "idle"}<span class="size-full shrink-0 translate-x-[44%] rounded-full bg-current"></span>{/if}
 	</span>
 {/if}
