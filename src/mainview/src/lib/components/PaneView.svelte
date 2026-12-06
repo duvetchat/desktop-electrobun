@@ -33,9 +33,11 @@
 		isConversationTab,
 		makeSplit,
 		makeLeaf,
+		splitTitle,
 		tabDescription,
 		tabFromDragData,
 		tabTitle,
+		type PaneTitle,
 	} from "$lib/pane";
 	import { getMessages, getMessagesAfter, getMessageById, ackRoom } from "$lib/api/messages";
 	import {
@@ -67,6 +69,7 @@
 	import { membersColumnOf } from "$lib/members";
 	import MessageSearch from "$lib/components/MessageSearch.svelte";
 	import PinnedMessages from "$lib/components/PinnedMessages.svelte";
+	import DragRegion from "$lib/components/DragRegion.svelte";
 	import {
 		AppWindow as AppWindowIcon,
 		Columns2 as ColumnsIcon,
@@ -110,6 +113,7 @@
 		focusedPaneId,
 		onFocus,
 		isActive = true,
+		title = null,
 	}: {
 		node: PaneNode;
 		onUpdate: (n: PaneNode) => void;
@@ -129,6 +133,9 @@
 		focusedPaneId: string | null;
 		onFocus: (id: string) => void;
 		isActive?: boolean;
+		/** While the tabs are hidden, the pane's bar is the window's title line at the top (#834): it drags the window,
+		 * and holds the line's corners it has (lib/pane.ts: splitTitle). */
+		title?: PaneTitle<Snippet>;
 	} = $props();
 
 	// ── Leaf: message loading ─────────────────────────────────────────────────
@@ -1181,6 +1188,7 @@
 					onUpdate(node.b);
 				}}
 				{...childProps}
+				title={splitTitle(title, node.direction, "a")}
 			/>
 		</div>
 
@@ -1216,6 +1224,7 @@
 					onUpdate(node.a);
 				}}
 				{...childProps}
+				title={splitTitle(title, node.direction, "b")}
 			/>
 		</div>
 	</div>
@@ -1250,18 +1259,23 @@
 	>
 		<!-- The pane's header (S-11): the chat it shows, then the chat's actions and the pane's own. The open chats are
 		     the title bar's tabs (TitleStrip), or the sidebar's list. In a split, the pane that isn't focused fades its
-		     title. -->
-		<div class="border-duvet-line bg-duvet-bg flex h-[52px] min-w-0 shrink-0 items-center gap-2.5 border-b pr-2.5 pl-3">
+		     title. While the tabs are hidden, a bar at the window's top is the title line (#834): the room after its title
+		     drags the window, and it holds the line's corners it has, each with its own room from the edge. -->
+		<div
+			class="border-duvet-line bg-duvet-bg flex h-[52px] min-w-0 shrink-0 items-center gap-2.5 border-b {title?.end
+				? ''
+				: 'pr-2.5'} {title?.start ? '' : 'pl-3'}"
+		>
+			{@render title?.start?.()}
 			<!-- Its right-click has the pane's More, then the room's own items, or a group's (#753). It takes no focus on a
 			     press, which a dialog its menu opens would hand back to it as it closes. -->
 			<ContextMenu>
 				{#snippet target(props)}
 					<div
 						{...withoutFocus(props)}
-						class="flex min-w-0 flex-1 items-center gap-2.5 transition-opacity duration-150 motion-reduce:transition-none {onClose &&
-						!isFocused
-							? 'opacity-55'
-							: ''}"
+						class="flex min-w-0 items-center gap-2.5 transition-opacity duration-150 motion-reduce:transition-none {title
+							? ''
+							: 'flex-1'} {onClose && !isFocused ? 'opacity-55' : ''}"
 					>
 						{#if activeTab}
 							<span class="grid size-7 shrink-0 place-items-center">
@@ -1328,6 +1342,9 @@
 					{@render conversationMenu()}
 				{/if}
 			</ContextMenu>
+			{#if title}
+				<DragRegion class="h-full flex-1" />
+			{/if}
 
 			<!-- The active chat's actions -->
 			<div class="flex shrink-0 items-center gap-0.5">
@@ -1386,6 +1403,7 @@
 					</button>
 				{/if}
 			</div>
+			{@render title?.end?.()}
 		</div>
 
 		<!-- Content -->

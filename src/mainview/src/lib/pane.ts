@@ -26,6 +26,18 @@ export function makeSplit(a: PaneNode, b: PaneNode, direction: "h" | "v", ratio 
 	};
 }
 
+/** A pane's bar as the window's title line, which it is while the tabs are hidden (#834): the line's corners it holds,
+ * its start at the window's top left and its end at its top right. Null for a bar under the window's top. */
+export type PaneTitle<Corner> = { start?: Corner; end?: Corner } | null;
+
+/** What a split hands its sides of the title line: side by side, both are at the window's top, the first with the
+ * line's start and the second with its end; one above the other, the first has all of it and the second none. */
+export function splitTitle<Corner>(title: PaneTitle<Corner>, direction: "h" | "v", side: "a" | "b"): PaneTitle<Corner> {
+	if (!title) return null;
+	if (direction === "v") return side === "a" ? title : null;
+	return side === "a" ? { start: title.start } : { end: title.end };
+}
+
 export function updateLeaf(root: PaneNode, id: string, updater: (leaf: PaneLeaf) => PaneNode): PaneNode {
 	if (root.kind === "leaf") {
 		return root.id === id ? updater(root) : root;
