@@ -36,7 +36,7 @@
 	// The row shows the custom status in place of the status the user chose (ProfileRow), and its label reads it so,
 	// after Do not disturb, which the row then shows only by the avatar's dot (#774).
 	const customLabel = $derived($currentUser && hasStatus ? customStatusLabel($currentUser, $everyEmoji) : "");
-	const statusCase = $derived(current === 2 ? "dnd" : "online");
+	const statusCase = $derived(({ 1: "online", 2: "dnd", 3: "idle", 4: "invisible" } as const)[current]);
 	const name = $derived($currentUser?.alias || $currentUser?.username || "");
 	let saving = $state(false);
 

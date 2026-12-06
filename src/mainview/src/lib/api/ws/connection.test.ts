@@ -694,6 +694,33 @@ describe("a user's custom status", () => {
 	});
 });
 
+// #775: the status the user chose, from READY and from an update about them in any of their sessions. Everyone sees an
+// invisible user offline, the user too, so offline about them, while they're connected, says they're invisible.
+describe("the user's own status", () => {
+	const status = () => get(stores.currentUser)?.status;
+	const about = (status_id: number, space_id?: string) =>
+		deliver("USER_STATUS_UPDATE", { user_id: ME, status_id, ...(space_id ? { space_id } : {}) });
+
+	test("is what they chose, from READY and from an update about them", () => {
+		ready({ user: { id: ME, username: "me", status: 4 } });
+		expect(status()).toBe(4);
+		about(3);
+		expect(status()).toBe(3);
+		about(2);
+		expect(status()).toBe(2);
+		about(1);
+		expect(status()).toBe(1);
+	});
+
+	test("is invisible once an update about them says offline, and a Space's update leaves it alone", () => {
+		ready({ user: { id: ME, username: "me", status: 1 } });
+		about(0);
+		expect(status()).toBe(4);
+		about(1, "01920000-0000-7000-8000-0000000005ac");
+		expect(status()).toBe(4);
+	});
+});
+
 // A message moves its conversation up the list, as the API orders it, whatever it notifies.
 describe("a conversation's message", () => {
 	test("moves its conversation to the top of the list", () => {

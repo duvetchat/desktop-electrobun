@@ -121,6 +121,7 @@ import {
 	isMobileOnly,
 	noteConversationMemberStatus,
 	noteMemberStatus,
+	ownStatus,
 	rememberConversationPresences,
 	rememberFriendPresences,
 } from "$lib/status";
@@ -1402,12 +1403,11 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 						return next;
 					});
 				}
-			} else {
-				// Our own while we're connected is the status we chose, here or in another session.
-				const me = get(currentUser);
-				if (!raw.space_id && me?.id === raw.user_id && me.status !== raw.status_id) {
-					currentUser.set({ ...me, status: raw.status_id });
-				}
+			}
+			// Our own while we're connected is the status we chose, here or in another session; offline, invisible.
+			const me = get(currentUser);
+			if (!raw.space_id && me?.id === raw.user_id && me.status !== ownStatus(raw.status_id)) {
+				currentUser.set({ ...me, status: ownStatus(raw.status_id) });
 			}
 			// Create new object references for affected spaces so Svelte detects the change
 			gatewaySpaces.update((spaces) => spaces.map((s) => (s.users.some((u) => u.id === raw.user_id) ? { ...s } : s)));

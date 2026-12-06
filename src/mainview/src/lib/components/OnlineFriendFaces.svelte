@@ -40,11 +40,9 @@
 	} = $props();
 
 	function statusLabel(status: MemberOnSidebar["status"]): string {
-		return status === "dnd"
-			? t("people_presence_dnd")
-			: status === "offline"
-				? t("people_presence_offline")
-				: t("people_presence_online");
+		if (status === "dnd") return t("people_presence_dnd");
+		if (status === "idle") return t("status_idle");
+		return status === "offline" ? t("people_presence_offline") : t("people_presence_online");
 	}
 
 	// Whose cloud is up, by friend: a cloud that's leaving takes no presses (#822).
