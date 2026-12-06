@@ -167,16 +167,19 @@ export const PRESENCE_DOTS = {
 	36: "w-4 border-2",
 	// The Friends page: 13 px, 9 of colour.
 	40: "w-[13px] border-2",
-	// A profile, its popover and its card: 27 px, its ring 4 as the ring round that avatar, 19 of colour.
+	// A profile's card in Settings: 27 px, its ring 4 as the ring round that avatar, 19 of colour.
 	80: "w-[27px] border-4",
+	// A profile's popover (#818): 34 px, its ring 4, 26 of colour, the design's.
+	100: "w-[34px] border-4",
 } as const;
 
 /** The size of an avatar the app draws a presence dot on. */
 export type PresenceAvatar = keyof typeof PRESENCE_DOTS;
 
 /** A presence dot with no avatar under it, so with no ring, beside a status's name: in a line (a DM's header), 8 px;
- * in the status menu, centred on the status's name and the line under it, 14 px, the members list's dot's width. */
-export const PRESENCE_DOTS_ALONE = { line: "w-2", menu: "w-3.5" } as const;
+ * in the status menu, centred on the status's name and the line under it, 14 px, the members list's dot's width; in a
+ * profile's status pill (#818), 27 px, the design's. */
+export const PRESENCE_DOTS_ALONE = { line: "w-2", menu: "w-3.5", pick: "w-[27px]" } as const;
 
 /** Offline's dot is hollow (#773): a ring of the second ink inside the dot's own ring, round a hole of what's behind it,
  * a quarter of the dot's colour across (rounded), by the avatar the dot sits on as PRESENCE_DOTS sizes it. */
@@ -187,12 +190,14 @@ export const PRESENCE_HOLLOW = {
 	36: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
 	40: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
 	80: "shadow-[inset_0_0_0_5px_var(--duvet-ink2)]",
+	100: "shadow-[inset_0_0_0_7px_var(--duvet-ink2)]",
 } as const satisfies Record<PresenceAvatar, string>;
 
 /** The same hollow for a dot alone, which has no ring of its own: a quarter of its width. */
 export const PRESENCE_HOLLOW_ALONE = {
 	line: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
 	menu: "shadow-[inset_0_0_0_4px_var(--duvet-ink2)]",
+	pick: "shadow-[inset_0_0_0_7px_var(--duvet-ink2)]",
 } as const satisfies Record<keyof typeof PRESENCE_DOTS_ALONE, string>;
 
 /** A Space icon's corner radius for its size: a rounded square, never a circle. */

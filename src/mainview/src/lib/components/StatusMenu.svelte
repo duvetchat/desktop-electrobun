@@ -6,12 +6,10 @@
 	import { Check, Copy, Pencil, Plus, Settings as GearSixIcon } from "@lucide/svelte";
 	import SmilePlusIcon from "$lib/components/ui/icons/SmilePlus.svelte";
 	import { currentUser, everyEmoji } from "$lib/stores.svelte";
-	import { setMyStatus } from "$lib/api/user";
-	import { getApiError } from "$lib/api/api";
+	import { chooseMyStatus } from "$lib/my-status";
 	import { SETTINGS_MENU_COMMAND } from "$lib/app-menu";
 	import { t } from "$lib/i18n";
 	import { changeDisplayName } from "$lib/member-actions";
-	import { toast } from "$lib/stores/toast.svelte";
 	import { STATUS_CHOICES, chosenStatus } from "$lib/status";
 	import { customStatusLabel, customStatusRequest, hasCustomStatus } from "$lib/custom-status";
 	import { userStatusToString, type ChosenStatus } from "$lib/types";
@@ -45,15 +43,8 @@
 	async function choose(status: ChosenStatus) {
 		if (saving || status === current) return;
 		saving = true;
-		try {
-			const saved = await setMyStatus(status);
-			// Every session hears of it (USER_STATUS_UPDATE), this one too; the menu shows it at once.
-			currentUser.update((u) => (u?.id === saved.id ? { ...u, status: chosenStatus(saved.status) } : u));
-		} catch (err) {
-			toast(getApiError(err, t("status_change_failed")), "error");
-		} finally {
-			saving = false;
-		}
+		await chooseMyStatus(status);
+		saving = false;
 	}
 
 	let open = $state(false);

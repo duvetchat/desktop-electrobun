@@ -1,11 +1,31 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { UserPlus, UserCheck, Loader2, RotateCcw, UserMinus, Ban, MessageCircle, ShieldCheck } from "@lucide/svelte";
+	import {
+		UserPlus,
+		UserCheck,
+		Loader2,
+		RotateCcw,
+		UserMinus,
+		Ban,
+		MessageCircle,
+		ShieldCheck,
+		Pencil,
+	} from "@lucide/svelte";
 	import { Popover } from "bits-ui";
-	import type { MemberOnSidebar, GatewaySpace, Role } from "$lib/types";
+	import { scale } from "svelte/transition";
+	import { cubicIn } from "svelte/easing";
+	import { motionMs } from "$lib/motion";
+	import {
+		userStatusToString,
+		type ChosenStatus,
+		type GatewaySpace,
+		type MemberOnSidebar,
+		type Role,
+	} from "$lib/types";
 	import {
 		conversations,
 		currentUser,
+		everyEmoji,
 		friends,
 		pendingFriendRequests,
 		sentFriendRequests,
@@ -15,10 +35,13 @@
 	import { assignRoleToMember, removeRoleFromMember } from "$lib/api/roles";
 	import { sendFriendRequest, getSentRequests, acceptFriendRequest } from "$lib/api/friends";
 	import { rememberFriendStatuses } from "$lib/api/ws/connection";
-	import { Permission, ALL_PERMISSIONS, canManageRoleAt, hasSpacePermission } from "$lib/permissions";
+	import { Permission, canManageRoleAt, hasSpacePermission } from "$lib/permissions";
 	import { banRequest, kickFromSpace, moderationOf } from "$lib/moderation";
 	import { chatWith } from "$lib/member-actions";
 	import { canChatWith, canVerify, tiesOf } from "$lib/member-menu";
+	import { chooseMyStatus } from "$lib/my-status";
+	import { settingsRequest } from "$lib/settings-sections";
+	import { STATUS_CHOICES, chosenStatus } from "$lib/status";
 	import { contactOf } from "$lib/e2e/engine.svelte";
 	import { encryption, safetyNumberRequest } from "$lib/e2e/encryption.svelte";
 	import { t } from "$lib/i18n";
@@ -27,9 +50,11 @@
 	import ActivityList from "$lib/components/ActivityList.svelte";
 	import ProfileBio from "$lib/components/ProfileBio.svelte";
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
+	import { customStatusLabel, customStatusRequest } from "$lib/custom-status";
 	import StatusDot from "$lib/components/StatusDot.svelte";
 	import OverlayLayer from "$lib/components/OverlayLayer.svelte";
-	import { FLOATING_CARD, OVERLINE, buttonClass, menuItemClass } from "$lib/components/ui/recipes";
+	import Tooltip from "$lib/components/ui/Tooltip.svelte";
+	import { FLOATING_CARD, menuItemClass } from "$lib/components/ui/recipes";
 
 	let {
 		member,
@@ -56,7 +81,6 @@
 		children?: Snippet;
 	} = $props();
 
-	let showPermissions = $state(false);
 	// Whether it's open, as its owner says (open) or as its trigger opens and closes it: its portal mounts only then, and
 	// while its card leaves (#822), as bits-ui's Portal mounts what it holds as it's created, open or not, under every
 	// author and member row (#319). bits-ui takes the card away once its exit has ended.
@@ -65,11 +89,43 @@
 	let friendRequestState = $state<Record<string, "idle" | "loading" | "sent" | "error">>({});
 	let togglingRoles = $state<Record<string, boolean>>({});
 
+	// The user's own profile (#818): it has Edit profile where another's has its actions, and its status dot picks the
+	// status the user shows, in a pill over the dot while the rest of the card dims (elisiei's design, Frame 4).
+	const own = $derived(!!$currentUser && member.id === $currentUser.id);
+	let picking = $state(false);
+	let saving = $state(false);
+	let pill = $state<HTMLElement | null>(null);
+	const chosen = $derived(chosenStatus($currentUser?.status));
+	const dim = $derived(picking ? "opacity-30" : "");
+
+	// A press anywhere but the pill puts it away; one outside the card closes the card too, as it always has.
+	$effect(() => {
+		if (!picking) return;
+		const away = (event: PointerEvent) => {
+			if (pill && event.target instanceof Node && !pill.contains(event.target)) picking = false;
+		};
+		window.addEventListener("pointerdown", away, true);
+		return () => window.removeEventListener("pointerdown", away, true);
+	});
+
+	async function pick(status: ChosenStatus) {
+		if (saving) return;
+		if (status !== chosen) {
+			saving = true;
+			await chooseMyStatus(status);
+			saving = false;
+		}
+		picking = false;
+	}
+
+	// The member's badges, after their name (#818): today the app has one, Silly.
+	const badges = $derived(BADGES.filter((b) => member.badges & b.flag));
+
 	// Kick and Ban, when the API would let the user act on this member (moderationOf): in a space only.
 	const moderation = $derived(spaceId ? moderationOf(space, member) : null);
 
-	// Send direct message, where a member's menu offers Message (canChatWith): to someone the user has a direct
-	// conversation with or is friends with, as the API starts one between friends only.
+	// Message, where a member's menu offers it (canChatWith): to someone the user has a direct conversation with or is
+	// friends with, as the API starts one between friends only.
 	const canMessage = $derived(
 		!!$currentUser &&
 			canChatWith(
@@ -136,19 +192,6 @@
 		const to = intToHex(role.color_to);
 		const via = role.color_via != null ? `, ${intToHex(role.color_via)}` : "";
 		return `background: linear-gradient(90deg, ${from}${via}, ${to})`;
-	}
-
-	// The owner holds Administrator, as a role giving it would: the list names it as permissions.ts does. The names sort as
-	// words, not code units, so a translated name that starts with an accented capital (French "Épingler…") sits with its
-	// letter rather than after Z.
-	function getMemberPermissions(m: MemberOnSidebar): string[] {
-		const set = new Set<string>();
-		let combined: number = m.is_owner ? Permission.Administrator : 0;
-		for (const role of m.roles) combined |= role.permissions;
-		for (const { flag, name } of ALL_PERMISSIONS) {
-			if ((combined & flag) === flag) set.add(name);
-		}
-		return Array.from(set).sort((a, b) => a.localeCompare(b));
 	}
 
 	// As the API checks it: the owner and Administrators pass, ManageRoles or not. Each role then takes being below the
@@ -219,6 +262,28 @@
 			togglingRoles[key] = false;
 		}
 	}
+
+	// The round buttons over the banner's top right: the user's Edit profile, another's friend request, Message and
+	// Verify security number.
+	const ROUND =
+		"bg-duvet-seg-thumb text-duvet-ink2 hover:text-duvet-ink grid size-8 place-items-center rounded-full transition-colors disabled:cursor-default motion-reduce:transition-none";
+	const DONE = "bg-duvet-seg-thumb text-duvet-alive-text grid size-8 cursor-default place-items-center rounded-full";
+	// A section of the card: About me, an activity, the roles. Raised over the card as the design's boxes are, under a
+	// heading of the design's 12 px.
+	const BOX = "bg-duvet-ink/7 rounded-lg p-2.5";
+	const HEADING = "text-duvet-ink2 mb-1.5 text-left text-[12px] leading-[1.21] font-bold uppercase";
+	// A custom status's thought bubble, as the design draws it (#818): one line, 33 px tall and 145 at most, its text as
+	// far from its edges as the design's. Under it, each where the design puts it from the bubble's top: its lobe, hanging
+	// from its foot's left end 1 px over the border it hides there, then a trail of circles toward the avatar.
+	const BUBBLE =
+		"bg-duvet-pill border-duvet-line flex h-[33px] max-w-[145px] items-center rounded-[12px] border pr-[10px] pl-[11px] text-left";
+	const THOUGHT = [
+		"top-[32px] left-[11px] h-[8.5px] w-[15px] rounded-b-full border-t-0",
+		"top-[38px] left-[26px] size-[3px] rounded-full",
+		"top-[41px] left-[17px] size-2.5 rounded-full",
+		"top-[42px] left-[11px] size-1 rounded-full",
+		"top-[48px] left-[10px] size-[7px] rounded-full",
+	];
 </script>
 
 <Popover.Root
@@ -229,7 +294,7 @@
 	}}
 	onOpenChangeComplete={(o) => {
 		// Once its card has gone, not as it leaves: the card keeps its look to the end.
-		if (!o) showPermissions = false;
+		if (!o) picking = false;
 	}}
 >
 	<!-- A trigger says whose row it is, which a list's one right-click menu reads (MemberList, #423). -->
@@ -252,22 +317,26 @@
 						onCloseAutoFocus={(e) => {
 							if (anchor) e.preventDefault();
 						}}
+						onEscapeKeydown={(e) => {
+							// Esc puts the status pill away first, and closes the card only after.
+							if (!picking) return;
+							e.preventDefault();
+							picking = false;
+						}}
 						{side}
 						align="start"
 						sideOffset={10}
 						collisionPadding={10}
 						role="dialog"
 						aria-label={t("people_profile_label", { name: member.username })}
-						class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out rounded-card text-duvet-ink z-[1001] w-80 origin-(--bits-floating-transform-origin) outline-none"
+						class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out text-duvet-ink relative z-[1001] w-[352px] origin-(--bits-floating-transform-origin) rounded-[20px] outline-none"
 					>
 						{@const visibleRoles = member.roles.filter((role) => role.id !== spaceId)}
-						<!-- The banner, 5:2 as it's cropped (600×240). It grows a little past the card on hover; nothing clips it, so its
-						     corners are its own, and what's below clips itself. It covers the card's edge, 1 px out on three sides, as it
-						     did when that edge was a shadow under it. The avatar comes later and covers its lower left, so it fades out
-						     while the banner (peer/banner) is hovered. A picture rather than a background, so that one that moves keeps
-						     still with reduced motion (lib/still-images.ts). -->
+						<!-- The banner, fading into the card at its foot (#818). It covers the card's edge, 1 px out on three sides. A
+						     picture rather than a background, so that one that moves keeps still with reduced motion
+						     (lib/still-images.ts). -->
 						<div
-							class="peer/banner -mx-px -mt-px aspect-[5/2] overflow-hidden rounded-t-[15px] transition-transform duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none"
+							class="peer/banner -mx-px -mt-px h-[132px] overflow-hidden rounded-t-[19px] [mask-image:linear-gradient(to_bottom,black_45%,transparent)] transition-[opacity,scale] duration-150 motion-safe:hover:scale-105 motion-reduce:transition-none {dim}"
 							style={member.banner_url ? undefined : getMemberBannerStyle(member)}
 						>
 							{#if member.banner_url}
@@ -275,38 +344,47 @@
 							{/if}
 						</div>
 
-						<div class="relative px-[15px] pb-[15px]">
-							<!-- The avatar, with its status dot: it fades out while the banner before this section is hovered, over the
-							     banner's 150 ms, and with less motion asked too, as a fade moves nothing. It still takes the pointer: on it,
-							     the banner isn't hovered, so it shows. -->
-							<div
-								class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-12 left-[15px] rounded-full border-4 transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none"
-							>
-								<UserAvatar src={member.avatar_url} name={member.username} size={80} />
-								<!-- Coloured as every status dot (statusDotClass, lib/status.ts): online in the theme's colour. Ringed
-								     in the card's colour, as the avatar is (#773). -->
-								<StatusDot
-									status={member.status}
-									mobileOnly={member.mobile_only}
-									avatar={80}
-									class="text-duvet-pop-ring absolute right-0 bottom-0"
-								/>
-							</div>
-
-							<div class="relative z-10 mt-2 flex h-10 w-full items-center justify-end gap-2">
-								{#if $currentUser && member.id !== $currentUser.id && !member.is_bot}
+						<div
+							class="absolute top-[5px] right-[5px] z-20 flex gap-1.5 transition-opacity duration-150 motion-reduce:transition-none {dim}"
+						>
+							{#if own}
+								<button
+									class={ROUND}
+									title={t("people_profile_edit")}
+									aria-label={t("people_profile_edit")}
+									onclick={() => {
+										onOpenChange(false);
+										settingsRequest.set({ section: "account", at: Date.now() });
+									}}
+								>
+									<Pencil class="size-4" />
+								</button>
+							{:else}
+								<!-- Their security number, to compare and verify (Task 28). -->
+								{#if canVerifyThem}
+									<button
+										class={ROUND}
+										title={t("e2e_verify_number")}
+										aria-label={t("e2e_verify_number")}
+										onclick={() => {
+											// Whose it is, read before the card closes and lets go of them, as Message does.
+											const { id, username } = member;
+											onOpenChange(false);
+											safetyNumberRequest.set({ id, name: username });
+										}}
+									>
+										<ShieldCheck class="size-4" />
+									</button>
+								{/if}
+								{#if $currentUser && !member.is_bot}
 									{@const reqState = friendRequestState[member.id] ?? "idle"}
 									{#if isFriend(member.id)}
-										<button
-											class="bg-duvet-alive/15 text-duvet-alive-text rounded-tile grid h-7 w-8 cursor-default place-items-center"
-											title={t("people_profile_friends")}
-											disabled
-										>
+										<button class={DONE} title={t("people_profile_friends")} disabled>
 											<UserCheck class="size-4" />
 										</button>
 									{:else if hasPendingRequest(member.id)}
 										<button
-											class="{buttonClass('secondary', 'sm')} w-8 px-0!"
+											class={ROUND}
 											title={t("people_profile_accept")}
 											onclick={() => handleAcceptFriendRequest(member.id)}
 											disabled={reqState === "loading" || reqState === "sent"}
@@ -314,16 +392,12 @@
 											<UserPlus class="size-4" />
 										</button>
 									{:else if reqState === "sent"}
-										<button
-											class="bg-duvet-alive/15 text-duvet-alive-text rounded-tile grid h-7 w-8 cursor-default place-items-center"
-											title={t("people_profile_request_sent")}
-											disabled
-										>
+										<button class={DONE} title={t("people_profile_request_sent")} disabled>
 											<UserCheck class="size-4" />
 										</button>
 									{:else}
 										<button
-											class="{buttonClass('secondary', 'sm')} w-8 px-0!"
+											class={ROUND}
 											title={reqState === "error" ? t("people_profile_retry") : t("people_profile_add_friend")}
 											onclick={() => handleSendFriendRequest(member.id)}
 											disabled={reqState === "loading"}
@@ -338,156 +412,219 @@
 										</button>
 									{/if}
 								{/if}
-								<!-- Their security number, to compare and verify (Task 28). -->
-								{#if canVerifyThem}
+								<!-- Their direct conversation, opened as their menu's Message opens it (the app's page): the one there is,
+								     or a new one. Whose it is, read before the card closes: what opens it for one person (a message's
+								     author, a mention, someone in a voice room) lets go of them as it closes, and member went with them. -->
+								{#if canMessage}
 									<button
-										class="{buttonClass('secondary', 'sm')} w-8 px-0!"
-										title={t("e2e_verify_number")}
-										aria-label={t("e2e_verify_number")}
+										class={ROUND}
+										title={t("people_profile_message")}
+										aria-label={t("people_profile_message")}
 										onclick={() => {
-											// Whose it is, read before the card closes and lets go of them, as Send direct message does.
-											const { id, username } = member;
+											const { id } = member;
 											onOpenChange(false);
-											safetyNumberRequest.set({ id, name: username });
+											chatWith(id);
 										}}
 									>
-										<ShieldCheck class="size-4" />
+										<MessageCircle class="size-4" />
 									</button>
 								{/if}
-								<!-- Permissions are a space's (its roles): a DM or a group has none, so there's nothing to view there. -->
-								{#if spaceId}
-									<button class={buttonClass("secondary", "sm")} onclick={() => (showPermissions = !showPermissions)}>
-										{showPermissions ? t("people_profile_hide_permissions") : t("people_profile_view_permissions")}
+							{/if}
+						</div>
+
+						<div class="relative px-[26px] pb-[26px]">
+							<!-- The avatar, 100 px in a ring of the card's colour, over the banner's foot, with its status dot: the user's
+							     own picks their status. -->
+							<div
+								class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-[55px] left-[21px] rounded-full border-[5px] transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none {dim}"
+							>
+								<UserAvatar src={member.avatar_url} name={member.username} size={100} />
+								{#if own}
+									<button
+										class="absolute right-1 -bottom-[7px] rounded-full"
+										title={t("people_profile_status")}
+										aria-label={t("people_profile_status")}
+										aria-expanded={picking}
+										onclick={() => (picking = !picking)}
+									>
+										<StatusDot
+											status={member.status}
+											mobileOnly={member.mobile_only}
+											avatar={100}
+											class="text-duvet-pop-ring"
+										/>
 									</button>
+								{:else}
+									<!-- Coloured as every status dot (statusDotClass, lib/status.ts), ringed in the card's colour as the
+									     avatar is (#773). -->
+									<StatusDot
+										status={member.status}
+										mobileOnly={member.mobile_only}
+										avatar={100}
+										class="text-duvet-pop-ring absolute right-1 -bottom-[7px]"
+									/>
 								{/if}
 							</div>
 
-							<!-- What's under it stays in the window: Kick and Ban, and Send direct message's 46 px when it's there. -->
-							<div
-								class="bg-duvet-sunk mt-4 {canMessage
-									? 'max-h-[max(160px,calc(100vh-376px))]'
-									: 'max-h-[max(160px,calc(100vh-330px))]'} overflow-hidden overflow-y-auto rounded-[14px] p-3"
-							>
-								<h2
-									class="text-duvet-ink text-[16px] leading-[1.15] font-medium tracking-[-0.012em] break-words select-text"
+							<!-- Their custom status, a thought over the avatar's top right (#818), whole in its tooltip as a long one is
+							     cut. The user's own opens what edits it, as the status menu's Edit custom status does. -->
+							{#if member.status_text || member.status_emoji}
+								{@const label = customStatusLabel(member, $everyEmoji)}
+								<div
+									class="{own
+										? 'group/thought'
+										: ''} absolute -top-[66px] left-[124px] z-10 transition-opacity duration-150 motion-reduce:transition-none {dim}"
 								>
-									{member.username}
-									{#if encryption.contacts.verified[member.id]}
-										<VerifiedMark class="ml-0.5 align-[-3px]" />
+									{#snippet said()}
+										<CustomStatus
+											text={member.status_text}
+											emoji={member.status_emoji}
+											class="text-duvet-ink/90 block min-w-0 truncate text-[10px] leading-[1.21] font-medium select-text"
+										/>
+									{/snippet}
+									{#if own}
+										<button
+											class="{BUBBLE} group-hover/thought:bg-duvet-seg-thumb transition-colors motion-reduce:transition-none"
+											title={label}
+											aria-label={t("status_custom_menu", { state: "set" })}
+											onclick={() => {
+												onOpenChange(false);
+												customStatusRequest.set(true);
+											}}
+										>
+											{@render said()}
+										</button>
+									{:else}
+										<div class={BUBBLE} title={label}>{@render said()}</div>
 									{/if}
-								</h2>
-								<p class="text-duvet-ink2 mt-0.5 text-[12.5px] select-text">
+									{#each THOUGHT as piece}
+										<span
+											class="bg-duvet-pill border-duvet-line group-hover/thought:bg-duvet-seg-thumb pointer-events-none absolute border transition-colors motion-reduce:transition-none {piece}"
+										></span>
+									{/each}
+								</div>
+							{/if}
+
+							{#if picking}
+								<!-- The statuses the user can choose, the first over the dot. -->
+								<div
+									bind:this={pill}
+									role="radiogroup"
+									aria-label={t("people_profile_status")}
+									out:scale={{ start: 0.97, duration: motionMs(140), easing: cubicIn }}
+									class="bg-duvet-pill border-duvet-line shadow-duvet-float animate-float-in absolute top-[19px] left-[86px] z-30 flex h-[41px] items-center gap-1 rounded-full border px-2"
+								>
+									{#each STATUS_CHOICES as choice (choice.status)}
+										<Tooltip text={t(choice.label)} side="top">
+											{#snippet trigger(props)}
+												<button
+													{...props}
+													role="radio"
+													aria-checked={choice.status === chosen}
+													aria-label={t(choice.label)}
+													class="grid size-[27px] place-items-center rounded-full"
+													disabled={saving}
+													onclick={() => pick(choice.status)}
+												>
+													<StatusDot status={userStatusToString(choice.status)} alone="pick" class="text-duvet-pill" />
+												</button>
+											{/snippet}
+										</Tooltip>
+									{/each}
+								</div>
+							{/if}
+
+							<div class="pt-[63px] transition-opacity duration-150 motion-reduce:transition-none {dim}">
+								<div class="flex items-center gap-1.5">
+									<h2
+										class="text-duvet-ink min-w-0 text-[24px] leading-[1.2] font-semibold tracking-[-0.012em] break-words select-text"
+									>
+										{member.username}
+										{#if encryption.contacts.verified[member.id]}
+											<VerifiedMark class="ml-0.5 align-[-3px]" />
+										{/if}
+									</h2>
+									{#if badges.length}
+										<div class="flex shrink-0 gap-1">
+											{#each badges as badge (badge.flag)}
+												<img src={badge.icon} alt={badge.name} title={badge.name} class="size-6 rounded-md" />
+											{/each}
+										</div>
+									{/if}
+								</div>
+								<p class="text-duvet-ink2 mt-0.5 text-[15px] leading-[1.21] font-medium select-text">
 									@{member.raw_username}
 								</p>
-								<CustomStatus
-									text={member.status_text}
-									emoji={member.status_emoji}
-									class="text-duvet-ink mt-1.5 block text-[13px] leading-[1.4] break-words select-text"
-								/>
+							</div>
 
-								{#if BADGES.some((b) => member.badges & b.flag)}
-									<div class="mt-2 flex gap-1">
-										{#each BADGES.filter((b) => member.badges & b.flag) as badge}
-											<img src={badge.icon} alt={badge.name} title={badge.name} class="size-6 rounded-md" />
-										{/each}
-									</div>
-								{/if}
-
+							<!-- What's under the name stays in the window: its sections scroll in what the window leaves, less the
+							     banner, the name and Kick and Ban. -->
+							<div
+								class="mt-[22px] flex max-h-[max(160px,calc(100vh-400px))] flex-col gap-3.5 overflow-y-auto transition-opacity duration-150 motion-reduce:transition-none {dim}"
+							>
 								{#if member.bio}
-									<div class="bg-duvet-line my-3 h-px w-full"></div>
-									<h3 class="{OVERLINE} mb-1.5 text-left">
-										{t("people_profile_about")}
-									</h3>
-									<ProfileBio bio={member.bio} />
+									<section class={BOX}>
+										<h3 class={HEADING}>
+											{t("people_profile_about")}
+										</h3>
+										<ProfileBio bio={member.bio} textSize="text-[11px] leading-[1.21]" />
+									</section>
 								{/if}
 
 								<ActivityList activities={$userActivities[member.id]} />
 
 								{#if visibleRoles.length > 0}
-									<div class="bg-duvet-line my-3 h-px w-full"></div>
-									<h3 class="{OVERLINE} mb-1.5 text-left">
-										{t("people_profile_roles")}
-									</h3>
-									<div class="flex flex-wrap gap-1">
-										{#each visibleRoles as role}
-											<div class="bg-duvet-secondary-fill rounded-chip flex h-[22px] w-max items-center gap-1.5 px-2">
-												<div class="size-[9px] rounded-full" style={roleBadgeStyle(role)}></div>
-												<span class="text-duvet-ink text-[11.5px] font-medium">{role.name}</span>
-											</div>
-										{/each}
-									</div>
-								{/if}
-
-								{#if showPermissions}
-									<div class="bg-duvet-line my-3 h-px w-full"></div>
-									<h3 class="{OVERLINE} mb-1.5 text-left">
-										{t("people_profile_permissions")}
-									</h3>
-									{@const memberPermissions = getMemberPermissions(member)}
-									{#if memberPermissions.length > 0}
-										<div class="flex flex-col gap-1.5">
-											{#each memberPermissions as permission}
-												<div class="text-duvet-ink flex items-center text-xs">
-													<span class="bg-duvet-ink2 mr-2 size-1 rounded-full"></span>
-													{permission}
+									<section class={BOX}>
+										<h3 class={HEADING}>
+											{t("people_profile_roles")}
+										</h3>
+										<div class="flex flex-wrap gap-1">
+											{#each visibleRoles as role (role.id)}
+												<div class="bg-duvet-secondary-fill rounded-chip flex h-[22px] w-max items-center gap-1.5 px-2">
+													<div class="size-[9px] rounded-full" style={roleBadgeStyle(role)}></div>
+													<span class="text-duvet-ink text-[11.5px] font-medium">{role.name}</span>
 												</div>
 											{/each}
 										</div>
-									{:else}
-										<span class="text-duvet-ink2 text-xs italic">{t("people_profile_no_permissions")}</span>
-									{/if}
+									</section>
 								{/if}
 
 								{#if currentUserCanManageRoles() && space && assignableRoles.length > 0}
-									<div class="bg-duvet-line my-3 h-px w-full"></div>
-									<h3 class="{OVERLINE} mb-1.5 text-left">
-										{t("people_profile_assign_roles")}
-									</h3>
-									<div class="max-h-32 space-y-1.5 overflow-y-auto">
-										{#each assignableRoles as role}
-											{@const memberHasRole = member.roles.some((mr) => mr.id === role.id)}
-											{@const toggleKey = `${member.id}-${role.id}`}
-											{@const manageable = canManageRoleAt(space, role.position)}
-											<button
-												class="rounded-chip flex h-[22px] w-fit items-center px-2 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none {memberHasRole
-													? 'bg-duvet-chosen text-duvet-chosen-ink'
-													: 'bg-duvet-secondary-fill text-duvet-ink hover:bg-duvet-hover-strong'}"
-												onclick={() => toggleMemberRole(member, role.id)}
-												disabled={togglingRoles[toggleKey] || !manageable}
-												title={manageable ? undefined : t("people_profile_role_locked")}
-											>
-												<div class="flex items-center gap-1.5">
-													<div class="size-[9px] rounded-full" style={roleBadgeStyle(role)}></div>
-													<span class="flex-1 text-left">{role.name}</span>
-													{#if memberHasRole}
-														<span class="text-xxs">✓</span>
-													{/if}
-												</div>
-											</button>
-										{/each}
-									</div>
+									<section class={BOX}>
+										<h3 class={HEADING}>
+											{t("people_profile_assign_roles")}
+										</h3>
+										<div class="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
+											{#each assignableRoles as role (role.id)}
+												{@const memberHasRole = member.roles.some((mr) => mr.id === role.id)}
+												{@const toggleKey = `${member.id}-${role.id}`}
+												{@const manageable = canManageRoleAt(space, role.position)}
+												<button
+													class="rounded-chip flex h-[22px] w-fit items-center px-2 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none {memberHasRole
+														? 'bg-duvet-chosen text-duvet-chosen-ink'
+														: 'bg-duvet-secondary-fill text-duvet-ink hover:bg-duvet-hover-strong'}"
+													onclick={() => toggleMemberRole(member, role.id)}
+													disabled={togglingRoles[toggleKey] || !manageable}
+													title={manageable ? undefined : t("people_profile_role_locked")}
+												>
+													<div class="flex items-center gap-1.5">
+														<div class="size-[9px] rounded-full" style={roleBadgeStyle(role)}></div>
+														<span class="flex-1 text-left">{role.name}</span>
+														{#if memberHasRole}
+															<span class="text-xxs">✓</span>
+														{/if}
+													</div>
+												</button>
+											{/each}
+										</div>
+									</section>
 								{/if}
 							</div>
 
-							<!-- Their direct conversation, opened as their menu's Message opens it (the app's page): the one there is, or
-							     a new one. Whose it is, read before the card closes: what opens it for one person (a message's author, a
-							     mention, someone in a voice room) lets go of them as it closes, and member went with them. -->
-							{#if canMessage}
-								<button
-									class="{buttonClass('primary')} mt-3 w-full"
-									onclick={() => {
-										const { id } = member;
-										onOpenChange(false);
-										chatWith(id);
-									}}
-								>
-									<MessageCircle class="size-4" />
-									{t("people_profile_message")}
-								</button>
-							{/if}
-
 							{#if moderation}
-								<div class="border-duvet-line mt-3 flex flex-col gap-0.5 border-t pt-2">
+								<div
+									class="border-duvet-line mt-3 flex flex-col gap-0.5 border-t pt-2 transition-opacity duration-150 motion-reduce:transition-none {dim}"
+								>
 									{#if moderation.kick}
 										<button
 											class="{menuItemClass(true)} hover:bg-duvet-accent-tint"
