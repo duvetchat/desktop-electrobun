@@ -4,8 +4,10 @@
 </script>
 
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, type Snippet } from "svelte";
 	import { getApiError } from "$lib/api/api";
+	import type { PaneTitle } from "$lib/pane";
+	import DragRegion from "$lib/components/DragRegion.svelte";
 	import { get } from "svelte/store";
 	import {
 		currentUser,
@@ -87,6 +89,7 @@
 		tab: activeTab = $bindable<FriendsTab>("friends"),
 		onOpenConversation,
 		onOpenMessage,
+		title = null,
 	}: {
 		activeConversationId?: string | null;
 		showGroupModal?: boolean;
@@ -99,6 +102,8 @@
 		onOpenConversation?: (conversationId: string) => void;
 		/** Opens a message the bar's search found, a room's in a pane, which this view would hide. */
 		onOpenMessage?: (link: MessageLink) => void;
+		/** While the tabs are hidden, the bar is the window's title line, with both its corners (#834), as a pane's. */
+		title?: PaneTitle<Snippet>;
 	} = $props();
 
 	function openConversation(id: string) {
@@ -473,7 +478,12 @@
 	{:else}
 		<!-- The bar, as a pane's header (S-11, S-34): the title with how many friends are online, the lists as a segmented
 		     control, the search everywhere, as the mobile app has on its home, and adding a friend. -->
-		<div class="border-duvet-line flex h-[52px] shrink-0 items-center gap-3 border-b pr-2.5 pl-3">
+		<div
+			class="border-duvet-line flex h-[52px] shrink-0 items-center gap-3 border-b {title?.end
+				? ''
+				: 'pr-2.5'} {title?.start ? '' : 'pl-3'}"
+		>
+			{@render title?.start?.()}
 			<div class="flex shrink-0 items-center gap-2.5">
 				<span
 					class="bg-duvet-secondary-fill text-duvet-accent-text grid size-7 shrink-0 place-items-center rounded-full"
@@ -516,7 +526,11 @@
 					</button>
 				{/each}
 			</div>
-			<span class="flex-1"></span>
+			{#if title}
+				<DragRegion class="h-full flex-1" />
+			{:else}
+				<span class="flex-1"></span>
+			{/if}
 			<MessageSearch everywhere onJump={onOpenMessage} />
 			<button
 				type="button"
@@ -527,6 +541,7 @@
 				<UserPlus class="size-4" />
 				{t("people_friends_add")}
 			</button>
+			{@render title?.end?.()}
 		</div>
 
 		<div class="flex-1 overflow-y-auto">
