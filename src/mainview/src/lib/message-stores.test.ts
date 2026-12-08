@@ -10,9 +10,9 @@ Object.assign(globalThis, { $state: <T>(value: T) => value });
 const { channelMessages, dmMessages, ephemeralMessages, keepEphemeral, newestPage, MESSAGE_PAGE } =
 	await import("$lib/stores.svelte");
 
-// #320: the stores of chats' messages keep the lists of 50 chats at most. They dropped the lists they had seen first,
-// whatever their use: every change marked every list as used, in the order the chats came in, so the chat on screen
-// could lose its list.
+// #320: the stores of chats' messages keep the lists of some chats at most (#866: 10 across both, where each kept 50).
+// They dropped the lists they had seen first, whatever their use: every change marked every list as used, in the order
+// the chats came in, so the chat on screen could lose its list.
 const message = (id: string): Message => ({
 	id,
 	content: "",
@@ -32,16 +32,21 @@ const add = (room: string) =>
 		[room]: [...(all[room] ?? []), message(`${room}-${all[room]?.length ?? 0}`)],
 	}));
 const fill = () => {
-	for (let i = 0; i < 50; i++) add(`room${i}`);
+	for (let i = 0; i < 10; i++) add(`room${i}`);
 };
+const conversations = () => Object.keys(get(dmMessages));
+const addConversation = (chat: string) => dmMessages.update((all) => ({ ...all, [chat]: [] as DirectMessage[] }));
 
-beforeEach(() => channelMessages.set({}));
+beforeEach(() => {
+	channelMessages.set({});
+	dmMessages.set({});
+});
 
-test("past 50 lists, the one changed least recently goes, not the first that came", () => {
+test("past 10 lists, the one changed least recently goes, not the first that came", () => {
 	fill();
 	add("room0");
-	add("room50");
-	expect(lists()).toHaveLength(50);
+	add("room10");
+	expect(lists()).toHaveLength(10);
 	expect(lists()).toContain("room0");
 	expect(lists()).not.toContain("room1");
 });
@@ -49,8 +54,8 @@ test("past 50 lists, the one changed least recently goes, not the first that cam
 test("a list a view holds stays, however long it goes unchanged", () => {
 	fill();
 	const release = channelMessages.keep("room0");
-	add("room50");
-	add("room51");
+	add("room10");
+	add("room11");
 	expect(lists()).toContain("room0");
 	expect(lists()).not.toContain("room1");
 	expect(lists()).not.toContain("room2");
@@ -60,7 +65,7 @@ test("a list a view holds stays, however long it goes unchanged", () => {
 test("a view letting go of a list counts as its use", () => {
 	fill();
 	channelMessages.keep("room0")();
-	add("room50");
+	add("room10");
 	expect(lists()).toContain("room0");
 	expect(lists()).not.toContain("room1");
 });
@@ -68,18 +73,37 @@ test("a view letting go of a list counts as its use", () => {
 test("a list taken out of the store isn't counted against the others", () => {
 	fill();
 	channelMessages.update(({ room0: _gone, ...rest }) => rest);
-	add("room50");
-	expect(lists()).toHaveLength(50);
+	add("room10");
+	expect(lists()).toHaveLength(10);
 	expect(lists()).toContain("room1");
 });
 
-test("the conversations' store keeps its lists the same way", () => {
-	dmMessages.set({});
-	for (let i = 0; i < 50; i++) dmMessages.update((all) => ({ ...all, [`dm${i}`]: [] as DirectMessage[] }));
+// #866: each store kept 50 lists, so the app kept the messages of 100 chats.
+test("rooms and conversations count together: the chat used least recently goes, whichever store has it", () => {
+	for (let i = 0; i < 5; i++) add(`room${i}`);
+	for (let i = 0; i < 5; i++) addConversation(`dm${i}`);
+	// A new conversation's list takes the place of the room used least recently.
+	addConversation("dm5");
+	expect(lists()).toEqual(["room1", "room2", "room3", "room4"]);
+	expect(conversations()).toHaveLength(6);
+	// A room used again outlives the conversations used before it, and a new room takes the place of the first of them.
+	add("room1");
+	add("room5");
+	expect(lists()).toEqual(["room1", "room3", "room4", "room5"]);
+	expect(conversations()).toEqual(["dm0", "dm1", "dm2", "dm3", "dm4", "dm5"]);
+	addConversation("dm6");
+	expect(lists()).toEqual(["room1", "room4", "room5"]);
+	expect(conversations()).toHaveLength(7);
+	expect(lists().length + conversations().length).toBe(10);
+});
+
+test("a conversation's list a view holds stays too, and the next least used list goes in its place", () => {
+	for (let i = 0; i < 10; i++) addConversation(`dm${i}`);
 	const release = dmMessages.keep("dm0");
-	dmMessages.update((all) => ({ ...all, dm50: [] as DirectMessage[] }));
-	expect(Object.keys(get(dmMessages))).toContain("dm0");
-	expect(Object.keys(get(dmMessages))).not.toContain("dm1");
+	add("room0");
+	expect(conversations()).toContain("dm0");
+	expect(conversations()).not.toContain("dm1");
+	expect(lists()).toEqual(["room0"]);
 	release();
 });
 
