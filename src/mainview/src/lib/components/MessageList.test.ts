@@ -301,8 +301,9 @@ describe("a row's action toolbar", () => {
 	// #357: the keyboard reaches the bar too (lib/message-focus.ts), by one tab stop for the whole list.
 	test("shows on the message the keyboard's focus is in, and the list has one tab stop", () => {
 		const list = source("MessageList.svelte");
-		for (const handler of ["onfocusin={focusRow}", "onfocusout={blurRow}", "onkeydown={rowKeys}"])
-			expect(list).toContain(handler);
+		for (const handler of ["onfocusin={focusRow}", "onfocusout={blurRow}"]) expect(list).toContain(handler);
+		// The window (#865) reads the way a key goes first.
+		expect(list).toMatch(/onkeydown=\{\(e\) => \{\s*headKey\(e\);\s*rowKeys\(e\);\s*\}\}/);
 		// Every layout's row is the stop or is reached from it: a notice, a flat row, a bubble's row.
 		expect(
 			list.match(/data-message-id=\{message\.id\}\s*tabindex=\{tabStopId === message\.id \? 0 : -1\}/g),
@@ -767,4 +768,50 @@ test("the jump to the newest message is drawn above the rows' bars", () => {
 	);
 	expect(bars.length).toBe(4);
 	for (const bar of bars) expect(layer(jump)).toBeGreaterThan(layer(bar));
+});
+
+// #865: a chat's list mounted every message it loaded, however far its reader went from them. Once its reader rests, it
+// keeps only those in view and 25 more the way they go (lib/message-window.ts), and the rest loads again as they come
+// back to it.
+describe("the window its reader rests on", () => {
+	const list = source("MessageList.svelte");
+	const rest = list.slice(list.indexOf("function rest() {"), list.indexOf("// What makes the list rest again"));
+
+	test("the way the reader goes comes from what they do, never from the list moving by itself", () => {
+		expect(list).toContain("onwheel={headWheel}");
+		expect(list).toContain("ontouchmove={headTouch}");
+		expect(list).toMatch(/onkeydown=\{\(e\) => \{\s*headKey\(e\);/);
+		// The scrollbar: a press on the list's own box, then the scrolls it makes while it goes on.
+		expect(list).toMatch(/if \(e\.target === scrollEl\) barTop = scrollEl\.scrollTop;/);
+		expect(list).toMatch(/if \(barTop !== null && scrollEl\.scrollTop !== barTop\) \{/);
+		// bits-ui's own press handler still runs.
+		expect(list).toContain("(props.onpointerdown as ((e: PointerEvent) => void) | undefined)?.(e);");
+	});
+
+	test("rests a second after the last scroll or change, never while a page loads, an edit or a thread is open", () => {
+		expect(list).toContain("restTimer = setTimeout(rest, WINDOW_REST_MS);");
+		expect(rest).toContain("scrollEl.clientHeight === 0");
+		expect(rest).toContain(
+			"if (placedFor !== channelId || !scrollUnlocked || isInitialLoading || isLoadingMore || isLoadingMoreBelow) return;",
+		);
+		expect(rest).toContain("if (editingMessageId || threadModalOpen) return;");
+		// Nor while text is selected in the list.
+		expect(rest).toContain(
+			"if (selection && !selection.isCollapsed && scrollEl.contains(selection.anchorNode)) return;",
+		);
+	});
+
+	test("leaves the unread divider's count where it got to, until the divider moves", () => {
+		expect(list).toMatch(
+			/if \(unreadPeak\.after !== unreadAfterMessageId\) unreadPeak = \{ after: unreadAfterMessageId, count: 0 \};\s*unreadPeak\.count = Math\.max\(unreadPeak\.count, unreadDividerIdx \?\? 0\);/,
+		);
+	});
+
+	test("never lets a message being sent or a bot's ephemeral message end it, and keeps the reader's place", () => {
+		expect(rest).toContain("sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id]))");
+		expect(rest).toMatch(/onWindow\(ends\.from, ends\.to\);/);
+		expect(rest).toMatch(
+			/const moved = anchor\.getBoundingClientRect\(\)\.top - top;\s*if \(moved\) scrollEl\.scrollTop \+= moved;/,
+		);
+	});
 });

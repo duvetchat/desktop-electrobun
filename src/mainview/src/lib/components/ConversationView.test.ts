@@ -149,9 +149,10 @@ test("a conversation's list goes back to its newest page as its view leaves it a
 	expect(view).toMatch(
 		/if \(!hasMoreBelow && get\(friendsReady\)\) dmMessages\.trim\(convId, MESSAGE_PAGE\);\s*keepList\(/,
 	);
-	// A list cut back has older messages to load again, and the device's rows it no longer lists go from memory (M1).
+	// A list cut back has older messages to load again, one cut below its reader newer ones (#865), and the device's rows
+	// it no longer lists go from memory (M1).
 	expect(view).toMatch(
-		/const unhear = dmMessages\.onTrim\(\(chat\) => \{\s*if \(chat !== convId\) return;\s*hasMore = true;\s*letGo\(convId, /,
+		/const unhear = dmMessages\.onTrim\(\(chat, cut\) => \{\s*if \(chat !== convId\) return;\s*if \(cut\.older\) hasMore = true;\s*if \(cut\.newestKept\) \{\s*hasMoreBelow = true;\s*loadedBelowTo = cut\.newestKept;\s*\}\s*letGo\(convId, /,
 	);
 	expect(view).toMatch(/release\(\);\s*unhear\(\);/);
 	expect(view).toContain("if (!convId || !isAtBottom || hasMoreBelow) return;");
@@ -287,4 +288,16 @@ test("a refused edit is said at its message, its box keeping what was typed", ()
 	);
 	expect(view).toMatch(/function editRefusal\(err: unknown\): string \{[^]*?return t\("e2e_edit_failed"\);\s*\}/);
 	expect(en.e2e_edit_failed).toBe("Couldn't save your edit");
+});
+
+// #865: as a room's (PaneView.test.ts), a conversation's list keeps only the window its reader rests on.
+test("a conversation's list keeps the window its reader rests on, which another view goes on from", () => {
+	const view = source("ConversationView.svelte");
+	expect(view).toContain("onWindow={windowConversation}");
+	expect(view).toMatch(
+		/function windowConversation\(from: string \| null, to: string \| null\) \{\s*const convId = conversation\?\.id;\s*if \(!convId \|\| !dmMessages\.cut\(convId, from, to\) \|\| !hasMoreBelow\) return;\s*keepJump\(convId, \{ hasMore, loadedBelowTo \}\);/,
+	);
+	// A jump's pages, the present, or the pages below reaching it take what it left away.
+	expect(view.match(/callOffBelow\(\);\s*(\/\/[^\n]*\n\s*)?keepJump\(convId, null\);/g)).toHaveLength(2);
+	expect(view).toMatch(/hasMoreBelow = fetched\.length >= 100;\s*if \(!hasMoreBelow\) keepJump\(convId, null\);/);
 });

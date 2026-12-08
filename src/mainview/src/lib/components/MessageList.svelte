@@ -69,6 +69,7 @@
 	import { t } from "$lib/i18n";
 	import { formatNumber, formatRelativeTime } from "$lib/i18n/format";
 	import { belowIndicator } from "$lib/jumps";
+	import { keyHeading, WINDOW_REST_MS, windowEnds, windowRows, type Heading } from "$lib/message-window";
 	import { conversationThread, threadNow } from "$lib/threads";
 	import { contentOf, want } from "$lib/e2e/conversation-content.svelte";
 	import { sharedLine } from "$lib/e2e/sharing";
@@ -176,6 +177,7 @@
 		onLoadMore = () => {},
 		onLoadMoreBelow = () => {},
 		onJumpToPresent = undefined,
+		onWindow = undefined,
 		composerHeight = 0,
 		onRetry = () => {},
 		onDismiss = () => {},
@@ -211,6 +213,11 @@
 		onLoadMoreBelow?: () => Promise<void> | void;
 		/** Takes the list from a jump's pages to the present (the newest messages); true once it's there. */
 		onJumpToPresent?: () => Promise<boolean>;
+		/**
+		 * Cuts the chat's list to its messages from `from` to `to` (by ID, an open end where null) once its reader rests:
+		 * what they see and WINDOW_MARGIN more the way they were going (lib/message-window.ts, #865).
+		 */
+		onWindow?: (from: string | null, to: string | null) => void;
 		/** The message box's height in px, which the list's foot and the jump button clear (--composer-h); 0 while unknown. */
 		composerHeight?: number;
 		onRetry?: (message: Message) => void;
@@ -492,7 +499,106 @@
 		}
 
 		if (hasMoreMessagesBelow) checkBelow();
+		if (barTop !== null && scrollEl.scrollTop !== barTop) {
+			heading = scrollEl.scrollTop < barTop ? "up" : "down";
+			barTop = scrollEl.scrollTop;
+		}
+		restSoon();
 	}
+
+	// ── The window (#865) ─────────────────────────────────────────────────────
+	// Which way the reader goes, toward older messages ("up") or newer ones ("down"), from what they do: the wheel, a
+	// key, a finger, the scrollbar. Never from the list moving by itself (a page going in, an image loading), which the
+	// browser does by scrolling it too.
+	let heading: Heading = "up";
+	let touchY: number | null = null;
+	// Where the list was as a press on its own box (its scrollbar) last moved it, while the press goes on.
+	let barTop: number | null = null;
+	let restTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function headWheel(e: WheelEvent) {
+		if (e.deltaY !== 0) heading = e.deltaY < 0 ? "up" : "down";
+	}
+	function headKey(e: KeyboardEvent) {
+		// Not the caret's keys in an edit's box.
+		if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+		heading = keyHeading(e.key, e.shiftKey) ?? heading;
+	}
+	function headTouch(e: TouchEvent) {
+		const y = e.touches[0]?.clientY;
+		if (y === undefined) return;
+		// A finger going down the screen takes the list up, to older messages.
+		if (touchY !== null && y !== touchY) heading = y > touchY ? "up" : "down";
+		touchY = y;
+	}
+	onMount(() => {
+		const done = () => (barTop = null);
+		window.addEventListener("pointerup", done);
+		window.addEventListener("pointercancel", done);
+		return () => {
+			window.removeEventListener("pointerup", done);
+			window.removeEventListener("pointercancel", done);
+			clearTimeout(restTimer);
+		};
+	});
+
+	function restSoon() {
+		if (!onWindow) return;
+		clearTimeout(restTimer);
+		restTimer = setTimeout(rest, WINDOW_REST_MS);
+	}
+
+	// A row the window keeps wherever it is: one whose player plays (a framed player, a video or a sound), or that holds
+	// the focus.
+	function mustStay(row: HTMLElement) {
+		if (row.contains(document.activeElement) || row.querySelector("iframe")) return true;
+		return [...row.querySelectorAll<HTMLMediaElement>("video, audio")].some((media) => !media.paused);
+	}
+
+	// Once the reader rests, the chat's list keeps the messages they see and WINDOW_MARGIN more the way they were going,
+	// toward older or newer messages, and the one past them the other way, which keeps the loading row out of view; at
+	// its bottom, all of its bottom and WINDOW_MARGIN more above. The others go from
+	// it (onWindow), and load again, with the list's loading row, as the reader comes back to them. Not while a page is on
+	// its way, an edit or a thread is open or text is selected in the list, nor before the visit is placed or while the
+	// list is hidden. The reader stays where they are: the first message in view goes back where it was.
+	function rest() {
+		if (!onWindow || gone || !scrollEl || scrollEl.clientHeight === 0) return;
+		if (placedFor !== channelId || !scrollUnlocked || isInitialLoading || isLoadingMore || isLoadingMoreBelow) return;
+		if (editingMessageId || threadModalOpen) return;
+		const selection = document.getSelection();
+		if (selection && !selection.isCollapsed && scrollEl.contains(selection.anchorNode)) return;
+		const rows = [...scrollEl.querySelectorAll<HTMLElement>("[data-message-id]")];
+		const view = scrollEl.getBoundingClientRect();
+		const first = rows.findIndex((row) => row.getBoundingClientRect().bottom > view.top);
+		const last = rows.findLastIndex((row) => row.getBoundingClientRect().top < view.bottom);
+		const atBottom = scrollEl.scrollTop >= -50;
+		const kept = windowRows(rows.length, first, last, heading, atBottom, (row) => mustStay(rows[row]!));
+		if (!kept) return;
+		const listed = new Set(sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id])));
+		const ends = windowEnds(
+			rows.map((row) => row.dataset.messageId ?? ""),
+			kept,
+			(id) => listed.has(id),
+		);
+		const anchor = rows[first];
+		if (!ends || !anchor) return;
+		const top = anchor.getBoundingClientRect().top;
+		onWindow(ends.from, ends.to);
+		// The rows that went below were between the reader and the list's bottom, where a reversed list keeps its place:
+		// without them (and with the loading row under the window) the rows in view would move down, where the browser
+		// doesn't keep them in place (WebKit's has no scroll anchoring).
+		void tick().then(() => {
+			if (gone || !scrollEl || !anchor.isConnected) return;
+			const moved = anchor.getBoundingClientRect().top - top;
+			if (moved) scrollEl.scrollTop += moved;
+		});
+	}
+
+	// What makes the list rest again: a change of its messages, a page landing, an edit or a thread closing.
+	$effect(() => {
+		void [messages, isLoadingMore, isLoadingMoreBelow, editingMessageId, threadModalOpen];
+		untrack(restSoon);
+	});
 
 	// The "newer messages below" indicator in view: the list stays a pixel off its very bottom (belowIndicator), also
 	// while a page loads, and the page is asked for unless one is loading. The page goes in below what the reader sees,
@@ -847,7 +953,14 @@
 		}
 		return sortedMessages.length; // all loaded messages are unread
 	});
-	const unreadCount = $derived(unreadDividerIdx ?? 0);
+	// The divider's count holds the most it reached until the divider moves: the window (#865) takes away messages after
+	// it that are still new, as the reader rests away from them.
+	let unreadPeak = { after: null as string | null, count: 0 };
+	const unreadCount = $derived.by(() => {
+		if (unreadPeak.after !== unreadAfterMessageId) unreadPeak = { after: unreadAfterMessageId, count: 0 };
+		unreadPeak.count = Math.max(unreadPeak.count, unreadDividerIdx ?? 0);
+		return unreadPeak.count;
+	});
 	// Each message's place in its group and its day (lib/message-groups.ts), in the list's order.
 	const shapes = $derived(groupShapes(sortedMessages, unreadDividerIdx));
 
@@ -962,6 +1075,10 @@
 						isAtBottom = scrollEl.scrollTop >= -50;
 						wasAtBottom = isAtBottom;
 						scrollUnlocked = true;
+						// Placed at its bottom, the reader can only go up; at the unread divider, a jump or a place kept, they
+						// read on down.
+						heading = isAtBottom ? "up" : "down";
+						restSoon();
 						// A visit that opens on the indicator (a jump's pages shown again) needs no scroll to ask for the page
 						// below: there, at the list's very bottom, scrolling down fires nothing.
 						if (hasMoreMessagesBelow) checkBelow();
@@ -1274,7 +1391,8 @@
      space under the newest message is the list's padding, not that message's margin: a margin that changes when
      another message comes below it stops the browser from keeping the reader's place (scroll anchoring). -->
 <!-- Its mouse handlers only follow the pointer's row, for that row's hover bar (hoverRow), as :hover did, and its
-     focus and key handlers the keyboard's (focusRow, rowKeys); its
+     focus and key handlers the keyboard's (focusRow, rowKeys); its wheel, touch, press and key handlers also note the
+     way the reader goes, for the window (#865); its
      right-click opens the one menu of the list, for the message or the avatar under the pointer (pickMenu). -->
 <ContextMenu
 	bind:open={menuOpen}
@@ -1291,12 +1409,23 @@
 				? 'px-[calc(var(--duvet-pad-x)-8px)]'
 				: 'px-(--duvet-pad-x)'}"
 			onscroll={handleScroll}
+			onwheel={headWheel}
+			ontouchmove={headTouch}
+			ontouchend={() => (touchY = null)}
+			onpointerdown={(e) => {
+				// A press on the list's own box, its scrollbar: the way it then moves the list is the reader's.
+				if (e.target === scrollEl) barTop = scrollEl.scrollTop;
+				(props.onpointerdown as ((e: PointerEvent) => void) | undefined)?.(e);
+			}}
 			oncopy={handleCopy}
 			onmouseover={hoverRow}
 			onmouseleave={() => (hoveredMessageId = null)}
 			onfocusin={focusRow}
 			onfocusout={blurRow}
-			onkeydown={rowKeys}
+			onkeydown={(e) => {
+				headKey(e);
+				rowKeys(e);
+			}}
 			oncontextmenu={(e) => {
 				// A menu of the message's own parts (a reaction, a card, a player, a quote) took it.
 				if (e.defaultPrevented) return;

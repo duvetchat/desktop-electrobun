@@ -656,6 +656,8 @@
 		const convId = conversation.id;
 		const jump = ++jumps;
 		callOffBelow();
+		// Its pages take the list's place: what a window left for another view goes.
+		keepJump(convId, null);
 		try {
 			const anchor = await getDirectMessageById(convId, messageId);
 			const [rawAbove, rawBelow] = await Promise.all([
@@ -710,7 +712,9 @@
 				const existingIds = new Set(existing.map((m) => m.id));
 				return { ...all, [convId]: [...existing, ...pageRows(fetched).filter((m) => !existingIds.has(m.id))] };
 			});
+			// Fewer than a full page: it reached the newest message, and what a window left for another view goes.
 			hasMoreBelow = fetched.length >= 100;
+			if (!hasMoreBelow) keepJump(convId, null);
 		} catch (err) {
 			// A page a jump called off isn't a failure of the new pages'.
 			if (jump === jumps) belowFailedAt = Date.now();
@@ -722,6 +726,14 @@
 				isLoadingMoreBelow = false;
 			}
 		}
+	}
+
+	// The conversation's list keeps only the window its reader rests on (MessageList's, #865). A view that shows it next
+	// goes on from it (takeJump), rather than putting the newest page beside it, until this one's reaches the present.
+	function windowConversation(from: string | null, to: string | null) {
+		const convId = conversation?.id;
+		if (!convId || !dmMessages.cut(convId, from, to) || !hasMoreBelow) return;
+		keepJump(convId, { hasMore, loadedBelowTo });
 	}
 
 	// A message sent from a jump's pages takes the reader to the present: the conversation's newest page takes the place
@@ -737,6 +749,7 @@
 		const convId = conversation.id;
 		const jump = ++jumps;
 		callOffBelow();
+		keepJump(convId, null);
 		try {
 			const fetched = await getDirectMessages(convId);
 			if (jump !== jumps) return false;
@@ -1239,11 +1252,16 @@
 		const hide = showChat(convId);
 		// Its list stays in the store while this view shows it (#320).
 		const release = dmMessages.keep(convId);
-		// A list cut back has older messages to load again (#326).
+		// A list cut back has older messages to load again (#326), and one cut below its reader (the window, #865) newer
+		// ones, which load below as a jump's pages do.
 		// The device's rows it no longer lists go from memory too, read again if they show again (M1).
-		const unhear = dmMessages.onTrim((chat) => {
+		const unhear = dmMessages.onTrim((chat, cut) => {
 			if (chat !== convId) return;
-			hasMore = true;
+			if (cut.older) hasMore = true;
+			if (cut.newestKept) {
+				hasMoreBelow = true;
+				loadedBelowTo = cut.newestKept;
+			}
 			letGo(convId, new Set((get(dmMessages)[convId] ?? []).map((m) => m.id)));
 		});
 		hadUnread = get(unreadConversations).has(convId);
@@ -1635,6 +1653,7 @@
 				{highlightedMessageId}
 				onLoadMore={handleLoadMore}
 				onLoadMoreBelow={handleLoadMoreBelow}
+				onWindow={windowConversation}
 				onJumpToPresent={jumpToPresent}
 				bind:failedNonces
 				bind:isAtBottom
