@@ -755,3 +755,16 @@ describe("an author's custom status", () => {
 		expect(await alt([], message)).toEqual([]);
 	});
 });
+
+// #860: the jump to the newest message stacks with the rows' bars (the hover bar, a failed message's, a notice's delete
+// button, the time under a bubble), which drew over it from the row behind it: it's above every one of them.
+test("the jump to the newest message is drawn above the rows' bars", () => {
+	const lines = source("MessageList.svelte").split("\n");
+	const layer = (line: string) => Number(/\bz-(\d+)\b/.exec(line)?.[1]);
+	const jump = lines.find((l) => l.includes("bottom-[calc(var(--composer-h,76px)+12px)]"))!;
+	const bars = lines.filter(
+		(l) => l !== jump && l.includes("{FLOATING_CARD}") && /\babsolute\b/.test(l) && /\bz-\d+\b/.test(l),
+	);
+	expect(bars.length).toBe(4);
+	for (const bar of bars) expect(layer(jump)).toBeGreaterThan(layer(bar));
+});
