@@ -1657,13 +1657,13 @@
 </ContextMenu>
 
 <!-- Down to the newest message, once the list is well above its bottom or on a jump's pages, with how many are new. It
-     leaves as it came (#822). -->
+     leaves as it came (#822). Above the rows' bars (z-10), which drew over it from the row behind it. -->
 {#if (farFromBottom || hasMoreMessagesBelow) && messages.length > 0 && !isInitialLoading}
 	<button
 		out:scale={{ start: 0.96, duration: motionMs(140), easing: cubicIn }}
 		type="button"
 		style:--composer-h={composerH}
-		class="{FLOATING_CARD} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
+		class="{FLOATING_CARD} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-11 grid size-10 place-items-center rounded-full"
 		title={t("chat_jump_newest")}
 		aria-label={unreadCount > 0 ? t("chat_jump_newest_count", { count: unreadCount }) : t("chat_jump_newest")}
 		onclick={jumpToNewest}
