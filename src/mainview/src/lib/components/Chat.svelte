@@ -133,6 +133,7 @@
 		onLoadMore = () => {},
 		onLoadMoreBelow = () => {},
 		onJumpToPresent = undefined,
+		onWindow = undefined,
 		placeholder = undefined,
 		failedNonces = $bindable(new Set<string>()),
 		isAtBottom = $bindable(true),
@@ -171,6 +172,8 @@
 		onLoadMoreBelow?: () => Promise<void> | void;
 		/** Takes the list from a jump's pages to the present, as a message is sent from there; true once it's there. */
 		onJumpToPresent?: () => Promise<boolean>;
+		/** Cuts the chat's list to what its reader rests on and the way they go (MessageList's window, #865). */
+		onWindow?: (from: string | null, to: string | null) => void;
 		placeholder?: string;
 		failedNonces?: Set<string>;
 		isAtBottom?: boolean;
@@ -356,6 +359,19 @@
 	}
 
 	function tryEditLastMessage() {
+		// The user's newest message may be past what the list keeps (a jump's pages, or the window cut below its reader,
+		// #865): the list goes to the present first, as the jump button takes it, and that message opens there.
+		if (hasMoreMessagesBelow && onJumpToPresent) {
+			const chat = channelId;
+			void onJumpToPresent()
+				.catch(() => false)
+				.then(async (there) => {
+					if (!there || chat !== channelId) return;
+					await tick();
+					tryEditAtIndex(0);
+				});
+			return true;
+		}
 		return tryEditAtIndex(0);
 	}
 
@@ -903,6 +919,7 @@
 		{onLoadMore}
 		{onLoadMoreBelow}
 		{onJumpToPresent}
+		{onWindow}
 		{composerHeight}
 		{failedNonces}
 		bind:isAtBottom

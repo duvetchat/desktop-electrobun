@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { get } from "svelte/store";
 import type { DirectMessage } from "$lib/api/conversations";
+import type { ListCut } from "$lib/stores.svelte";
 import { MessageType, type Message } from "$lib/types";
 
 // The stores' module uses $state, which only Svelte's compiler knows: here it's the value itself (as test-gateway.ts).
@@ -215,5 +216,72 @@ describe("a chat's list cut back to its newest page", () => {
 		dmMessages.set({ dm: Array.from({ length: 150 }, (_, i) => dm(`dm-${String(i).padStart(4, "0")}`)) });
 		expect(dmMessages.trim("dm", MESSAGE_PAGE)).toBe(true);
 		expect(get(dmMessages).dm![0]!.id).toBe("dm-0050");
+	});
+});
+
+// #865: a chat's list kept every message its reader had scrolled through, however far they went from them.
+describe("a chat's list cut to the window its reader rests on", () => {
+	const page = (room: string, from: number, n: number) =>
+		Array.from({ length: n }, (_, i) => message(`${room}-${String(from + i).padStart(4, "0")}`));
+	const ids = (list: Message[] | undefined) => list?.map((m) => m.id);
+	const sending = { ...message("nonce-1"), nonce: "nonce-1" };
+
+	test("keeps the messages between the window's ends and every one being sent, and says what went", () => {
+		channelMessages.set({ r: [...page("r", 0, 300), sending] });
+		const heard: [string, ListCut][] = [];
+		const stop = channelMessages.onTrim((chat, cut) => heard.push([chat, cut]));
+		expect(channelMessages.cut("r", "r-0100", "r-0150")).toBe(true);
+		stop();
+		expect(ids(get(channelMessages).r)).toEqual([...ids(page("r", 100, 51))!, "nonce-1"]);
+		// Older ones to load above, and newer ones below the newest kept.
+		expect(heard).toEqual([["r", { older: true, newestKept: "r-0150" }]]);
+	});
+
+	test("older ones alone, or newer ones alone", () => {
+		channelMessages.set({ r: page("r", 0, 300) });
+		const heard: ListCut[] = [];
+		const stop = channelMessages.onTrim((_, cut) => heard.push(cut));
+		expect(channelMessages.cut("r", "r-0200", null)).toBe(true);
+		expect(channelMessages.cut("r", null, "r-0250")).toBe(true);
+		stop();
+		expect(ids(get(channelMessages).r)).toEqual(ids(page("r", 200, 51)));
+		expect(heard).toEqual([
+			{ older: true, newestKept: null },
+			{ older: false, newestKept: "r-0250" },
+		]);
+	});
+
+	test("nothing when nothing would go, there's no list, or a view other than the asking one holds it", () => {
+		channelMessages.set({ r: page("r", 0, 10) });
+		expect(channelMessages.cut("r", "r-0000", "r-0009")).toBe(false);
+		expect(channelMessages.cut("nowhere", "a", "b")).toBe(false);
+		const mine = channelMessages.keep("r");
+		const other = channelMessages.keep("r");
+		expect(channelMessages.cut("r", "r-0005", null)).toBe(false);
+		other();
+		expect(channelMessages.cut("r", "r-0005", null)).toBe(true);
+		mine();
+		expect(ids(get(channelMessages).r)).toEqual(ids(page("r", 5, 5)));
+	});
+
+	test("never newer ones without a message of its own left to load them after", () => {
+		channelMessages.set({ r: [...page("r", 0, 10), sending] });
+		expect(channelMessages.cut("r", "r-0005", "r-0003")).toBe(false);
+		expect(get(channelMessages).r).toHaveLength(11);
+	});
+
+	test("the conversations' lists the same way", () => {
+		const dm = (id: string): DirectMessage => ({
+			id,
+			conversation_id: "dm",
+			author_id: "alice",
+			content: "",
+			type: MessageType.Text,
+			created_at: "",
+			updated_at: "",
+		});
+		dmMessages.set({ dm: Array.from({ length: 150 }, (_, i) => dm(`dm-${String(i).padStart(4, "0")}`)) });
+		expect(dmMessages.cut("dm", "dm-0100", null)).toBe(true);
+		expect(get(dmMessages).dm![0]!.id).toBe("dm-0100");
 	});
 });

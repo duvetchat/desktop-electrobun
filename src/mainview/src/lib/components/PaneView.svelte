@@ -43,6 +43,7 @@
 	import {
 		dividerPastWindow,
 		inWindow,
+		keepJump,
 		keepRoomJumps,
 		leaving,
 		loadedTo,
@@ -384,12 +385,25 @@
 		}
 	});
 
-	// A list cut back here or in another pane has older messages to load again.
+	// A list cut back here or in another pane has older messages to load again, and one cut below its reader (the
+	// window, #865) newer ones, which load below as a jump's pages do.
 	onMount(() =>
-		channelMessages.onTrim((room) => {
-			channelHasMore[room] = true;
+		channelMessages.onTrim((room, cut) => {
+			if (cut.older) channelHasMore[room] = true;
+			if (cut.newestKept) {
+				channelHasMoreBelow[room] = true;
+				channelLoadedBelowTo[room] = cut.newestKept;
+			}
 		}),
 	);
+
+	// The room's list keeps only the window its reader rests on (MessageList's, #865). A pane that shows the room next
+	// goes on from it (takeJump), rather than putting the newest page beside it, until this one's reaches the present.
+	function windowRoom(from: string | null, to: string | null) {
+		const room = heldRoom;
+		if (!room || !channelMessages.cut(room, from, to) || channelHasMoreBelow[room] !== true) return;
+		keepJump(room, { hasMore: channelHasMore[room] !== false, loadedBelowTo: channelLoadedBelowTo[room] ?? "" });
+	}
 
 	// A room read up to the newest message its list has from elsewhere (the space's Mark all as read moves its read
 	// position there) has nothing new after its unread divider: the divider goes, shown or kept from an earlier visit.
@@ -657,6 +671,8 @@
 	function startJump(channelId: string): number {
 		const jump = (channelJumps.get(channelId) ?? 0) + 1;
 		channelJumps.set(channelId, jump);
+		// Its pages take the list's place: what a window left for another pane goes.
+		keepJump(channelId, null);
 		const inFlight = belowRequests.get(channelId);
 		if (inFlight) {
 			belowRequests.delete(channelId);
@@ -702,8 +718,9 @@
 					[channelId]: [...existing, ...msgs.filter((m) => !existingIds.has(m.id))],
 				};
 			});
-			// Fewer than a full page: it reached the newest message.
+			// Fewer than a full page: it reached the newest message, and what a window left for another pane goes.
 			channelHasMoreBelow[channelId] = raw.length >= 100;
+			if (raw.length < 100) keepJump(channelId, null);
 		} catch (err) {
 			if (jump === (channelJumps.get(channelId) ?? 0)) belowFailedAt.set(channelId, Date.now());
 			console.error("Failed to load more below:", err);
@@ -1498,6 +1515,7 @@
 					unreadAfterMessageId={node.activeChannelId ? (channelUnreadAfter[node.activeChannelId] ?? null) : null}
 					onLoadMore={loadMoreMessages}
 					onLoadMoreBelow={loadMoreMessagesBelow}
+					onWindow={windowRoom}
 					onJumpToPresent={jumpToPresent}
 					onUnreadMark={(msgId) => {
 						const chId = node.kind === "leaf" ? node.activeChannelId : null;

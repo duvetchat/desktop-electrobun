@@ -81,8 +81,10 @@ describe("a room's list cut back to its newest page", () => {
 		expect(atBottom).toContain("void tick().then(() => channelMessages.trim(room, LIST_ON_SCREEN_MAX));");
 	});
 
-	test("leaves older messages to load again, in every pane that had the room", () => {
-		expect(pane).toMatch(/channelMessages\.onTrim\(\(room\) => \{\s*channelHasMore\[room\] = true;\s*\}\)/);
+	test("leaves older messages to load again, or newer ones below (#865), in every pane that had the room", () => {
+		expect(pane).toMatch(
+			/channelMessages\.onTrim\(\(room, cut\) => \{\s*if \(cut\.older\) channelHasMore\[room\] = true;\s*if \(cut\.newestKept\) \{\s*channelHasMoreBelow\[room\] = true;\s*channelLoadedBelowTo\[room\] = cut\.newestKept;\s*\}\s*\}\)/,
+		);
 	});
 
 	test("drops an older page that comes once its cursor is cut away", () => {
@@ -112,4 +114,19 @@ test("the line under the pane's title never says who's typing", () => {
 	expect(line).toContain('return t("shell_group_members", { count: activeConversation.members.length });');
 	expect(line).toContain('return [activeTabSpace?.name, activeRoomDescription].filter(Boolean).join(" · ") || null;');
 	expect(pane).toContain("<TabIcon tab={activeTab} size={24} space={activeTabSpaceIcon} />");
+});
+
+// #865: the room's list keeps only the window its reader rests on (MessageList's), and a pane that shows the room next
+// goes on from it, until this one's reaches the present.
+test("a room's list keeps the window its reader rests on, which another pane goes on from", () => {
+	const pane = source("PaneView.svelte");
+	expect(pane).toContain("onWindow={windowRoom}");
+	expect(pane).toMatch(
+		/function windowRoom\(from: string \| null, to: string \| null\) \{\s*const room = heldRoom;\s*if \(!room \|\| !channelMessages\.cut\(room, from, to\) \|\| channelHasMoreBelow\[room\] !== true\) return;\s*keepJump\(room, /,
+	);
+	// A jump's pages, or the pages below reaching the present, take what it left away.
+	expect(pane).toMatch(/channelJumps\.set\(channelId, jump\);\s*\/\/[^\n]*\n\s*keepJump\(channelId, null\);/);
+	expect(pane).toMatch(
+		/channelHasMoreBelow\[channelId\] = raw\.length >= 100;\s*if \(raw\.length < 100\) keepJump\(channelId, null\);/,
+	);
 });
