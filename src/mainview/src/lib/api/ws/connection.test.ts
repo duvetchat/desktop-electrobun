@@ -366,6 +366,48 @@ describe("a seen call's notice that comes late", () => {
 	});
 });
 
+// The API reads a message for its author (api#473): one of the user's own that comes from another of their devices leaves
+// its chat read, as the API has it, never unread.
+describe("the user's own message, from another of their devices", () => {
+	test("leaves its room read up to it, its mentions with it", () => {
+		const room = conversation(80);
+		ready({ unread_rooms: [room], last_read_rooms: { [room]: message(10) }, last_msg_rooms: { [room]: message(20) } });
+		stores.mentionCounts.set({ [room]: 2 });
+		deliver("MESSAGE_CREATE", { id: message(30), room_id: room, author_id: ME, content: "mine" });
+		expect(get(stores.unreadChannels).has(room)).toBe(false);
+		expect(get(stores.lastReadRooms)[room]).toBe(message(30));
+		expect(get(stores.mentionCounts)[room]).toBeUndefined();
+	});
+
+	test("but for a newer message known there: one whose files took their time comes after newer ones", () => {
+		const room = conversation(81);
+		ready({ unread_rooms: [room], last_read_rooms: { [room]: message(10) }, last_msg_rooms: { [room]: message(40) } });
+		deliver("MESSAGE_CREATE", { id: message(30), room_id: room, author_id: ME, content: "mine" });
+		expect(get(stores.unreadChannels).has(room)).toBe(true);
+		expect(get(stores.lastReadRooms)[room]).toBe(message(30));
+	});
+
+	test("leaves its conversation read up to it too", () => {
+		const conv = conversation(82);
+		ready({ unread_convs: [conv], last_read_convs: { [conv]: message(10) }, last_msg_convs: { [conv]: message(20) } });
+		stores.mentionCounts.set({ [conv]: 1 });
+		deliver("DM_MESSAGE_CREATE", { id: message(30), conversation_id: conv, author_id: ME, content: "" });
+		expect(get(stores.unreadConversations).has(conv)).toBe(false);
+		expect(get(stores.lastReadConvs)?.[conv]).toBe(message(30));
+		expect(get(stores.mentionCounts)[conv]).toBeUndefined();
+	});
+
+	test("while someone else's makes the chat unread", () => {
+		const room = conversation(83);
+		const conv = conversation(84);
+		ready({ last_read_rooms: { [room]: message(10) }, last_read_convs: { [conv]: message(10) } });
+		deliver("MESSAGE_CREATE", { id: message(30), room_id: room, author_id: ALICE, content: "hi" });
+		deliver("DM_MESSAGE_CREATE", { id: message(31), conversation_id: conv, author_id: ALICE, content: "hi" });
+		expect(get(stores.unreadChannels).has(room)).toBe(true);
+		expect(get(stores.unreadConversations).has(conv)).toBe(true);
+	});
+});
+
 // The Calls tab's list (#196), which the gateway's events keep current once it's loaded.
 describe("the call history", () => {
 	const calls = () => get(callHistory)?.calls.map((c) => c.id) ?? null;
