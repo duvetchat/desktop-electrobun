@@ -549,9 +549,11 @@
 	}
 
 	// A row the window keeps wherever it is: one whose player plays (a framed player, a video or a sound), or that holds
-	// the focus.
+	// the keyboard's focus. A click's focus keeps no row: a message clicked and scrolled away from kept every row between
+	// it and the window (#876), and the page takes the focus back as the row goes.
 	function mustStay(row: HTMLElement) {
-		if (row.contains(document.activeElement) || row.querySelector("iframe")) return true;
+		const keyed = focusedMessageId === row.dataset.messageId && row.contains(document.activeElement);
+		if (keyed || row.querySelector("iframe")) return true;
 		return [...row.querySelectorAll<HTMLMediaElement>("video, audio")].some((media) => !media.paused);
 	}
 
