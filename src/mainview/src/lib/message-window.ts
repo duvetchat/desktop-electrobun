@@ -31,7 +31,7 @@ export function keyHeading(key: string, shift: boolean): Heading | null {
 
 /**
  * The rows a list keeps of its `count` rows (indices, oldest first), its reader seeing those from `first` to `last`:
- * those, and WINDOW_MARGIN more above them while the reader goes up, or below them while they go down, and the one past
+ * those, and `ahead` more above them while the reader goes up, or below them while they go down, and the one past
  * them the other way. At its bottom, a list keeps all of its bottom and goes up from there. A row that must stay (`stays`: a player playing, the focus) keeps
  * itself and the rows between it and the window. Null when every row stays.
  */
@@ -42,11 +42,12 @@ export function windowRows(
 	heading: Heading,
 	atBottom: boolean,
 	stays: (row: number) => boolean = () => false,
+	ahead = WINDOW_MARGIN,
 ): { from: number; to: number } | null {
 	if (first < 0 || last < first || last >= count) return null;
 	const up = atBottom || heading === "up";
-	let from = Math.max(0, first - (up ? WINDOW_MARGIN : 1));
-	let to = atBottom ? count - 1 : Math.min(count - 1, last + (up ? 1 : WINDOW_MARGIN));
+	let from = Math.max(0, first - (up ? ahead : 1));
+	let to = atBottom ? count - 1 : Math.min(count - 1, last + (up ? 1 : ahead));
 	for (let row = 0; row < from; row++)
 		if (stays(row)) {
 			from = row;
