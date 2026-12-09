@@ -30,6 +30,19 @@ describe("the rows a list keeps as its reader rests", () => {
 		expect(windowRows(10, -1, -1, "up", false)).toBeNull();
 	});
 
+	test("as a page lands, all those ahead stay and the one behind them (#871)", () => {
+		// Going up: everything above stays, the page just loaded among it.
+		expect(windowRows(300, 100, 112, "up", false, undefined, Infinity)).toEqual({ from: 0, to: 113 });
+		// Going down: everything below.
+		expect(windowRows(300, 100, 112, "down", false, undefined, Infinity)).toEqual({ from: 99, to: 299 });
+		// At its bottom nothing goes, as nothing is behind the reader.
+		expect(windowRows(100, 80, 99, "down", true, undefined, Infinity)).toBeNull();
+		// Nor from a list whose only rows behind are the one that stays.
+		expect(windowRows(300, 100, 298, "up", false, undefined, Infinity)).toBeNull();
+		// A row that must stay behind the reader still keeps itself and those between.
+		expect(windowRows(300, 100, 112, "up", false, (row) => row === 200, Infinity)).toEqual({ from: 0, to: 200 });
+	});
+
 	test("a row that must stay keeps itself and the rows between it and the window", () => {
 		// A video playing 40 rows above the view while the reader goes down: rows 60 to 137 stay.
 		expect(windowRows(300, 100, 112, "down", false, (row) => row === 60)).toEqual({ from: 60, to: 137 });
