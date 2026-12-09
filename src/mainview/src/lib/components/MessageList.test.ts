@@ -820,6 +820,17 @@ describe("the window its reader rests on", () => {
 		);
 	});
 
+	// #876: a click gives a message's row the focus, and the window kept it and every row between it and the reader.
+	test("keeps the row the keyboard's focus is on, never one a click focused", () => {
+		expect(list).toMatch(
+			/function mustStay\(row: HTMLElement\) \{\s*const keyed = focusedMessageId === row\.dataset\.messageId && row\.contains\(document\.activeElement\);\s*if \(keyed \|\| row\.querySelector\("iframe"\)\) return true;/,
+		);
+		// focusedMessageId is the keyboard's: a click's focus doesn't set it.
+		expect(list).toContain(
+			'focusedMessageId = id && e.target instanceof Element && e.target.matches(":focus-visible") ? id : null;',
+		);
+	});
+
 	test("never lets a message being sent or a bot's ephemeral message end it, and keeps the reader's place", () => {
 		expect(rest).toContain("sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id]))");
 		expect(rest).toMatch(/onWindow\(ends\.from, ends\.to\);/);

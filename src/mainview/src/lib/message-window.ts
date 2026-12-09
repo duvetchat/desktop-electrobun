@@ -32,7 +32,7 @@ export function keyHeading(key: string, shift: boolean): Heading | null {
 /**
  * The rows a list keeps of its `count` rows (indices, oldest first), its reader seeing those from `first` to `last`:
  * those, and `ahead` more above them while the reader goes up, or below them while they go down, and the one past
- * them the other way. At its bottom, a list keeps all of its bottom and goes up from there. A row that must stay (`stays`: a player playing, the focus) keeps
+ * them the other way. At its bottom, a list keeps all of its bottom and goes up from there. A row that must stay (`stays`: a player playing, the keyboard's focus) keeps
  * itself and the rows between it and the window. Null when every row stays.
  */
 export function windowRows(
