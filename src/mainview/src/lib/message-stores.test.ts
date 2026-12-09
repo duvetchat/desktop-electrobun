@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { get } from "svelte/store";
 import type { DirectMessage } from "$lib/api/conversations";
+import type { ListCut } from "$lib/stores.svelte";
 import { MessageType, type Message } from "$lib/types";
 
 // The stores' module uses $state, which only Svelte's compiler knows: here it's the value itself (as test-gateway.ts).
@@ -10,9 +11,9 @@ Object.assign(globalThis, { $state: <T>(value: T) => value });
 const { channelMessages, dmMessages, ephemeralMessages, keepEphemeral, newestPage, MESSAGE_PAGE } =
 	await import("$lib/stores.svelte");
 
-// #320: the stores of chats' messages keep the lists of 50 chats at most. They dropped the lists they had seen first,
-// whatever their use: every change marked every list as used, in the order the chats came in, so the chat on screen
-// could lose its list.
+// #320: the stores of chats' messages keep the lists of some chats at most (#866: 10 across both, where each kept 50).
+// They dropped the lists they had seen first, whatever their use: every change marked every list as used, in the order
+// the chats came in, so the chat on screen could lose its list.
 const message = (id: string): Message => ({
 	id,
 	content: "",
@@ -32,16 +33,21 @@ const add = (room: string) =>
 		[room]: [...(all[room] ?? []), message(`${room}-${all[room]?.length ?? 0}`)],
 	}));
 const fill = () => {
-	for (let i = 0; i < 50; i++) add(`room${i}`);
+	for (let i = 0; i < 10; i++) add(`room${i}`);
 };
+const conversations = () => Object.keys(get(dmMessages));
+const addConversation = (chat: string) => dmMessages.update((all) => ({ ...all, [chat]: [] as DirectMessage[] }));
 
-beforeEach(() => channelMessages.set({}));
+beforeEach(() => {
+	channelMessages.set({});
+	dmMessages.set({});
+});
 
-test("past 50 lists, the one changed least recently goes, not the first that came", () => {
+test("past 10 lists, the one changed least recently goes, not the first that came", () => {
 	fill();
 	add("room0");
-	add("room50");
-	expect(lists()).toHaveLength(50);
+	add("room10");
+	expect(lists()).toHaveLength(10);
 	expect(lists()).toContain("room0");
 	expect(lists()).not.toContain("room1");
 });
@@ -49,8 +55,8 @@ test("past 50 lists, the one changed least recently goes, not the first that cam
 test("a list a view holds stays, however long it goes unchanged", () => {
 	fill();
 	const release = channelMessages.keep("room0");
-	add("room50");
-	add("room51");
+	add("room10");
+	add("room11");
 	expect(lists()).toContain("room0");
 	expect(lists()).not.toContain("room1");
 	expect(lists()).not.toContain("room2");
@@ -60,7 +66,7 @@ test("a list a view holds stays, however long it goes unchanged", () => {
 test("a view letting go of a list counts as its use", () => {
 	fill();
 	channelMessages.keep("room0")();
-	add("room50");
+	add("room10");
 	expect(lists()).toContain("room0");
 	expect(lists()).not.toContain("room1");
 });
@@ -68,18 +74,37 @@ test("a view letting go of a list counts as its use", () => {
 test("a list taken out of the store isn't counted against the others", () => {
 	fill();
 	channelMessages.update(({ room0: _gone, ...rest }) => rest);
-	add("room50");
-	expect(lists()).toHaveLength(50);
+	add("room10");
+	expect(lists()).toHaveLength(10);
 	expect(lists()).toContain("room1");
 });
 
-test("the conversations' store keeps its lists the same way", () => {
-	dmMessages.set({});
-	for (let i = 0; i < 50; i++) dmMessages.update((all) => ({ ...all, [`dm${i}`]: [] as DirectMessage[] }));
+// #866: each store kept 50 lists, so the app kept the messages of 100 chats.
+test("rooms and conversations count together: the chat used least recently goes, whichever store has it", () => {
+	for (let i = 0; i < 5; i++) add(`room${i}`);
+	for (let i = 0; i < 5; i++) addConversation(`dm${i}`);
+	// A new conversation's list takes the place of the room used least recently.
+	addConversation("dm5");
+	expect(lists()).toEqual(["room1", "room2", "room3", "room4"]);
+	expect(conversations()).toHaveLength(6);
+	// A room used again outlives the conversations used before it, and a new room takes the place of the first of them.
+	add("room1");
+	add("room5");
+	expect(lists()).toEqual(["room1", "room3", "room4", "room5"]);
+	expect(conversations()).toEqual(["dm0", "dm1", "dm2", "dm3", "dm4", "dm5"]);
+	addConversation("dm6");
+	expect(lists()).toEqual(["room1", "room4", "room5"]);
+	expect(conversations()).toHaveLength(7);
+	expect(lists().length + conversations().length).toBe(10);
+});
+
+test("a conversation's list a view holds stays too, and the next least used list goes in its place", () => {
+	for (let i = 0; i < 10; i++) addConversation(`dm${i}`);
 	const release = dmMessages.keep("dm0");
-	dmMessages.update((all) => ({ ...all, dm50: [] as DirectMessage[] }));
-	expect(Object.keys(get(dmMessages))).toContain("dm0");
-	expect(Object.keys(get(dmMessages))).not.toContain("dm1");
+	add("room0");
+	expect(conversations()).toContain("dm0");
+	expect(conversations()).not.toContain("dm1");
+	expect(lists()).toEqual(["room0"]);
 	release();
 });
 
@@ -191,5 +216,72 @@ describe("a chat's list cut back to its newest page", () => {
 		dmMessages.set({ dm: Array.from({ length: 150 }, (_, i) => dm(`dm-${String(i).padStart(4, "0")}`)) });
 		expect(dmMessages.trim("dm", MESSAGE_PAGE)).toBe(true);
 		expect(get(dmMessages).dm![0]!.id).toBe("dm-0050");
+	});
+});
+
+// #865: a chat's list kept every message its reader had scrolled through, however far they went from them.
+describe("a chat's list cut to the window its reader rests on", () => {
+	const page = (room: string, from: number, n: number) =>
+		Array.from({ length: n }, (_, i) => message(`${room}-${String(from + i).padStart(4, "0")}`));
+	const ids = (list: Message[] | undefined) => list?.map((m) => m.id);
+	const sending = { ...message("nonce-1"), nonce: "nonce-1" };
+
+	test("keeps the messages between the window's ends and every one being sent, and says what went", () => {
+		channelMessages.set({ r: [...page("r", 0, 300), sending] });
+		const heard: [string, ListCut][] = [];
+		const stop = channelMessages.onTrim((chat, cut) => heard.push([chat, cut]));
+		expect(channelMessages.cut("r", "r-0100", "r-0150")).toBe(true);
+		stop();
+		expect(ids(get(channelMessages).r)).toEqual([...ids(page("r", 100, 51))!, "nonce-1"]);
+		// Older ones to load above, and newer ones below the newest kept.
+		expect(heard).toEqual([["r", { older: true, newestKept: "r-0150" }]]);
+	});
+
+	test("older ones alone, or newer ones alone", () => {
+		channelMessages.set({ r: page("r", 0, 300) });
+		const heard: ListCut[] = [];
+		const stop = channelMessages.onTrim((_, cut) => heard.push(cut));
+		expect(channelMessages.cut("r", "r-0200", null)).toBe(true);
+		expect(channelMessages.cut("r", null, "r-0250")).toBe(true);
+		stop();
+		expect(ids(get(channelMessages).r)).toEqual(ids(page("r", 200, 51)));
+		expect(heard).toEqual([
+			{ older: true, newestKept: null },
+			{ older: false, newestKept: "r-0250" },
+		]);
+	});
+
+	test("nothing when nothing would go, there's no list, or a view other than the asking one holds it", () => {
+		channelMessages.set({ r: page("r", 0, 10) });
+		expect(channelMessages.cut("r", "r-0000", "r-0009")).toBe(false);
+		expect(channelMessages.cut("nowhere", "a", "b")).toBe(false);
+		const mine = channelMessages.keep("r");
+		const other = channelMessages.keep("r");
+		expect(channelMessages.cut("r", "r-0005", null)).toBe(false);
+		other();
+		expect(channelMessages.cut("r", "r-0005", null)).toBe(true);
+		mine();
+		expect(ids(get(channelMessages).r)).toEqual(ids(page("r", 5, 5)));
+	});
+
+	test("never newer ones without a message of its own left to load them after", () => {
+		channelMessages.set({ r: [...page("r", 0, 10), sending] });
+		expect(channelMessages.cut("r", "r-0005", "r-0003")).toBe(false);
+		expect(get(channelMessages).r).toHaveLength(11);
+	});
+
+	test("the conversations' lists the same way", () => {
+		const dm = (id: string): DirectMessage => ({
+			id,
+			conversation_id: "dm",
+			author_id: "alice",
+			content: "",
+			type: MessageType.Text,
+			created_at: "",
+			updated_at: "",
+		});
+		dmMessages.set({ dm: Array.from({ length: 150 }, (_, i) => dm(`dm-${String(i).padStart(4, "0")}`)) });
+		expect(dmMessages.cut("dm", "dm-0100", null)).toBe(true);
+		expect(get(dmMessages).dm![0]!.id).toBe("dm-0100");
 	});
 });

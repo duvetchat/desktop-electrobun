@@ -148,8 +148,12 @@ test("the Arrow Up that starts an edit doesn't move the edit box's caret off the
 	expect(source("ChatInput.svelte")).toContain(
 		'if (e.key === "ArrowUp" && isEmpty && !e.ctrlKey && onArrowUpWhenEmpty?.()) e.preventDefault();',
 	);
-	// Only an edit that starts takes the key: with nothing to edit, it's left as it is.
-	expect(source("Chat.svelte")).toMatch(/function tryEditLastMessage\(\) \{\s*return tryEditAtIndex\(0\);/);
+	// Only an edit that starts takes the key: with nothing to edit, it's left as it is. A list that doesn't reach the
+	// present (a jump's pages, or the window cut below its reader, #865) goes there first, and the edit starts there.
+	const chat = source("Chat.svelte");
+	expect(chat).toMatch(
+		/if \(hasMoreMessagesBelow && onJumpToPresent\) \{[^]*?tryEditAtIndex\(0\);[^]*?return true;\s*\}\s*return tryEditAtIndex\(0\);/,
+	);
 });
 
 // A conversation takes no link to a GIF (PLAN-E2E-CLIENTES.md, Ruling 12): its pick goes to the chat, which sends the
