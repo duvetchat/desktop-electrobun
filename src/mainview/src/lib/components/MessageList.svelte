@@ -560,8 +560,9 @@
 	// its bottom, all of its bottom and WINDOW_MARGIN more above. The others go from
 	// it (onWindow), and load again, with the list's loading row, as the reader comes back to them. Not while a page is on
 	// its way, an edit or a thread is open or text is selected in the list, nor before the visit is placed or while the
-	// list is hidden. The reader stays where they are: the first message in view goes back where it was.
-	function rest() {
+	// list is hidden. The reader stays where they are: the first message in view goes back where it was. `ahead` is how
+	// many it keeps the way the reader goes, WINDOW_MARGIN when left out.
+	function rest(ahead?: number) {
 		if (!onWindow || gone || !scrollEl || scrollEl.clientHeight === 0) return;
 		if (placedFor !== channelId || !scrollUnlocked || isInitialLoading || isLoadingMore || isLoadingMoreBelow) return;
 		if (editingMessageId || threadModalOpen) return;
@@ -572,7 +573,7 @@
 		const first = rows.findIndex((row) => row.getBoundingClientRect().bottom > view.top);
 		const last = rows.findLastIndex((row) => row.getBoundingClientRect().top < view.bottom);
 		const atBottom = scrollEl.scrollTop >= -50;
-		const kept = windowRows(rows.length, first, last, heading, atBottom, (row) => mustStay(rows[row]!));
+		const kept = windowRows(rows.length, first, last, heading, atBottom, (row) => mustStay(rows[row]!), ahead);
 		if (!kept) return;
 		const listed = new Set(sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id])));
 		const ends = windowEnds(
@@ -598,6 +599,17 @@
 	$effect(() => {
 		void [messages, isLoadingMore, isLoadingMoreBelow, editingMessageId, threadModalOpen];
 		untrack(restSoon);
+	});
+
+	// A reader who scrolls on through the chat may never rest, and each page they reach would stay: as a page lands,
+	// the rows behind them go at once, all those ahead (the page among them) staying until they rest. Two frames on:
+	// Chrome keeps the reader's place over a page that went in on the next frame, and rows that went before then
+	// sometimes took the reader to the list's end.
+	let pageOnItsWay = false;
+	$effect(() => {
+		const loading = isLoadingMore || isLoadingMoreBelow;
+		if (pageOnItsWay && !loading) requestAnimationFrame(() => requestAnimationFrame(() => rest(Infinity)));
+		pageOnItsWay = loading;
 	});
 
 	// The "newer messages below" indicator in view: the list stays a pixel off its very bottom (belowIndicator), also

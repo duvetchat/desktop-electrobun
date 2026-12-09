@@ -775,7 +775,10 @@ test("the jump to the newest message is drawn above the rows' bars", () => {
 // back to it.
 describe("the window its reader rests on", () => {
 	const list = source("MessageList.svelte");
-	const rest = list.slice(list.indexOf("function rest() {"), list.indexOf("// What makes the list rest again"));
+	const rest = list.slice(
+		list.indexOf("function rest(ahead?: number) {"),
+		list.indexOf("// What makes the list rest again"),
+	);
 
 	test("the way the reader goes comes from what they do, never from the list moving by itself", () => {
 		expect(list).toContain("onwheel={headWheel}");
@@ -804,6 +807,16 @@ describe("the window its reader rests on", () => {
 	test("leaves the unread divider's count where it got to, until the divider moves", () => {
 		expect(list).toMatch(
 			/if \(unreadPeak\.after !== unreadAfterMessageId\) unreadPeak = \{ after: unreadAfterMessageId, count: 0 \};\s*unreadPeak\.count = Math\.max\(unreadPeak\.count, unreadDividerIdx \?\? 0\);/,
+		);
+	});
+
+	// #871: a reader who scrolls on never rests, and every page they passed stayed.
+	test("as a page lands, the rows behind the reader go, two frames on, all those ahead staying", () => {
+		expect(rest).toContain(
+			"const kept = windowRows(rows.length, first, last, heading, atBottom, (row) => mustStay(rows[row]!), ahead);",
+		);
+		expect(list).toMatch(
+			/const loading = isLoadingMore \|\| isLoadingMoreBelow;\s*if \(pageOnItsWay && !loading\) requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => rest\(Infinity\)\)\);\s*pageOnItsWay = loading;/,
 		);
 	});
 
