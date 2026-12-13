@@ -121,6 +121,7 @@ import {
 	isMobileOnly,
 	noteConversationMemberStatus,
 	noteMemberStatus,
+	ownStatus,
 	rememberConversationPresences,
 	rememberFriendPresences,
 } from "$lib/status";
@@ -484,19 +485,25 @@ function sentOnThisConnection(conversationId: string): boolean {
 const callAnswers = new CallAnswers();
 
 // A call notice that comes (DM_MESSAGE_CREATE) leaves its conversation read, up to it, for a user who saw the call: they
-// were in it, or answered it (callAnswers). For one who missed it, it's news like any message. The open conversation
-// shows its own unread state: only its read position moves, which keeps the divider off a call it saw (MessageList).
+// were in it, or answered it (callAnswers). For one who missed it, it's news like any message.
 function readCallNotice(conversationId: string, noticeId: string, call: CallNotice, open: boolean) {
 	const answered = callAnswers.take(conversationId);
 	const me = get(currentUser)?.id;
-	const seen = !!me && callNoticeSeen(call, me, answered);
+	readConversationUpTo(conversationId, noticeId, !!me && callNoticeSeen(call, me, answered), open);
+}
+
+// A conversation's read state once a message comes that the user saw, or not: a call notice (readCallNotice), or one of
+// their own, from any of their devices, which the API reads for them. Seen, it leaves the conversation read up to it; not,
+// it's news like any message. The open conversation shows its own unread state: only its read position moves, which keeps
+// the divider off a call it saw, or a message it sent (MessageList).
+function readConversationUpTo(conversationId: string, messageId: string, seen: boolean, open: boolean) {
 	const positions = get(lastReadConvs);
-	// The newest message known besides the notice, which can be newer: the API can post a notice late, and that message
-	// may never have loaded here.
-	const newest = newestBesidesNotice(noticeId, get(dmMessages)[conversationId] ?? [], newestKnownIn(conversationId));
+	// The newest message known besides this one, which can be newer: the API can post a notice late, a message whose files
+	// took their time comes after newer ones, and that message may never have loaded here.
+	const newest = newestBesidesNotice(messageId, get(dmMessages)[conversationId] ?? [], newestKnownIn(conversationId));
 	const read = readAfterCallNotice(
 		{ unread: get(unreadConversations).has(conversationId), lastRead: positions?.[conversationId] },
-		noticeId,
+		messageId,
 		seen,
 		newest,
 	);
@@ -514,6 +521,36 @@ function readCallNotice(conversationId: string, noticeId: string, call: CallNoti
 		mentionCounts.update((all) => {
 			const copy = { ...all };
 			delete copy[conversationId];
+			return copy;
+		});
+	}
+}
+
+// A room's read state once a message of the user's own comes, from any of their devices: the API reads it for them, so
+// the room is read up to it, but for a newer message known there (one whose files took their time comes after newer
+// ones), as readConversationUpTo has it. For a room off screen: the one on screen acks as it shows, and keeps its divider
+// for the visit.
+function readOwnRoomMessage(roomId: string, messageId: string) {
+	const positions = get(lastReadRooms);
+	const newest = newestBesidesNotice(messageId, get(channelMessages)[roomId] ?? [], newestKnownIn(roomId));
+	const read = readAfterCallNotice(
+		{ unread: get(unreadChannels).has(roomId), lastRead: positions[roomId] },
+		messageId,
+		true,
+		newest,
+	);
+	if (read.lastRead !== undefined && read.lastRead !== positions[roomId]) {
+		lastReadRooms.set({ ...positions, [roomId]: read.lastRead });
+	}
+	unreadChannels.update((s) => {
+		if (read.unread) s.add(roomId);
+		else s.delete(roomId);
+		return s;
+	});
+	if (!read.unread && roomId in get(mentionCounts)) {
+		mentionCounts.update((all) => {
+			const copy = { ...all };
+			delete copy[roomId];
 			return copy;
 		});
 	}
@@ -1153,10 +1190,14 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 			// An ephemeral message, which a bot sent this user alone, isn't one of the room's: it leaves the room read.
 			const ephemeral = isEphemeral(message);
 			if (roomId !== get(activeTextRoomId) && !ephemeral) {
-				unreadChannels.update((s) => {
-					s.add(roomId);
-					return s;
-				});
+				if (raw.author_id === get(currentUser)?.id) {
+					readOwnRoomMessage(roomId, raw.id);
+				} else {
+					unreadChannels.update((s) => {
+						s.add(roomId);
+						return s;
+					});
+				}
 			}
 			typingUsers.update((all) => {
 				if (!all[roomId]) return all;
@@ -1336,7 +1377,14 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 				const result: typeof rooms = {};
 				for (const [roomId, msgs] of Object.entries(rooms)) {
 					result[roomId] = msgs.map((m) =>
-						m.author_id === raw.id ? { ...m, author_name: newName, author_avatar_url: newAvatar } : m,
+						m.author_id === raw.id
+							? {
+									...m,
+									author_name: newName,
+									author_avatar_url: newAvatar,
+									author_status: { ...m.author_status, ...status },
+								}
+							: m,
 					);
 				}
 				return result;
@@ -1354,6 +1402,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 								alias: raw.alias,
 								avatar: raw.avatar,
 								banner: raw.banner,
+								...status,
 							},
 						};
 					});
@@ -1402,12 +1451,11 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 						return next;
 					});
 				}
-			} else {
-				// Our own while we're connected is the status we chose, here or in another session.
-				const me = get(currentUser);
-				if (!raw.space_id && me?.id === raw.user_id && me.status !== raw.status_id) {
-					currentUser.set({ ...me, status: raw.status_id });
-				}
+			}
+			// Our own while we're connected is the status we chose, here or in another session; offline, invisible.
+			const me = get(currentUser);
+			if (!raw.space_id && me?.id === raw.user_id && me.status !== ownStatus(raw.status_id)) {
+				currentUser.set({ ...me, status: ownStatus(raw.status_id) });
 			}
 			// Create new object references for affected spaces so Svelte detects the change
 			gatewaySpaces.update((spaces) => spaces.map((s) => (s.users.some((u) => u.id === raw.user_id) ? { ...s } : s)));
@@ -1909,6 +1957,8 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 			if (msg.type === MessageType.Call && msg.call) {
 				readCallNotice(conversationId, msg.id, msg.call, isActiveConv);
 				callNoticeCame(msg);
+			} else if (msg.author_id === get(currentUser)?.id) {
+				readConversationUpTo(conversationId, msg.id, true, isActiveConv);
 			} else if (!isActiveConv) {
 				unreadConversations.update((s) => {
 					s.add(conversationId);

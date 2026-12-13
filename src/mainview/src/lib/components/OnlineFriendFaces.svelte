@@ -3,7 +3,7 @@
 	import { Gamepad2 as GameIcon, Music as MusicIcon } from "@lucide/svelte";
 	import Avatar from "$lib/components/ui/Avatar.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
-	import { FOCUS_RING } from "$lib/components/ui/recipes";
+	import { FOCUS_RING, type PresenceAvatar } from "$lib/components/ui/recipes";
 	import { formatNumber } from "$lib/i18n/format";
 	import { t } from "$lib/i18n";
 	import type { MemberOnSidebar } from "$lib/types";
@@ -31,7 +31,7 @@
 			activity?: { kind: "listening" | "playing"; text: string } | null;
 		}[];
 		more?: number;
-		size?: number;
+		size?: PresenceAvatar;
 		/** The colour of the halo around a face: what the row sits on. */
 		ring?: string;
 		class?: string;
@@ -40,12 +40,13 @@
 	} = $props();
 
 	function statusLabel(status: MemberOnSidebar["status"]): string {
-		return status === "dnd"
-			? t("people_presence_dnd")
-			: status === "offline"
-				? t("people_presence_offline")
-				: t("people_presence_online");
+		if (status === "dnd") return t("people_presence_dnd");
+		if (status === "idle") return t("status_idle");
+		return status === "offline" ? t("people_presence_offline") : t("people_presence_online");
 	}
+
+	// Whose cloud is up, by friend: a cloud that's leaving takes no presses (#822).
+	let clouds = $state<Record<string, boolean>>({});
 </script>
 
 <div
@@ -55,7 +56,7 @@
 		<Tooltip.Provider delayDuration={0} disableHoverableContent>
 			{#each friends as friend (friend.id)}
 				<span class="shrink-0 transition-[margin] duration-150 motion-reduce:transition-none">
-					<Tooltip.Root>
+					<Tooltip.Root bind:open={() => clouds[friend.id] ?? false, (open) => (clouds[friend.id] = open)}>
 						<Tooltip.Trigger>
 							{#snippet child({ props })}
 								<button
@@ -80,27 +81,35 @@
 							{/snippet}
 						</Tooltip.Trigger>
 						<Tooltip.Portal>
-							<Tooltip.Content
-								side="top"
-								sideOffset={10}
-								collisionPadding={8}
-								class="animate-tip-in bg-duvet-pill text-duvet-ink shadow-duvet-float ring-duvet-line z-[3000] max-w-48 rounded-2xl px-3 py-1.5 text-center ring-1"
-							>
-								<span class="block max-w-44 truncate text-[12px] leading-tight font-semibold">{friend.name}</span>
-								<span class="text-duvet-ink2 mt-0.5 block text-[11px] leading-tight">{statusLabel(friend.status)}</span>
-								{#if friend.activity}
-									<span
-										class="text-duvet-ink2 mt-1 flex max-w-44 items-center justify-center gap-1 text-[11px] leading-tight"
+							<div class="contents" inert={!clouds[friend.id]}>
+								<!-- Its hairline is a border around it, 1 px outside its text's box: the tooltip is 2 px wider and
+								     taller, and 1 px nearer the face, its corners 1 px rounder and its fill inside the border, so the
+								     line lies where its ring did. Its arrow hangs from the border's outside, so it goes 1 px up to
+								     cover the line at its base, as it covered the ring. -->
+								<Tooltip.Content
+									side="top"
+									sideOffset={9}
+									collisionPadding={8}
+									class="animate-tip-in data-[state=closed]:animate-tip-out bg-duvet-pill text-duvet-ink shadow-duvet-float border-duvet-line z-[3000] max-w-[194px] rounded-[17px] border bg-clip-padding px-3 py-1.5 text-center"
+								>
+									<span class="block max-w-44 truncate text-[12px] leading-tight font-semibold">{friend.name}</span>
+									<span class="text-duvet-ink2 mt-0.5 block text-[11px] leading-tight"
+										>{statusLabel(friend.status)}</span
 									>
-										{#if friend.activity.kind === "playing"}<GameIcon
-												class="size-3 shrink-0"
-												aria-hidden="true"
-											/>{:else}<MusicIcon class="size-3 shrink-0" aria-hidden="true" />{/if}
-										<span class="truncate" title={friend.activity.text}>{friend.activity.text}</span>
-									</span>
-								{/if}
-								<Tooltip.Arrow class="text-duvet-pill" width={12} height={6} />
-							</Tooltip.Content>
+									{#if friend.activity}
+										<span
+											class="text-duvet-ink2 mt-1 flex max-w-44 items-center justify-center gap-1 text-[11px] leading-tight"
+										>
+											{#if friend.activity.kind === "playing"}<GameIcon
+													class="size-3 shrink-0"
+													aria-hidden="true"
+												/>{:else}<MusicIcon class="size-3 shrink-0" aria-hidden="true" />{/if}
+											<span class="truncate" title={friend.activity.text}>{friend.activity.text}</span>
+										</span>
+									{/if}
+									<Tooltip.Arrow class="text-duvet-pill -translate-y-px" width={12} height={6} />
+								</Tooltip.Content>
+							</div>
 						</Tooltip.Portal>
 					</Tooltip.Root>
 				</span>

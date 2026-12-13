@@ -6,14 +6,13 @@ const classes = (list: string) => list.split(/\s+/);
 test("a field is 38 px tall on the card's fill, and draws its own focus ring", () => {
 	const line = classes(fieldClass());
 	expect(line).toEqual(expect.arrayContaining(["h-[38px]", "rounded-control", "bg-duvet-card"]));
-	// Recessed inside a hairline. The app's outline for a focused element stays off it (app.css): its own mark is
-	// the accent's line inside a tint, and danger's line while it reads wrong.
-	expect(line).toContain("shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)]");
+	// Recessed inside a hairline border. The app's outline for a focused element stays off it (app.css): its own mark
+	// is the accent's border inside a tint, and danger's border while it reads wrong.
+	expect(line).toEqual(expect.arrayContaining(["border", "border-duvet-line", "bg-clip-padding", "shadow-duvet-well"]));
 	expect(line).toContain("focus-override");
-	expect(line).toContain(
-		"focus:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)]",
-	);
-	expect(line).toContain("aria-invalid:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-danger)]");
+	expect(line).toContain("focus:border-duvet-accent");
+	expect(line).toContain("focus:shadow-[var(--duvet-shadow-well),0_0_0_3px_var(--duvet-accent-tint)]");
+	expect(line).toEqual(expect.arrayContaining(["aria-invalid:border-duvet-danger", "aria-invalid:shadow-duvet-well"]));
 	expect(line).toContain("motion-reduce:transition-none");
 });
 

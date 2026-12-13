@@ -11,17 +11,26 @@ import type {
 	UserStatus,
 } from "$lib/types";
 
-/** The statuses a user can choose (PUT /api/users/@me/status), as the user panel's menu lists them. Others see the
- * one chosen while the user is connected. Their words are messages (#464), which the menu reads with t() as it draws. */
+/** The statuses a user can choose (PUT /api/users/@me/status), as the user panel's menu lists them, in the order of
+ * the profile's status pill (#775). Others see the one chosen while the user is connected, but invisible, which they
+ * see as offline. Their words are messages (#464), which the menu reads with t() as it draws. */
 export const STATUS_CHOICES: { status: ChosenStatus; label: MessageKey; description?: MessageKey }[] = [
 	{ status: 1, label: "status_online", description: "status_online_note" },
 	{ status: 2, label: "status_dnd", description: "status_dnd_note" },
+	{ status: 3, label: "status_idle", description: "status_idle_note" },
+	{ status: 4, label: "status_invisible", description: "status_invisible_note" },
 ];
 
-/** The status a user chose, from what their READY or /users/@me says: do not disturb, or else online (a gateway from
- * before there were statuses to choose says nothing). */
+/** The status a user chose, from what their READY or /users/@me says: do not disturb, away or invisible, or else online
+ * (a gateway from before there were statuses to choose says nothing). */
 export function chosenStatus(status: number | undefined): ChosenStatus {
-	return status === 2 ? 2 : 1;
+	return status === 2 || status === 3 || status === 4 ? status : 1;
+}
+
+/** The status the user chose, from a USER_STATUS_UPDATE about them while this client is connected: everyone sees an
+ * invisible user offline, the user too, so offline there says they chose to be invisible (#775). */
+export function ownStatus(status: UserStatus): ChosenStatus {
+	return status === 0 ? 4 : status;
 }
 
 /** The background of the dot that shows a status on an avatar, and of the phone in its place (StatusDot). */

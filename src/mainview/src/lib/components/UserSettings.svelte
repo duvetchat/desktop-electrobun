@@ -22,6 +22,7 @@
 	import { t } from "$lib/i18n";
 	import { whenIdle } from "$lib/lazy";
 	import { currentShell } from "$lib/platform";
+	import type { SettingsAsk } from "$lib/settings-sections";
 	import { openAppWindow, startSettingsHost } from "$lib/stores/settings-host-link.svelte";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { gatewaySpaces } from "$lib/stores.svelte";
@@ -34,8 +35,12 @@
 	// draws the screen, so it never loads it; the web loads it once the page is idle, or at the first opening.
 	let {
 		open = $bindable(false),
+		asked = null,
 	}: {
 		open?: boolean;
+		/** A section asked of the screen, each time it is: the status menu's Add account asks for My account's form
+		 * (#809). */
+		asked?: SettingsAsk | null;
 	} = $props();
 
 	const inWindow = isElectrobunWindow() && currentShell().settingsInWindows;
@@ -95,7 +100,7 @@
 </script>
 
 {#if !inWindow && Screen}
-	<Screen bind:open mobileOnly={$ownMobileOnly} {e2e} {openSpaceSettings} />
+	<Screen bind:open mobileOnly={$ownMobileOnly} {e2e} {openSpaceSettings} {asked} />
 {/if}
 {#if ownedSpaceId}
 	<ServerSettings

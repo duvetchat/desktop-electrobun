@@ -289,6 +289,7 @@
 				bind:this={imgEl}
 				src={imgSrc}
 				alt=""
+				data-own-motion
 				class="absolute block max-w-none {naturalW ? '' : 'invisible'}"
 				style="
 					left: {frameLeft + view.x}px;

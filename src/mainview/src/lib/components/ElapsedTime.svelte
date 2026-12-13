@@ -21,4 +21,4 @@
 	});
 </script>
 
-<span class="text-duvet-ink2 text-xs">{elapsed()}</span>
+<span class="text-duvet-ink2 text-[10px] font-medium">{elapsed()}</span>

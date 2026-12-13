@@ -18,6 +18,7 @@ import {
 	type SpaceSticker,
 } from "$lib/types";
 import type { DuvetLink, MessageLink } from "$lib/urls";
+import { pictureOf, shownOf } from "$lib/still-images";
 
 // ── Chat and messages ────────────────────────────────────────────────────────
 
@@ -150,7 +151,9 @@ export interface PartElement {
  * button's. An emoji takes no pointer (app.css's .emoji-img): the right-click lands on the text around it, and the emoji
  * is the one of that text's under the point.
  */
-export function partAt(el: PartElement, point: { x: number; y: number }): MessagePart | null {
+export function partAt(pointed: PartElement, point: { x: number; y: number }): MessagePart | null {
+	// A picture kept still shows as its frame (lib/still-images.ts): what's on that is on the picture.
+	const el = pictureOf(pointed);
 	if (el.closest("a[href]")) return null;
 	const mention = el.closest(".msg-mention[data-user-id]");
 	const userId = mention?.getAttribute("data-user-id");
@@ -168,10 +171,10 @@ export function partAt(el: PartElement, point: { x: number; y: number }): Messag
 	return code ? { kind: "code", code } : null;
 }
 
-// The first of `elements` whose box holds the point, edges included.
+// The first of `elements` whose box holds the point, edges included: a picture kept still by its frame's, as it's hidden.
 function under(elements: Iterable<PartElement>, { x, y }: { x: number; y: number }): PartElement | null {
 	for (const el of elements) {
-		const r = el.getBoundingClientRect();
+		const r = shownOf(el).getBoundingClientRect();
 		if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return el;
 	}
 	return null;

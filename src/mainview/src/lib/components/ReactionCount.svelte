@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { prefersReducedMotion } from "svelte/motion";
 	import { fly } from "svelte/transition";
 	import { formatNumber } from "$lib/i18n/format";
+	import { motionMs } from "$lib/motion";
 	import { countRoll } from "$lib/reactions";
 
 	let { count }: { count: number } = $props();
@@ -24,8 +24,8 @@
 		previous = count;
 	});
 
-	// Whoever prefers reduced motion sees the number change at once.
-	const duration = () => (prefersReducedMotion.current ? 0 : 200);
+	// With reduced motion the number changes at once.
+	const duration = () => motionMs(200);
 
 	function leave(node: HTMLElement) {
 		// Out of the flow, so that the box's width is the new number's.

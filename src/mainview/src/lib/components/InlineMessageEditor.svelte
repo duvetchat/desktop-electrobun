@@ -378,9 +378,11 @@
 	});
 </script>
 
+<!-- Its accent line is a border around its box, which is 1 px bigger on each side and pulled back by as much (-m-px),
+     with its corners 1 px rounder and its fill inside the border: the line and what's inside stay where they were. -->
 <div
 	aria-busy={box.saving}
-	class="bg-duvet-card shadow-duvet-raised ring-duvet-accent/35 flex w-full max-w-[760px] flex-col gap-1 rounded-2xl p-2 ring-1"
+	class="bg-duvet-card shadow-duvet-raised border-duvet-accent/35 -m-px flex w-[calc(100%+2px)] max-w-[762px] flex-col gap-1 rounded-[17px] border bg-clip-padding p-2"
 >
 	<div
 		bind:this={editor}

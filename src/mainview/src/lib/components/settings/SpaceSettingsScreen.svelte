@@ -1328,9 +1328,10 @@
 				{t("space_role_color_to")}
 			</label>
 		{/if}
-		<!-- Preview swatch -->
+		<!-- Preview swatch: 64 × 28 inside a hairline border 1 px outside it (-m-px), its colour inside the border (the
+		     clip wins over the style's background shorthand) -->
 		<div
-			class="ring-duvet-line ml-auto h-7 w-16 rounded-lg ring-1"
+			class="border-duvet-line -m-px ml-auto h-[30px] w-[66px] rounded-[9px] border bg-clip-padding!"
 			style={roleGradientStyle({
 				color_from: hexToInt(from),
 				color_via: gradient && via ? hexToInt(via) : null,
@@ -1342,7 +1343,8 @@
 
 <!-- The permissions a role grants, a switch each; the ones the user can't grant are off limits. -->
 {#snippet permissionSwitches(granted: (flag: number) => boolean, saved: number, isEdit: boolean)}
-	<div class="divide-duvet-line ring-duvet-line divide-y rounded-xl ring-1">
+	<!-- Its hairline is a border 1 px outside the rows' box (-m-px), corners 1 px rounder -->
+	<div class="divide-duvet-line border-duvet-line -m-px divide-y rounded-[13px] border">
 		{#each PERMISSIONS as perm (perm.flag)}
 			{@const settable = canSetPermission(spacePermissions, saved, perm.flag)}
 			<div
@@ -1683,9 +1685,10 @@
 			</div>
 		{/if}
 
-		<!-- Delete: the owner's alone, confirmed by typing the space's name -->
+		<!-- Delete: the owner's alone, confirmed by typing the space's name. Its danger line is a border 1 px outside the
+		     card's box (-m-px, corners 1 px rounder, the fill inside it). -->
 		{#if isOwner && space}
-			<SettingsGroup plain class="ring-duvet-danger/40 ring-1">
+			<SettingsGroup plain class="border-duvet-danger/40 -m-px rounded-[17px]! border bg-clip-padding">
 				<h3 class="text-duvet-danger text-[14.5px] font-medium">{t("space_delete_heading")}</h3>
 				<p class="text-duvet-ink2 mt-0.5 text-[13px]">
 					{t("space_delete_note")}

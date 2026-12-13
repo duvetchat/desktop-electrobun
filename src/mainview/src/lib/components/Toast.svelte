@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { CircleAlert, X as XIcon } from "@lucide/svelte";
+	import { cubicIn } from "svelte/easing";
+	import { fly } from "svelte/transition";
+	import { motionMs } from "$lib/motion";
 	import { toastStore } from "$lib/stores/toast.svelte";
 	import { callCardBox, toastsBottom } from "$lib/corner";
 	import CircleCheck from "$lib/components/ui/icons/CircleCheck.svelte";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import { t } from "$lib/i18n";
 </script>
 
@@ -16,9 +19,11 @@
 		style="bottom: {toastsBottom($callCardBox)}px"
 	>
 		{#each toastStore.items as item (item.id)}
+			<!-- It leaves as it came, down and away (#822), the last one too: its row waits for it. -->
 			<div
+				out:fly|global={{ y: 14, duration: motionMs(180), easing: cubicIn }}
 				role={item.type === "error" ? "alert" : "status"}
-				class="{GLASS} animate-toast-in pointer-events-auto flex max-w-[min(480px,100%)] items-center gap-2 rounded-xl py-[9px] pr-2 pl-3.5 text-[12.5px] leading-[1.3] font-medium {item.type ===
+				class="{FLOATING_CARD} animate-toast-in pointer-events-auto flex max-w-[min(480px,100%)] items-center gap-2 rounded-xl py-2 pr-[7px] pl-[13px] text-[12.5px] leading-[1.3] font-medium {item.type ===
 				'error'
 					? 'text-duvet-danger'
 					: item.type === 'success'

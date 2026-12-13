@@ -20,7 +20,8 @@ import type { StorageBucket } from "$lib/api/user";
 import type { OpenHow } from "$lib/shell-layout";
 import type { DuvetLink } from "$lib/urls";
 
-const MAX_CACHED_CHANNELS = 50;
+/** How many chats' message lists the app keeps, rooms and conversations together (#866). */
+const MAX_CACHED_CHATS = 10;
 
 /** The messages of a page the API gives, which a list is cut back to (#326). */
 export const MESSAGE_PAGE = 100;
@@ -38,6 +39,19 @@ export function newestPage<T extends Listed>(list: T[]): T[] {
 	return list.filter((m) => m.id === m.nonce || m.id >= oldestKept);
 }
 
+/** A list cut to the messages from `from` to `to` (by ID: UUIDv7s go by time), an open end where null, and those being
+ * sent (their ID is their nonce), in the list's order. */
+export function messagesBetween<T extends Listed>(list: T[], from: string | null, to: string | null): T[] {
+	return list.filter((m) => m.id === m.nonce || ((from === null || m.id >= from) && (to === null || m.id <= to)));
+}
+
+/** What a cut took from a chat's list: older messages, and newer ones, which go on after `newestKept`. */
+export interface ListCut {
+	older: boolean;
+	/** The newest message the list kept, when newer ones went; else null. */
+	newestKept: string | null;
+}
+
 /** The message lists of chats, by chat. Their views hold the lists they show (keep). */
 export interface MessageListsStore<T> extends Writable<Record<string, T[]>> {
 	/** Holds a chat's list until the function it returns is called: the store never drops a list a view holds, and the
@@ -48,58 +62,90 @@ export interface MessageListsStore<T> extends Writable<Record<string, T[]>> {
 	/** Cuts a chat's list back to its newest page when it holds more than `past` messages and no view holds it but the
 	 * one asking: the older ones load again from the API. Tells onTrim's listeners, and says whether it cut. */
 	trim(chat: string, past: number): boolean;
-	/** Hears each list cut back, by its chat: a view that had that chat's start loaded has older messages to load again. */
-	onTrim(listener: (chat: string) => void): () => void;
+	/** Cuts a chat's list to its messages from `from` to `to` (messagesBetween) when no view holds it but the one asking:
+	 * its window (lib/message-window.ts, #865). What went loads again from the API as its reader comes back to it. Tells
+	 * onTrim's listeners, and says whether it cut. */
+	cut(chat: string, from: string | null, to: string | null): boolean;
+	/** Hears each list cut, by its chat and what went: a view that had that chat's start loaded has older messages to
+	 * load again, and one that had its newest has newer ones to load after `newestKept`, as below a jump's pages. */
+	onTrim(listener: (chat: string, cut: ListCut) => void): () => void;
+}
+
+/** A store of message lists, as the cap on them all sees it. */
+interface ListsStore {
+	/** Whether a view holds the chat's list, which never goes. */
+	holds(chat: string): boolean;
+	/** Takes these chats' lists out. */
+	forget(chats: string[]): void;
+}
+
+// Every list of both stores (rooms' and conversations'), by its chat, with when it was last used and the store that has
+// it: one order of use for both, so that MAX_CACHED_CHATS counts them together. A chat's ID is a room's or a
+// conversation's, never both.
+let lastUse = 0;
+const listUses = new Map<string, { at: number; store: ListsStore }>();
+
+/** Past MAX_CACHED_CHATS lists, those used least recently go, whichever store has them, never one a view holds. */
+function capLists() {
+	let over = listUses.size - MAX_CACHED_CHATS;
+	if (over <= 0) return;
+	const going = new Map<ListsStore, string[]>();
+	for (const [chat, use] of [...listUses].sort((a, b) => a[1].at - b[1].at)) {
+		if (over <= 0) break;
+		if (use.store.holds(chat)) continue;
+		going.set(use.store, [...(going.get(use.store) ?? []), chat]);
+		over--;
+	}
+	for (const [store, chats] of going) store.forget(chats);
 }
 
 /**
- * Message lists that keep those of MAX_CACHED_CHANNELS chats at most: past that, the lists used least recently go, a
- * list's use being its last change or the last view that let go of it, never a list a view holds. A change marks only
- * the lists it changed (#320: every change marked every list, in the order the chats came in, so the store dropped
- * the lists it had seen first, the one on screen among them). A list no view holds goes too once a page of messages
- * came after its last view let go of it (#326): nobody reads them, and the next view loads its newest page.
+ * Message lists, of which the app keeps those of MAX_CACHED_CHATS chats at most across both stores: past that, the
+ * lists used least recently go, a list's use being its last change or the last view that let go of it, never a list a
+ * view holds (#866: each store kept 50). A change marks only the lists it changed (#320: every change marked every
+ * list, in the order the chats came in, so the store dropped the lists it had seen first, the one on screen among them).
+ * A list no view holds goes too once a page of messages came after its last view let go of it (#326): nobody reads
+ * them, and the next view loads its newest page.
  */
 function createEvictingMessageStore<T extends Listed>(): MessageListsStore<T> {
-	// The chats with a list, least recently used first.
-	const used: string[] = [];
 	const held = new Map<string, number>();
 	// The lists no view holds, by their length as their last view let go of them.
 	const released = new Map<string, number>();
-	const trimListeners = new Set<(chat: string) => void>();
+	const trimListeners = new Set<(chat: string, cut: ListCut) => void>();
 	const inner = writable<Record<string, T[]>>({});
+	const store: ListsStore = {
+		holds: (chat) => held.has(chat),
+		forget(chats) {
+			inner.update((all) => {
+				const result = { ...all };
+				for (const chat of chats) drop(result, chat);
+				return result;
+			});
+		},
+	};
 
 	function use(chat: string) {
-		const at = used.indexOf(chat);
-		if (at > -1) used.splice(at, 1);
-		used.push(chat);
+		listUses.set(chat, { at: ++lastUse, store });
 	}
 
 	// The lists next added or changed from before are used now, and those it dropped are forgotten.
 	function note(before: Record<string, T[]>, next: Record<string, T[]>) {
 		for (const chat of Object.keys(next)) if (next[chat] !== before[chat]) use(chat);
-		for (let i = used.length - 1; i >= 0; i--) if (!Object.hasOwn(next, used[i]!)) used.splice(i, 1);
+		for (const [chat, { store: of }] of listUses) if (of === store && !Object.hasOwn(next, chat)) listUses.delete(chat);
 		for (const chat of released.keys()) if (!Object.hasOwn(next, chat)) released.delete(chat);
 	}
 
 	function drop(data: Record<string, T[]>, chat: string) {
 		delete data[chat];
-		const at = used.indexOf(chat);
-		if (at > -1) used.splice(at, 1);
+		listUses.delete(chat);
 		released.delete(chat);
 	}
 
 	function evict(data: Record<string, T[]>): Record<string, T[]> {
 		const grown = [...released].filter(([chat, length]) => (data[chat]?.length ?? 0) > length + MESSAGE_PAGE);
-		let over = used.length - grown.length - MAX_CACHED_CHANNELS;
-		if (over <= 0 && grown.length === 0) return data;
+		if (grown.length === 0) return data;
 		const result = { ...data };
 		for (const [chat] of grown) drop(result, chat);
-		for (const chat of [...used]) {
-			if (over <= 0) break;
-			if (held.has(chat)) continue;
-			drop(result, chat);
-			over--;
-		}
 		return result;
 	}
 
@@ -108,6 +154,7 @@ function createEvictingMessageStore<T extends Listed>(): MessageListsStore<T> {
 		set(value: Record<string, T[]>) {
 			note(get(inner), value);
 			inner.set(evict(value));
+			capLists();
 		},
 		update(fn: (value: Record<string, T[]>) => Record<string, T[]>) {
 			inner.update((current) => {
@@ -115,6 +162,7 @@ function createEvictingMessageStore<T extends Listed>(): MessageListsStore<T> {
 				note(current, next);
 				return evict(next);
 			});
+			capLists();
 		},
 		keep(chat: string) {
 			held.set(chat, (held.get(chat) ?? 0) + 1);
@@ -145,10 +193,29 @@ function createEvictingMessageStore<T extends Listed>(): MessageListsStore<T> {
 			const kept = newestPage(list);
 			inner.update((all) => ({ ...all, [chat]: kept }));
 			if (released.has(chat)) released.set(chat, kept.length);
-			for (const listener of trimListeners) listener(chat);
+			for (const listener of trimListeners) listener(chat, { older: true, newestKept: null });
 			return true;
 		},
-		onTrim(listener: (chat: string) => void) {
+		cut(chat: string, from: string | null, to: string | null) {
+			const list = get(inner)[chat];
+			if (!list || (held.get(chat) ?? 0) > 1) return false;
+			const kept = messagesBetween(list, from, to);
+			if (kept.length === list.length) return false;
+			const listed = (m: T) => m.id !== m.nonce;
+			const newestKept = kept.reduce<string | null>(
+				(newest, m) => (listed(m) && (newest === null || m.id > newest) ? m.id : newest),
+				null,
+			);
+			const newer = to !== null && list.some((m) => listed(m) && m.id > to);
+			// The newer messages load again after the newest kept: a cut that would keep none of the list's own keeps all.
+			if (newer && newestKept === null) return false;
+			const older = from !== null && list.some((m) => listed(m) && m.id < from);
+			inner.update((all) => ({ ...all, [chat]: kept }));
+			if (released.has(chat)) released.set(chat, kept.length);
+			for (const listener of trimListeners) listener(chat, { older, newestKept: newer ? newestKept : null });
+			return true;
+		},
+		onTrim(listener: (chat: string, cut: ListCut) => void) {
 			trimListeners.add(listener);
 			return () => trimListeners.delete(listener);
 		},

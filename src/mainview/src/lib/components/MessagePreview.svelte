@@ -11,6 +11,7 @@
 	import MessageReference from "$lib/components/MessageReference.svelte";
 	import MessageText from "$lib/components/MessageText.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import WaitingMessage from "$lib/components/e2e/WaitingMessage.svelte";
 	import { toggleReaction } from "$lib/api/reactions";
 	import { callNotice, callNoticeSentence, type CallNoticeWords } from "$lib/call-notices";
@@ -127,11 +128,13 @@
 			<UserAvatar src={message.author_avatar_url} name={authorLabel(message)} size={32} />
 		</div>
 		<div class="flex min-w-0 flex-1 flex-col">
-			<div class="flex items-baseline gap-1.5">
+			<div class="flex items-baseline gap-1.5 text-sm">
 				<span class="text-duvet-ink truncate text-sm font-semibold" style={author ? nameColor(author) : ""}
 					>{authorLabel(message)}</span
 				>
 				<AuthorTag {message} />
+				<!-- Their custom status's emoji (#845), as the chat's list shows it: the member's, else their message's. -->
+				<StatusEmoji status={author ?? message.author_status} afterName class="self-center" />
 				<span class="text-duvet-ink2 shrink-0 text-[11px] tabular-nums">{formatShortDateTime(message.created_at)}</span>
 			</div>
 			{#if callLine}

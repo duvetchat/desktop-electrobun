@@ -166,6 +166,7 @@
 </script>
 
 <div class="pointer-events-auto flex min-w-0 flex-1 flex-col gap-1">
+	<!-- The command's row, in the message box's field's place, and flush with the bar as the field is (#803). -->
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={rowEl}
@@ -173,7 +174,7 @@
 		aria-label="/{entry.name}"
 		tabindex="-1"
 		onkeydown={handleKeyDown}
-		class="bg-duvet-card shadow-duvet-raised flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 outline-none"
+		class="flex flex-wrap items-center gap-2 px-3 py-2 outline-none"
 	>
 		<span
 			class="bg-duvet-chosen text-duvet-chosen-ink rounded-tile flex h-7 shrink-0 items-center gap-1.5 pr-1 pl-2 text-[12.5px] font-semibold"
@@ -212,7 +213,7 @@
 							: o.type === CommandOptionType.Number
 								? "decimal"
 								: undefined}
-						class="text-duvet-ink placeholder:text-duvet-ink2 bg-duvet-field focus-override rounded-tile h-8 w-44 px-2.5 text-[13px] outline-none read-only:opacity-45 focus:shadow-[0_0_0_3px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)]"
+						class="text-duvet-ink placeholder:text-duvet-ink2 bg-duvet-field focus-override rounded-tile focus:border-duvet-accent h-8 w-44 border border-transparent px-[9px] text-[13px] outline-none read-only:opacity-45 focus:shadow-[0_0_0_2px_var(--duvet-accent-tint)]"
 					/>
 				{:else}
 					<div class="w-52">

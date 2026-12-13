@@ -211,8 +211,10 @@ test("a row's reaction picker mounts its portal only while it's open", () => {
 	const guarded = list.match(/\{#if reactingMessageId === message\.id\}\s*<Popover\.Portal>/g) ?? [];
 	expect(guarded).toHaveLength(1);
 	expect(list.match(/<Popover\.Portal>/g)).toHaveLength(1);
-	// And so does its More menu's: left mounted, scrolling a long chat with the pointer over it kept 75 MB of menus (#357).
-	expect(list.match(/\{#if moreMenuFor === message\.id\}\s*<DropdownMenu\.Portal>/g)).toHaveLength(1);
+	// And so does its More menu's, and while it leaves (#822): left mounted, scrolling a long chat with the pointer over
+	// it kept 75 MB of menus (#357).
+	expect(list.match(/\{#if moreMenuShown === message\.id\}\s*<DropdownMenu\.Portal>/g)).toHaveLength(1);
+	expect(list).toContain("const moreMenuShown = $derived(moreMenuFor ?? moreMenuHold?.dataset.message ?? null);");
 	expect(list.match(/<DropdownMenu\.Portal>/g)).toHaveLength(1);
 });
 
@@ -286,10 +288,10 @@ describe("a row's action toolbar", () => {
 		const list = source("MessageList.svelte");
 		expect(list).toContain("onmouseover={hoverRow}");
 		expect(list).toContain("hoveredMessageId = row?.dataset.messageId ?? null;");
-		// Also while its More menu is open, and on the row the keyboard's focus is in. One condition (barShown), which each
-		// layout's row asks: bubbles and flat rows.
+		// Also while its More menu is open or leaving (#822), and on the row the keyboard's focus is in. One condition
+		// (barShown), which each layout's row asks: bubbles and flat rows.
 		expect(list).toMatch(
-			/\{@const barShown =\s*\(hoveredMessageId === message\.id \|\|\s*focusedMessageId === message\.id \|\|\s*reactingMessageId === message\.id \|\|\s*moreMenuFor === message\.id\) &&\s*!isPending &&/,
+			/\{@const barShown =\s*\(hoveredMessageId === message\.id \|\|\s*focusedMessageId === message\.id \|\|\s*reactingMessageId === message\.id \|\|\s*moreMenuShown === message\.id\) &&\s*!isPending &&/,
 		);
 		expect(list.match(/\{:else if barShown\}\s*\{@render hoverBar\(/g)).toHaveLength(2);
 		expect(list).not.toContain("hidden group-hover:flex");
@@ -299,8 +301,9 @@ describe("a row's action toolbar", () => {
 	// #357: the keyboard reaches the bar too (lib/message-focus.ts), by one tab stop for the whole list.
 	test("shows on the message the keyboard's focus is in, and the list has one tab stop", () => {
 		const list = source("MessageList.svelte");
-		for (const handler of ["onfocusin={focusRow}", "onfocusout={blurRow}", "onkeydown={rowKeys}"])
-			expect(list).toContain(handler);
+		for (const handler of ["onfocusin={focusRow}", "onfocusout={blurRow}"]) expect(list).toContain(handler);
+		// The window (#865) reads the way a key goes first.
+		expect(list).toMatch(/onkeydown=\{\(e\) => \{\s*headKey\(e\);\s*rowKeys\(e\);\s*\}\}/);
 		// Every layout's row is the stop or is reached from it: a notice, a flat row, a bubble's row.
 		expect(
 			list.match(/data-message-id=\{message\.id\}\s*tabindex=\{tabStopId === message\.id \? 0 : -1\}/g),
@@ -693,5 +696,146 @@ describe("a message that comes", () => {
 
 	test("but nothing the list draws as it opens", () => {
 		expect(shown({ messages: [message] })).not.toContain("animate-message-in");
+	});
+});
+
+// #845: an author's custom status's emoji goes after their name and its tag, the whole status in its tooltip: as the
+// chat's members have it, which USER_UPDATE keeps current, else as their message brought it.
+describe("an author's custom status", () => {
+	const ME = "0190a3b2-0000-7000-8000-000000000001";
+	const ana = (status_text: string | null, status_emoji: string | null): MemberOnSidebar => ({
+		...{ id: message.author_id, member_id: "member-ana", username: "Ana", raw_username: "ana", avatar_url: null },
+		...{ banner_url: null, status: "online", mobile_only: false, badges: 0, is_bot: false, is_owner: false },
+		...{ roles: [], bio: "", status_text, status_emoji },
+	});
+	const drawn = async (layout: "flat" | "bubbles", members: MemberOnSidebar[], sent: Message = message) => {
+		(await import("$lib/stores/message-layout.svelte")).messageLayout.value = layout;
+		return tags(MessageList, { ...props({ messages: [sent] }), spaceId: "space", members });
+	};
+	const emojis = (elements: { name: string; attributes: Record<string, string> }[]) =>
+		elements.filter((t) => t.name === "img" && t.attributes.class?.includes("size-[1em]"));
+
+	beforeEach(() => {
+		currentUser.set({
+			...{ id: ME, username: "me", email_verified: true, alias: null, avatar: null, banner: null, bio: null },
+			...{ flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		});
+	});
+	afterEach(async () => {
+		currentUser.set(null);
+		const { messageLayout } = await import("$lib/stores/message-layout.svelte");
+		messageLayout.value = (await import("$lib/message-layout")).defaultMessageLayout();
+	});
+
+	test("goes after the name in a flat row, before its time, and says the whole status in its tooltip", async () => {
+		const elements = await drawn("flat", [ana("Away", "🌴")]);
+		const emoji = elements.findIndex((t) => t.name === "img" && t.attributes.alt === "🌴");
+		const time = elements.findIndex((t) => t.attributes.class?.includes("tabular-nums") && t.name === "span");
+		const name = elements.findIndex(
+			(t) => t.name === "button" && t.attributes["data-author-menu"] === message.author_id,
+		);
+		expect([name > -1, name < emoji, emoji < time]).toEqual([true, true, true]);
+		expect(elements[emoji]?.attributes.title).toBe("🌴 Away");
+		expect(elements[emoji]?.attributes.class?.split(" ")).toEqual(
+			expect.arrayContaining(["size-[1em]", "self-center"]),
+		);
+	});
+
+	test("goes after the name over a group's first bubble", async () => {
+		const elements = await drawn("bubbles", [ana("Away", "🌴")]);
+		expect(emojis(elements).map((t) => [t.attributes.alt, t.attributes.title])).toEqual([["🌴", "🌴 Away"]]);
+	});
+
+	test("is the member's when the chat has them, else the one the message brought, and none without either", async () => {
+		const brought: Message = { ...message, author_status: { status_text: "Lunch", status_emoji: "🍕" } };
+		const alt = async (members: MemberOnSidebar[], sent: Message) =>
+			emojis(await drawn("flat", members, sent)).map((t) => t.attributes.alt);
+		expect(await alt([ana("Away", "🌴")], brought)).toEqual(["🌴"]);
+		expect(await alt([], brought)).toEqual(["🍕"]);
+		expect(await alt([ana("Away", null)], brought)).toEqual([]);
+		expect(await alt([], message)).toEqual([]);
+	});
+});
+
+// #860: the jump to the newest message stacks with the rows' bars (the hover bar, a failed message's, a notice's delete
+// button, the time under a bubble), which drew over it from the row behind it: it's above every one of them.
+test("the jump to the newest message is drawn above the rows' bars", () => {
+	const lines = source("MessageList.svelte").split("\n");
+	const layer = (line: string) => Number(/\bz-(\d+)\b/.exec(line)?.[1]);
+	const jump = lines.find((l) => l.includes("bottom-[calc(var(--composer-h,76px)+12px)]"))!;
+	const bars = lines.filter(
+		(l) => l !== jump && l.includes("{FLOATING_CARD}") && /\babsolute\b/.test(l) && /\bz-\d+\b/.test(l),
+	);
+	expect(bars.length).toBe(4);
+	for (const bar of bars) expect(layer(jump)).toBeGreaterThan(layer(bar));
+});
+
+// #865: a chat's list mounted every message it loaded, however far its reader went from them. Once its reader rests, it
+// keeps only those in view and 25 more the way they go (lib/message-window.ts), and the rest loads again as they come
+// back to it.
+describe("the window its reader rests on", () => {
+	const list = source("MessageList.svelte");
+	const rest = list.slice(
+		list.indexOf("function rest(ahead?: number) {"),
+		list.indexOf("// What makes the list rest again"),
+	);
+
+	test("the way the reader goes comes from what they do, never from the list moving by itself", () => {
+		expect(list).toContain("onwheel={headWheel}");
+		expect(list).toContain("ontouchmove={headTouch}");
+		expect(list).toMatch(/onkeydown=\{\(e\) => \{\s*headKey\(e\);/);
+		// The scrollbar: a press on the list's own box, then the scrolls it makes while it goes on.
+		expect(list).toMatch(/if \(e\.target === scrollEl\) barTop = scrollEl\.scrollTop;/);
+		expect(list).toMatch(/if \(barTop !== null && scrollEl\.scrollTop !== barTop\) \{/);
+		// bits-ui's own press handler still runs.
+		expect(list).toContain("(props.onpointerdown as ((e: PointerEvent) => void) | undefined)?.(e);");
+	});
+
+	test("rests a second after the last scroll or change, never while a page loads, an edit or a thread is open", () => {
+		expect(list).toContain("restTimer = setTimeout(rest, WINDOW_REST_MS);");
+		expect(rest).toContain("scrollEl.clientHeight === 0");
+		expect(rest).toContain(
+			"if (placedFor !== channelId || !scrollUnlocked || isInitialLoading || isLoadingMore || isLoadingMoreBelow) return;",
+		);
+		expect(rest).toContain("if (editingMessageId || threadModalOpen) return;");
+		// Nor while text is selected in the list.
+		expect(rest).toContain(
+			"if (selection && !selection.isCollapsed && scrollEl.contains(selection.anchorNode)) return;",
+		);
+	});
+
+	test("leaves the unread divider's count where it got to, until the divider moves", () => {
+		expect(list).toMatch(
+			/if \(unreadPeak\.after !== unreadAfterMessageId\) unreadPeak = \{ after: unreadAfterMessageId, count: 0 \};\s*unreadPeak\.count = Math\.max\(unreadPeak\.count, unreadDividerIdx \?\? 0\);/,
+		);
+	});
+
+	// #871: a reader who scrolls on never rests, and every page they passed stayed.
+	test("as a page lands, the rows behind the reader go, two frames on, all those ahead staying", () => {
+		expect(rest).toContain(
+			"const kept = windowRows(rows.length, first, last, heading, atBottom, (row) => mustStay(rows[row]!), ahead);",
+		);
+		expect(list).toMatch(
+			/const loading = isLoadingMore \|\| isLoadingMoreBelow;\s*if \(pageOnItsWay && !loading\) requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => rest\(Infinity\)\)\);\s*pageOnItsWay = loading;/,
+		);
+	});
+
+	// #876: a click gives a message's row the focus, and the window kept it and every row between it and the reader.
+	test("keeps the row the keyboard's focus is on, never one a click focused", () => {
+		expect(list).toMatch(
+			/function mustStay\(row: HTMLElement\) \{\s*const keyed = focusedMessageId === row\.dataset\.messageId && row\.contains\(document\.activeElement\);\s*if \(keyed \|\| row\.querySelector\("iframe"\)\) return true;/,
+		);
+		// focusedMessageId is the keyboard's: a click's focus doesn't set it.
+		expect(list).toContain(
+			'focusedMessageId = id && e.target instanceof Element && e.target.matches(":focus-visible") ? id : null;',
+		);
+	});
+
+	test("never lets a message being sent or a bot's ephemeral message end it, and keeps the reader's place", () => {
+		expect(rest).toContain("sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id]))");
+		expect(rest).toMatch(/onWindow\(ends\.from, ends\.to\);/);
+		expect(rest).toMatch(
+			/const moved = anchor\.getBoundingClientRect\(\)\.top - top;\s*if \(moved\) scrollEl\.scrollTop \+= moved;/,
+		);
 	});
 });

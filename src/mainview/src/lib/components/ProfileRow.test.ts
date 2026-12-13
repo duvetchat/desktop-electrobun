@@ -2,9 +2,10 @@ import { describe, expect, mock, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { render } from "svelte/server";
-// oxlint-disable-next-line import/no-unassigned-import -- it has Bun load .svelte files compiled for the server
-import "./server-render";
+import { drawnBorder, drawnWidth, tags } from "./server-render";
 import type { CustomStatus } from "$lib/custom-status";
+import { statusDotClass } from "$lib/status";
+import { menuItemClass } from "./ui/recipes";
 
 // UserAvatar draws with facehash-sv, whose package names its entry for the "svelte" condition alone, which Bun doesn't read.
 const facehash = await import(join(import.meta.dir, "../../../node_modules/facehash-sv/dist/index.js"));
@@ -16,6 +17,26 @@ Object.assign(globalThis, {
 });
 const { currentUser } = await import("$lib/stores.svelte");
 const { default: ProfileRow } = await import("./ProfileRow.svelte");
+const { default: StatusDot } = await import("./StatusDot.svelte");
+
+// Ana, signed in, in the status she chose, with a custom status if she set one.
+const signIn = (chosen: 1 | 2, custom: CustomStatus = {}) =>
+	currentUser.set({
+		id: "me",
+		username: "ana",
+		alias: "Ana",
+		avatar: null,
+		banner: null,
+		email_verified: true,
+		bio: null,
+		flags: 0,
+		badges: 0,
+		is_bot: false,
+		created_at: "",
+		updated_at: "",
+		status: chosen,
+		...custom,
+	});
 
 // The redesign (#357) split UserStatusBar into the profile row (the shell's), the user's own bar (the microphone,
 // deafen and Settings) and the media controls (calls and media's), which grow into the call panel in voice. These keep
@@ -220,33 +241,21 @@ test("the profile row is 48 px, as tall as the message box's field with one line
 	expect(row).toMatch(/<StatusMenu\s+class="[^"]*\bh-12\b/);
 	expect(row).toContain("<Avatar size={36}");
 	const box = source("ChatInput");
-	expect(box).toMatch(/class="bg-duvet-card pointer-events-auto flex min-h-12 /);
+	// 48 px, flush with the bar since #803: no border to pull it back by, as there was since #800.
+	const field = /<!-- The field\.[\s\S]*?-->\s*<div\s+class="([^"]*)"/.exec(box)?.[1]?.split(/\s+/) ?? [];
+	expect(field).toContain("min-h-12");
 	expect(box).toMatch(/contenteditable="true"[^]*?\bpy-\[12\.4px\] text-\[16px\] leading-\[1\.45\]/);
 	expect(box.match(/my-\[7px\] grid size-\[34px\]/g)).toHaveLength(8);
 	expect(box).not.toContain("my-1 grid size-[34px]");
 });
 
 // #774: the row's line is the custom status the user set, in Do not disturb as when online, as the avatar's dot says
-// which (ui/Avatar.svelte); without one, it's the status they chose. The status menu's button reads the row for a screen
+// which (ui/Avatar.svelte); without one, it's the status they chose. Its emoji follows the name (#845), so the line keeps
+// its words, and a status that is an emoji alone leaves the line to the status they chose. The status menu's button reads the row for a screen
 // reader, with Do not disturb before the custom status, since the row shows it only by the dot.
 describe("the profile row's status line", () => {
 	const drawn = (chosen: 1 | 2, custom: CustomStatus = {}) => {
-		currentUser.set({
-			id: "me",
-			username: "ana",
-			alias: "Ana",
-			avatar: null,
-			banner: null,
-			email_verified: true,
-			bio: null,
-			flags: 0,
-			badges: 0,
-			is_bot: false,
-			created_at: "",
-			updated_at: "",
-			status: chosen,
-			...custom,
-		});
+		signIn(chosen, custom);
 		try {
 			const body = render(ProfileRow, { props: {} }).body;
 			const line = /<span class="text-duvet-ink2 truncate text-\[12px\] leading-\[1\.3\]">([\s\S]*?)<\/span>/.exec(
@@ -259,6 +268,12 @@ describe("the profile row's status line", () => {
 					.replace(/<img\b[^>]*\balt="([^"]*)"[^>]*>/g, "$1 ")
 					.trim(),
 				label: /<button class="[^"]*" aria-label="([^"]*)"[^>]*\baria-haspopup="menu"/.exec(body)?.[1],
+				// The custom status's emoji after the name (#845), with its title: the whole status.
+				emoji: (() => {
+					const after = body.slice(body.indexOf(">Ana</span>"));
+					const img = /<img\b[^>]*\balt="([^"]*)"[^>]*\btitle="([^"]*)"[^>]*\bclass="[^"]*size-\[1em\]/.exec(after);
+					return img ? `${img[1]} (${img[2]})` : null;
+				})(),
 				// The avatar's dot in Do not disturb's colour, whatever else draws it (#773 gives it a ring of its own).
 				dnd: /<span class="[^"]*\brounded-full\b[^"]*\bbg-duvet-danger\b/.test(body),
 			};
@@ -269,8 +284,13 @@ describe("the profile row's status line", () => {
 
 	test("shows the custom status in Do not disturb, as when online, the avatar's dot saying which", () => {
 		const custom = { status_text: "Away", status_emoji: "🌴" };
-		expect(drawn(1, custom)).toEqual({ line: "🌴 Away", label: "Ana, 🌴 Away", dnd: false });
-		expect(drawn(2, custom)).toEqual({ line: "🌴 Away", label: "Ana, Do not disturb, 🌴 Away", dnd: true });
+		expect(drawn(1, custom)).toEqual({ line: "Away", label: "Ana, 🌴 Away", dnd: false, emoji: "🌴 (🌴 Away)" });
+		expect(drawn(2, custom)).toEqual({
+			line: "Away",
+			label: "Ana, Do not disturb, 🌴 Away",
+			dnd: true,
+			emoji: "🌴 (🌴 Away)",
+		});
 	});
 
 	test("shows a custom status that is a text alone or an emoji alone in Do not disturb too", () => {
@@ -278,22 +298,63 @@ describe("the profile row's status line", () => {
 			line: "Away",
 			label: "Ana, Do not disturb, Away",
 			dnd: true,
+			emoji: null,
 		});
 		expect(drawn(2, { status_text: null, status_emoji: "🌴" })).toEqual({
-			line: "🌴",
+			line: "Do not disturb",
 			label: "Ana, Do not disturb, 🌴",
 			dnd: true,
+			emoji: "🌴 (🌴)",
 		});
 	});
 
 	test("without a custom status, says the status the user chose", () => {
-		expect(drawn(1)).toEqual({ line: "Online", label: "Ana, Online", dnd: false });
-		expect(drawn(2)).toEqual({ line: "Do not disturb", label: "Ana, Do not disturb", dnd: true });
+		expect(drawn(1)).toEqual({ line: "Online", label: "Ana, Online", dnd: false, emoji: null });
+		expect(drawn(2)).toEqual({ line: "Do not disturb", label: "Ana, Do not disturb", dnd: true, emoji: null });
 		// A cleared one, as the API keeps it.
 		expect(drawn(2, { status_text: null, status_emoji: null })).toEqual({
 			line: "Do not disturb",
 			label: "Ana, Do not disturb",
 			dnd: true,
+			emoji: null,
 		});
+	});
+});
+
+// #773: the profile row's dot is 16 px across with its 2 px ring, 12 of them colour. The status menu's have no ring and
+// are 14 px, the members list's dot's width, each centred on its status's name and the line under it: the menu's item
+// centres what it holds in its height, and the dot's column centres the dot.
+describe("the profile row's dot and the status menu's", () => {
+	test("the profile row's is 16 px across, ringed 2 px, online and in do not disturb", async () => {
+		for (const [chosen, shown] of [
+			[1, "online"],
+			[2, "dnd"],
+		] as const) {
+			signIn(chosen);
+			try {
+				const dots = (await tags(ProfileRow, {})).filter((tag) =>
+					(tag.attributes.class ?? "").split(/\s+/).includes(statusDotClass(shown)),
+				);
+				expect(dots).toHaveLength(1);
+				expect([drawnWidth(dots[0]), drawnBorder(dots[0]), dots[0]?.attributes.style]).toEqual([16, 2, undefined]);
+			} finally {
+				currentUser.set(null);
+			}
+		}
+	});
+
+	test("the status menu's are 14 px, with no ring, centred on each status's two lines", async () => {
+		const menu = source("StatusMenu");
+		expect(menu).toMatch(
+			/\{#snippet statusLine\([^}]*\}\s*<span class="grid w-\[18px\] shrink-0 place-items-center">\s*<StatusDot status=\{userStatusToString\(choice\.status\)\} alone="menu" class="text-duvet-pop-ring" \/>/,
+		);
+		// Both of its menus, the button's and the right-click's, draw each status's line in a menu item.
+		const items = menu.match(
+			/class="\{menuItemClass\(\)\}[^"]*"[^<]*?>\s*(?:\{#snippet children\(\{ checked \}\)\}\s*)?\{@render statusLine\(/g,
+		);
+		expect(items).toHaveLength(2);
+		expect(menuItemClass().split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center"]));
+		const [dot] = await tags(StatusDot, { status: "online", alone: "menu", class: "text-duvet-pop-ring" });
+		expect([drawnWidth(dot), drawnBorder(dot), dot?.attributes.style]).toEqual([14, NaN, undefined]);
 	});
 });

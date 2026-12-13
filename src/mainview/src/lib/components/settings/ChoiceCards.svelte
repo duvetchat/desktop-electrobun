@@ -4,7 +4,9 @@
 	import { TAG } from "./recipes";
 
 	// A choice between a few looks, each drawn as a small picture (#357, DESIGN-MAP.md S-51): the theme, bubbles or
-	// flat rows. It is a radio group: the arrows move the pick and the focus, Tab passes it by.
+	// flat rows. It is a radio group: the arrows move the pick and the focus, Tab passes it by. A picture's hairline is a
+	// border outside its 16:10 (box-content), pulled back by as much (-m-px); picked, the border turns to the accent,
+	// with 2.5 px more of it around.
 	let {
 		options,
 		value,
@@ -33,7 +35,7 @@
 	{#each options as option (option.value)}
 		<RadioGroup.Item value={option.value} class="group flex flex-col items-stretch gap-2 text-left">
 			<span
-				class="ring-duvet-line group-data-[state=checked]:ring-duvet-accent block aspect-[16/10] overflow-hidden rounded-xl ring-1 transition-shadow duration-[120ms] group-data-[state=checked]:ring-[3.5px] motion-reduce:transition-none"
+				class="border-duvet-line group-data-[state=checked]:border-duvet-accent group-data-[state=checked]:ring-duvet-accent -m-px box-content block aspect-[16/10] overflow-hidden rounded-[13px] border transition-[box-shadow,border-color] duration-[120ms] group-data-[state=checked]:ring-[2.5px] motion-reduce:transition-none"
 				aria-hidden="true"
 			>
 				{@render preview(option.value)}

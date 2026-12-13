@@ -23,12 +23,14 @@ test("the faces overlap, open their gaps on hover or focus, and wrap onto the ne
 test("each face keeps its presence in the corner, and its cloud is portalled out of the scroll", () => {
 	for (const part of [
 		"<Tooltip.Provider delayDuration={0} disableHoverableContent>",
-		"<Tooltip.Root>",
+		"<Tooltip.Root",
+		// A cloud that's leaving takes no presses (#822).
+		"inert={!clouds[friend.id]}",
 		"<Tooltip.Trigger>",
 		"<Tooltip.Portal>",
 		"<Tooltip.Content",
 		'side="top"',
-		"sideOffset={10}",
+		"sideOffset={9}",
 		"collisionPadding={8}",
 		"z-[3000]",
 		"<Avatar {size} status={friend.status} mobileOnly={friend.mobileOnly} {ring}>",
@@ -45,9 +47,9 @@ test("each face keeps its presence in the corner, and its cloud is portalled out
 		"Tooltip.Arrow",
 		"bg-duvet-pill",
 		"shadow-duvet-float",
-		"ring-duvet-line",
-		"ring-1",
-		"max-w-48",
+		"border-duvet-line",
+		"border bg-clip-padding",
+		"max-w-[194px]",
 	])
 		expect(faces, part).toContain(part);
 });

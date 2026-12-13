@@ -40,10 +40,10 @@
 	class="flex max-h-[min(560px,72vh)] w-[360px] flex-col rounded-[20px]"
 	{trigger}
 >
-	<div class="flex shrink-0 items-center justify-between px-4 pt-3.5 pb-2.5">
+	<div class="flex shrink-0 items-center justify-between px-[15px] pt-[13px] pb-2.5">
 		<h2 class="text-duvet-ink font-serif text-[19px] leading-[1.2] font-medium">{t("call_history_title")}</h2>
 	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+	<div class="min-h-0 flex-1 overflow-y-auto px-[7px] pb-[7px]">
 		<CallHistory onOpen={openCall} />
 	</div>
 </Popover>

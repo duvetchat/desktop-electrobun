@@ -1,5 +1,5 @@
 // The design system's recipes (#357, docs/redesign/DESIGN-MAP.md §1 and S-42 to S-47): the classes and the small sums
-// the primitives in this folder share. Solid fills for controls, glass for what floats, circles for people only.
+// the primitives in this folder share. Solid fills for controls, the card for what floats, circles for people only.
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "warn" | "quiet";
 export type ControlSize = "md" | "sm";
@@ -84,32 +84,34 @@ export function cardIconButtonClass(danger = false): string {
 	);
 }
 
-/** Glass: a tinted fill over a blur of what's behind, with its float shadow and 1 px inner edge. */
-export const GLASS = "bg-duvet-glass shadow-duvet-glass backdrop-blur-[32px] backdrop-saturate-[1.8]";
-/** The stronger glass of sheets and ⌘K. */
-export const GLASS_STRONG = "bg-duvet-glass-strong shadow-duvet-glass backdrop-blur-[32px] backdrop-saturate-[1.8]";
+/** What floats over the page (a menu, a popover, a picker, a sheet, a notice, a toast, the hover bar): the card, opaque,
+ *  with its float shadow and a 1 px edge in the line's colour, a border inside its box: a surface with padding takes
+ *  1 px less of it, so what's inside stays where it was. Nothing shows through it (#808: no glass, no backdrop blur). */
+export const FLOATING_CARD = "bg-duvet-card border-duvet-line border shadow-duvet-float";
 
-/** What dims the page under a dialog, a sheet or the quick switcher. */
-export const SCRIM = "bg-duvet-scrim animate-scrim-in fixed inset-0 z-[900]";
+/** What dims the page under a dialog, a sheet or the quick switcher; it fades out as they close (#822). */
+export const SCRIM = "bg-duvet-scrim animate-scrim-in data-[state=closed]:animate-scrim-out fixed inset-0 z-[900]";
 
 // One text field for the whole app (#357, the prototype's `.field > input`): on the card's fill, recessed (the well)
-// inside a hairline, 11 px corners, 13.5 px text. Focused, the hairline turns to the accent inside a 4 px tint; a
-// field marked wrong (aria-invalid) has the danger's line. Its ring is its focus mark, so it takes no global outline.
+// inside a hairline border, 11 px corners, 13.5 px text. Focused, the border turns to the accent inside a 3 px tint; a
+// field marked wrong (aria-invalid) has the danger's border. Its border is its focus mark, so it takes no global
+// outline. The border is inside the field's box, so each padding below is 1 px less than the text's inset, and the
+// fill stops at it (bg-clip-padding), so the hairline lies over what's behind the field, as its ring did.
 const FIELD_BASE =
 	"bg-duvet-card text-duvet-ink placeholder:text-duvet-ink2 focus-override w-full rounded-control " +
-	"shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-line)] " +
-	"transition-shadow duration-[120ms] motion-reduce:transition-none " +
-	"outline-none focus:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-accent),0_0_0_4px_var(--duvet-accent-tint)] " +
-	"aria-invalid:shadow-[var(--duvet-shadow-well),0_0_0_1px_var(--duvet-danger)] disabled:opacity-50";
+	"border-duvet-line border bg-clip-padding shadow-duvet-well " +
+	"transition-[box-shadow,border-color] duration-[120ms] motion-reduce:transition-none " +
+	"outline-none focus:border-duvet-accent focus:shadow-[var(--duvet-shadow-well),0_0_0_3px_var(--duvet-accent-tint)] " +
+	"aria-invalid:border-duvet-danger aria-invalid:shadow-duvet-well disabled:opacity-50";
 
 /** A text field's classes: one line (38 px, or 44 large), a smaller line for a row's own input (32 px), or `area` for
  *  several lines, which the user can't resize unless the caller says so. Sheets, dialogs, Settings and the sign-in
  *  pages all draw this one; Settings asks for the larger size. */
 export function fieldClass(kind: "line" | "sm" | "area" = "line", size: "md" | "lg" = "md"): string {
-	if (kind === "sm") return `${FIELD_BASE} h-8 px-2.5 text-[13px]`;
+	if (kind === "sm") return `${FIELD_BASE} h-8 px-[9px] text-[13px]`;
 	const text = size === "lg" ? "text-[14.5px]" : "text-[13.5px]";
-	if (kind === "area") return `${FIELD_BASE} ${text} resize-none px-3 py-2 leading-[1.4]`;
-	return size === "lg" ? `${FIELD_BASE} h-11 px-3.5 ${text}` : `${FIELD_BASE} h-[38px] px-3 ${text}`;
+	if (kind === "area") return `${FIELD_BASE} ${text} resize-none px-[11px] py-[7px] leading-[1.4]`;
+	return size === "lg" ? `${FIELD_BASE} h-11 px-[13px] ${text}` : `${FIELD_BASE} h-[38px] px-[11px] ${text}`;
 }
 
 /** A count on a row, a tab or a button (unread mentions, requests waiting): a small round badge, 18 px, or 16 px
@@ -135,8 +137,8 @@ export function pillClass(picked = false): string {
 	);
 }
 
-/** A menu's panel: glass, 224 to 320 wide. */
-export const MENU_PANEL = `${GLASS} z-[1000] min-w-56 max-w-80 rounded-panel p-1.5 outline-none animate-float-in`;
+/** A menu's panel: the floating card, 224 to 320 wide, which floats in and out (#822). */
+export const MENU_PANEL = `${FLOATING_CARD} z-[1000] min-w-56 max-w-80 rounded-panel p-[5px] outline-none animate-float-in data-[state=closed]:animate-float-out`;
 
 /** A menu item's classes; the one under the pointer or the keys, and an open submenu's, take the accent tint. */
 export function menuItemClass(danger = false): string {
@@ -148,25 +150,55 @@ export function menuItemClass(danger = false): string {
 	);
 }
 
-/** A presence dot's diameter where no avatar carries it, beside a status's name (the status menu, a DM's header): the
- * smallest an avatar's dot is (presenceSize). */
-export const PRESENCE_DOT = 8;
-
 /**
- * A presence dot's diameter for an avatar's size, its colour without its ring (#773): the dot and its ring
- * (presenceRing) are a third of the avatar, as the members column's 35 px avatar has them, 12 px across with 8 of
- * colour; never under PRESENCE_DOT. Every dot on an avatar (Avatar, StatusDot) takes its size from here, so avatars of
- * one size have the same dot wherever they are.
+ * A presence dot's size by the size of the avatar it sits on, for every avatar the app draws one on (#773): its width,
+ * its ring included, and the ring, a border inside that width in the colour of what's behind the avatar. Every dot on
+ * an avatar (Avatar, StatusDot) takes its classes from here, so avatars of one size have the same dot wherever they
+ * are. Written out whole, as Tailwind only makes the classes it finds in the source.
  */
-export function presenceSize(avatar: number): number {
-	return Math.max(PRESENCE_DOT, Math.round(avatar / 3) - 2 * presenceRing(avatar));
-}
+export const PRESENCE_DOTS = {
+	// The Now section's online friends: 12 px, 8 of them colour.
+	26: "w-3 border-2",
+	// The chats list, as the members list beside it: 14 px, 10 of colour.
+	32: "w-3.5 border-2",
+	// The members list: 14 px, 10 of colour.
+	35: "w-3.5 border-2",
+	// The profile row: 16 px, 12 of colour.
+	36: "w-4 border-2",
+	// The Friends page: 13 px, 9 of colour.
+	40: "w-[13px] border-2",
+	// A profile's card in Settings: 27 px, its ring 4 as the ring round that avatar, 19 of colour.
+	80: "w-[27px] border-4",
+	// A profile's popover (#818): 34 px, its ring 4, 26 of colour, the design's.
+	100: "w-[34px] border-4",
+} as const;
 
-/** The width of the ring round a presence dot, in the colour of what's behind it: a twentieth of its avatar, 2 px at
- * least (4 on a profile's 80 px avatar, as the ring round that avatar). */
-export function presenceRing(avatar: number): number {
-	return Math.max(2, Math.round(avatar / 20));
-}
+/** The size of an avatar the app draws a presence dot on. */
+export type PresenceAvatar = keyof typeof PRESENCE_DOTS;
+
+/** A presence dot with no avatar under it, so with no ring, beside a status's name: in a line (a DM's header), 8 px;
+ * in the status menu, centred on the status's name and the line under it, 14 px, the members list's dot's width; in a
+ * profile's status pill (#818), 27 px, the design's. */
+export const PRESENCE_DOTS_ALONE = { line: "w-2", menu: "w-3.5", pick: "w-[27px]" } as const;
+
+/** Offline's dot is hollow (#773): a ring of the second ink inside the dot's own ring, round a hole of what's behind it,
+ * a quarter of the dot's colour across (rounded), by the avatar the dot sits on as PRESENCE_DOTS sizes it. */
+export const PRESENCE_HOLLOW = {
+	26: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+	32: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
+	35: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
+	36: "shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
+	40: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+	80: "shadow-[inset_0_0_0_5px_var(--duvet-ink2)]",
+	100: "shadow-[inset_0_0_0_7px_var(--duvet-ink2)]",
+} as const satisfies Record<PresenceAvatar, string>;
+
+/** The same hollow for a dot alone, which has no ring of its own: a quarter of its width. */
+export const PRESENCE_HOLLOW_ALONE = {
+	line: "shadow-[inset_0_0_0_2px_var(--duvet-ink2)]",
+	menu: "shadow-[inset_0_0_0_4px_var(--duvet-ink2)]",
+	pick: "shadow-[inset_0_0_0_7px_var(--duvet-ink2)]",
+} as const satisfies Record<keyof typeof PRESENCE_DOTS_ALONE, string>;
 
 /** A Space icon's corner radius for its size: a rounded square, never a circle. */
 export function spaceIconRadius(size: number): number {

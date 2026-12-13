@@ -379,7 +379,8 @@
 		if (dropTargetIdx !== idx || !draggedChannelId) return "";
 		if (dropPosition === "above") return "border-t-2 border-duvet-accent";
 		if (dropPosition === "below") return "border-b-2 border-duvet-accent";
-		if (dropPosition === "into") return "ring-1 ring-duvet-accent";
+		// Into: a border outside its box, pulled back by as much (-m-px), its corners 1 px rounder, so nothing moves.
+		if (dropPosition === "into") return "-m-px rounded-[7px]! border border-duvet-accent";
 		return "";
 	}
 

@@ -19,6 +19,7 @@
 	import { currentShell } from "$lib/platform";
 	import { parseThemePref, THEME_KEY } from "$lib/theme";
 	import { setThemePref } from "$lib/theme.svelte";
+	import { MOTION_KEY, parseMotionPref, setMotionPref } from "$lib/motion";
 	import { voiceKey, voiceKeyLabels } from "$lib/voice-keys";
 	import { StateMirror } from "$lib/window-link";
 
@@ -75,10 +76,11 @@
 		else actions.toggleDeafen();
 	}
 
-	// The windows share localStorage: the theme picked in the main window is followed at once, and signing out there,
-	// which removes the session, closes this window.
+	// The windows share localStorage: the theme and the motion picked in the main window are followed at once, and
+	// signing out there, which removes the session, closes this window.
 	function onstorage(event: StorageEvent) {
 		if (event.key === THEME_KEY) setThemePref(parseThemePref(event.newValue));
+		else if (event.key === MOTION_KEY) setMotionPref(parseMotionPref(event.newValue));
 		else if (event.key === "duvet_session_token" && !event.newValue) rpc?.send.closeWindow();
 	}
 

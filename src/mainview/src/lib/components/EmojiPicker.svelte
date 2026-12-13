@@ -11,7 +11,7 @@
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import SpaceIcon from "$lib/components/ui/SpaceIcon.svelte";
-	import { GLASS, OVERLINE } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, OVERLINE } from "$lib/components/ui/recipes";
 	import { customEmojiId, emojiUsed, recentEmoji, recentToShow } from "$lib/recent-emoji";
 	import type { PickerGroup } from "$lib/space-emojis";
 	import { scrollSideways } from "$lib/sideways-scroll";
@@ -113,7 +113,7 @@
 
 <!-- A named group: the popover that holds it is the dialog (the message box's, or a message's Add reaction). -->
 <div
-	class="{GLASS} text-duvet-ink flex h-[440px] max-h-[calc(100vh-20px)] w-[372px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-[20px]"
+	class="{FLOATING_CARD} text-duvet-ink flex h-[440px] max-h-[calc(100vh-20px)] w-[372px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-[20px]"
 	role="group"
 	aria-label={t("media_emoji_picker")}
 >
@@ -122,7 +122,7 @@
 	{#if !isSearching}
 		<!-- Category tabs: Recently used, each Space's, then the dataset's -->
 		<div
-			class="border-duvet-line flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-2.5 pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+			class="border-duvet-line flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-[9px] pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 			role="tablist"
 			aria-label={t("media_emoji_categories")}
 			onwheel={(e) => scrollSideways(e, e.currentTarget)}
@@ -186,7 +186,7 @@
 		{#snippet target(props)}
 			<div
 				{...withoutLongPress(props)}
-				class="min-h-0 flex-1 overflow-y-auto px-2 pt-0.5 pb-2"
+				class="min-h-0 flex-1 overflow-y-auto px-[7px] pt-0.5 pb-[7px]"
 				role="tabpanel"
 				tabindex="-1"
 				onkeydown={gridKeys}

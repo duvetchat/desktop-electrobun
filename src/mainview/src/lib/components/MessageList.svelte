@@ -38,8 +38,12 @@
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { keyboard } from "$lib/keyboard.svelte";
 	import { rowKey, rowToward, staysWithRow, tabStop } from "$lib/message-focus";
+	import { reducedMotion } from "$lib/motion";
 	import { DropdownMenu, Popover } from "bits-ui";
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
+	import { held, motionMs } from "$lib/motion";
+	import { cubicIn } from "svelte/easing";
+	import { scale } from "svelte/transition";
 	import {
 		currentUser,
 		jumpToMessageRequest,
@@ -65,6 +69,7 @@
 	import { t } from "$lib/i18n";
 	import { formatNumber, formatRelativeTime } from "$lib/i18n/format";
 	import { belowIndicator } from "$lib/jumps";
+	import { keyHeading, WINDOW_REST_MS, windowEnds, windowRows, type Heading } from "$lib/message-window";
 	import { conversationThread, threadNow } from "$lib/threads";
 	import { contentOf, want } from "$lib/e2e/conversation-content.svelte";
 	import { sharedLine } from "$lib/e2e/sharing";
@@ -119,6 +124,7 @@
 	import type { PickerGroup } from "$lib/space-emojis";
 
 	import AuthorTag from "$lib/components/AuthorTag.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import DeferredResponse from "$lib/components/DeferredResponse.svelte";
 	import MessageCards from "$lib/components/MessageCards.svelte";
 	import MessageReactions from "$lib/components/MessageReactions.svelte";
@@ -136,7 +142,7 @@
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
 	import MenuSub from "$lib/components/ui/MenuSub.svelte";
-	import { buttonClass, countBadgeClass, GLASS, MENU_PANEL } from "$lib/components/ui/recipes";
+	import { buttonClass, countBadgeClass, FLOATING_CARD, MENU_PANEL } from "$lib/components/ui/recipes";
 	import EmojiPicker from "$lib/components/EmojiPicker.svelte";
 	import ImagePreview from "$lib/components/ImagePreview.svelte";
 	import MemberProfilePopover from "$lib/components/MemberProfilePopover.svelte";
@@ -171,6 +177,7 @@
 		onLoadMore = () => {},
 		onLoadMoreBelow = () => {},
 		onJumpToPresent = undefined,
+		onWindow = undefined,
 		composerHeight = 0,
 		onRetry = () => {},
 		onDismiss = () => {},
@@ -206,6 +213,11 @@
 		onLoadMoreBelow?: () => Promise<void> | void;
 		/** Takes the list from a jump's pages to the present (the newest messages); true once it's there. */
 		onJumpToPresent?: () => Promise<boolean>;
+		/**
+		 * Cuts the chat's list to its messages from `from` to `to` (by ID, an open end where null) once its reader rests:
+		 * what they see and WINDOW_MARGIN more the way they were going (lib/message-window.ts, #865).
+		 */
+		onWindow?: (from: string | null, to: string | null) => void;
 		/** The message box's height in px, which the list's foot and the jump button clear (--composer-h); 0 while unknown. */
 		composerHeight?: number;
 		onRetry?: (message: Message) => void;
@@ -295,9 +307,13 @@
 	let menuTarget = $state<MenuTarget | null>(null);
 	let menuOpen = $state(false);
 	let moreMenuFor = $state<string | null>(null);
+	// The More menu leaving (#822), by the mark that outlasts its exit (lib/motion.ts): its message's bar, where its root
+	// is, and its layer stay until it has gone.
+	let moreMenuHold = $state<HTMLElement | null>(null);
+	const moreMenuShown = $derived(moreMenuFor ?? moreMenuHold?.dataset.message ?? null);
 	// The More menu's layer, claimed as it opens as ui/Menu.svelte's is: its author submenu, which claims the next,
 	// is then in front of it wherever it lands (lib/overlay-layers.ts).
-	const moreMenuLayer = $derived(moreMenuFor ? claimLayer() : 0);
+	const moreMenuLayer = $derived(moreMenuShown ? claimLayer() : 0);
 	$effect(() => {
 		const mine = moreMenuLayer;
 		if (mine) return () => releaseLayer(mine);
@@ -354,6 +370,10 @@
 
 	// A member's name as the list shows them, by their user ID: the start of the ID for one it doesn't know.
 	const memberName = (userId: string) => members.find((m) => m.id === userId)?.username ?? userId.slice(0, 8);
+
+	// The custom status whose emoji goes after an author's name (#845): the member's, which USER_UPDATE keeps current,
+	// else (one who left, or whose page isn't here) the one their message brought.
+	const authorStatus = (message: Message) => members.find((m) => m.id === message.author_id) ?? message.author_status;
 
 	// The author a menu is about, as the member menu takes them: the member the list has, else (one who left, or whose
 	// page isn't here) the name their message has.
@@ -479,7 +499,120 @@
 		}
 
 		if (hasMoreMessagesBelow) checkBelow();
+		if (barTop !== null && scrollEl.scrollTop !== barTop) {
+			heading = scrollEl.scrollTop < barTop ? "up" : "down";
+			barTop = scrollEl.scrollTop;
+		}
+		restSoon();
 	}
+
+	// ── The window (#865) ─────────────────────────────────────────────────────
+	// Which way the reader goes, toward older messages ("up") or newer ones ("down"), from what they do: the wheel, a
+	// key, a finger, the scrollbar. Never from the list moving by itself (a page going in, an image loading), which the
+	// browser does by scrolling it too.
+	let heading: Heading = "up";
+	let touchY: number | null = null;
+	// Where the list was as a press on its own box (its scrollbar) last moved it, while the press goes on.
+	let barTop: number | null = null;
+	let restTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function headWheel(e: WheelEvent) {
+		if (e.deltaY !== 0) heading = e.deltaY < 0 ? "up" : "down";
+	}
+	function headKey(e: KeyboardEvent) {
+		// Not the caret's keys in an edit's box.
+		if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+		heading = keyHeading(e.key, e.shiftKey) ?? heading;
+	}
+	function headTouch(e: TouchEvent) {
+		const y = e.touches[0]?.clientY;
+		if (y === undefined) return;
+		// A finger going down the screen takes the list up, to older messages.
+		if (touchY !== null && y !== touchY) heading = y > touchY ? "up" : "down";
+		touchY = y;
+	}
+	onMount(() => {
+		const done = () => (barTop = null);
+		window.addEventListener("pointerup", done);
+		window.addEventListener("pointercancel", done);
+		return () => {
+			window.removeEventListener("pointerup", done);
+			window.removeEventListener("pointercancel", done);
+			clearTimeout(restTimer);
+		};
+	});
+
+	function restSoon() {
+		if (!onWindow) return;
+		clearTimeout(restTimer);
+		restTimer = setTimeout(rest, WINDOW_REST_MS);
+	}
+
+	// A row the window keeps wherever it is: one whose player plays (a framed player, a video or a sound), or that holds
+	// the keyboard's focus. A click's focus keeps no row: a message clicked and scrolled away from kept every row between
+	// it and the window (#876), and the page takes the focus back as the row goes.
+	function mustStay(row: HTMLElement) {
+		const keyed = focusedMessageId === row.dataset.messageId && row.contains(document.activeElement);
+		if (keyed || row.querySelector("iframe")) return true;
+		return [...row.querySelectorAll<HTMLMediaElement>("video, audio")].some((media) => !media.paused);
+	}
+
+	// Once the reader rests, the chat's list keeps the messages they see and WINDOW_MARGIN more the way they were going,
+	// toward older or newer messages, and the one past them the other way, which keeps the loading row out of view; at
+	// its bottom, all of its bottom and WINDOW_MARGIN more above. The others go from
+	// it (onWindow), and load again, with the list's loading row, as the reader comes back to them. Not while a page is on
+	// its way, an edit or a thread is open or text is selected in the list, nor before the visit is placed or while the
+	// list is hidden. The reader stays where they are: the first message in view goes back where it was. `ahead` is how
+	// many it keeps the way the reader goes, WINDOW_MARGIN when left out.
+	function rest(ahead?: number) {
+		if (!onWindow || gone || !scrollEl || scrollEl.clientHeight === 0) return;
+		if (placedFor !== channelId || !scrollUnlocked || isInitialLoading || isLoadingMore || isLoadingMoreBelow) return;
+		if (editingMessageId || threadModalOpen) return;
+		const selection = document.getSelection();
+		if (selection && !selection.isCollapsed && scrollEl.contains(selection.anchorNode)) return;
+		const rows = [...scrollEl.querySelectorAll<HTMLElement>("[data-message-id]")];
+		const view = scrollEl.getBoundingClientRect();
+		const first = rows.findIndex((row) => row.getBoundingClientRect().bottom > view.top);
+		const last = rows.findLastIndex((row) => row.getBoundingClientRect().top < view.bottom);
+		const atBottom = scrollEl.scrollTop >= -50;
+		const kept = windowRows(rows.length, first, last, heading, atBottom, (row) => mustStay(rows[row]!), ahead);
+		if (!kept) return;
+		const listed = new Set(sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id])));
+		const ends = windowEnds(
+			rows.map((row) => row.dataset.messageId ?? ""),
+			kept,
+			(id) => listed.has(id),
+		);
+		const anchor = rows[first];
+		if (!ends || !anchor) return;
+		const top = anchor.getBoundingClientRect().top;
+		onWindow(ends.from, ends.to);
+		// The rows that went below were between the reader and the list's bottom, where a reversed list keeps its place:
+		// without them (and with the loading row under the window) the rows in view would move down, where the browser
+		// doesn't keep them in place (WebKit's has no scroll anchoring).
+		void tick().then(() => {
+			if (gone || !scrollEl || !anchor.isConnected) return;
+			const moved = anchor.getBoundingClientRect().top - top;
+			if (moved) scrollEl.scrollTop += moved;
+		});
+	}
+
+	// What makes the list rest again: a change of its messages, a page landing, an edit or a thread closing.
+	$effect(() => {
+		void [messages, isLoadingMore, isLoadingMoreBelow, editingMessageId, threadModalOpen];
+		untrack(restSoon);
+	});
+
+	// A reader who scrolls on through the chat may never rest, and each page they reach would stay: as a page lands,
+	// the rows behind them go at once, all those ahead (the page among them) staying until they rest. Two frames on:
+	// Chrome keeps the reader's place over a page that went in on the next frame, and rows that went before then
+	// sometimes took the reader to the list's end.
+	let pageOnItsWay = false;
+	$effect(() => {
+		const loading = isLoadingMore || isLoadingMoreBelow;
+		if (pageOnItsWay && !loading) requestAnimationFrame(() => requestAnimationFrame(() => rest(Infinity)));
+		pageOnItsWay = loading;
+	});
 
 	// The "newer messages below" indicator in view: the list stays a pixel off its very bottom (belowIndicator), also
 	// while a page loads, and the page is asked for unless one is loading. The page goes in below what the reader sees,
@@ -730,7 +863,7 @@
 		}
 		if (gone || channelId !== chId || !scrollEl) return;
 		const near = -scrollEl.scrollTop < scrollEl.clientHeight * 3;
-		const smooth = near && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+		const smooth = near && !reducedMotion();
 		scrollEl.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
 	}
 
@@ -834,7 +967,14 @@
 		}
 		return sortedMessages.length; // all loaded messages are unread
 	});
-	const unreadCount = $derived(unreadDividerIdx ?? 0);
+	// The divider's count holds the most it reached until the divider moves: the window (#865) takes away messages after
+	// it that are still new, as the reader rests away from them.
+	let unreadPeak = { after: null as string | null, count: 0 };
+	const unreadCount = $derived.by(() => {
+		if (unreadPeak.after !== unreadAfterMessageId) unreadPeak = { after: unreadAfterMessageId, count: 0 };
+		unreadPeak.count = Math.max(unreadPeak.count, unreadDividerIdx ?? 0);
+		return unreadPeak.count;
+	});
 	// Each message's place in its group and its day (lib/message-groups.ts), in the list's order.
 	const shapes = $derived(groupShapes(sortedMessages, unreadDividerIdx));
 
@@ -949,6 +1089,10 @@
 						isAtBottom = scrollEl.scrollTop >= -50;
 						wasAtBottom = isAtBottom;
 						scrollUnlocked = true;
+						// Placed at its bottom, the reader can only go up; at the unread divider, a jump or a place kept, they
+						// read on down.
+						heading = isAtBottom ? "up" : "down";
+						restSoon();
 						// A visit that opens on the indicator (a jump's pages shown again) needs no scroll to ask for the page
 						// below: there, at the list's very bottom, scrolling down fires nothing.
 						if (hasMoreMessagesBelow) checkBelow();
@@ -1255,13 +1399,14 @@
 </script>
 
 <!-- The list keeps to its bottom (flex-col-reverse, around one column of the rows in their order) while pictures, fonts
-     and the message box settle, and its newest message clears the glass message box over its foot by the box's height
+     and the message box settle, and its newest message clears the message box over its foot by the box's height
      (--composer-h, which Chat sets), plus 14 px. Who's typing shows inside the box's height, under its field (#769),
      so it needs no room here. A pane's header that floats over the list says how tall it is (--pane-header-h). The
      space under the newest message is the list's padding, not that message's margin: a margin that changes when
      another message comes below it stops the browser from keeping the reader's place (scroll anchoring). -->
 <!-- Its mouse handlers only follow the pointer's row, for that row's hover bar (hoverRow), as :hover did, and its
-     focus and key handlers the keyboard's (focusRow, rowKeys); its
+     focus and key handlers the keyboard's (focusRow, rowKeys); its wheel, touch, press and key handlers also note the
+     way the reader goes, for the window (#865); its
      right-click opens the one menu of the list, for the message or the avatar under the pointer (pickMenu). -->
 <ContextMenu
 	bind:open={menuOpen}
@@ -1278,12 +1423,23 @@
 				? 'px-[calc(var(--duvet-pad-x)-8px)]'
 				: 'px-(--duvet-pad-x)'}"
 			onscroll={handleScroll}
+			onwheel={headWheel}
+			ontouchmove={headTouch}
+			ontouchend={() => (touchY = null)}
+			onpointerdown={(e) => {
+				// A press on the list's own box, its scrollbar: the way it then moves the list is the reader's.
+				if (e.target === scrollEl) barTop = scrollEl.scrollTop;
+				(props.onpointerdown as ((e: PointerEvent) => void) | undefined)?.(e);
+			}}
 			oncopy={handleCopy}
 			onmouseover={hoverRow}
 			onmouseleave={() => (hoveredMessageId = null)}
 			onfocusin={focusRow}
 			onfocusout={blurRow}
-			onkeydown={rowKeys}
+			onkeydown={(e) => {
+				headKey(e);
+				rowKeys(e);
+			}}
 			oncontextmenu={(e) => {
 				// A menu of the message's own parts (a reaction, a card, a player, a quote) took it.
 				if (e.defaultPrevented) return;
@@ -1363,7 +1519,7 @@
 							(hoveredMessageId === message.id ||
 								focusedMessageId === message.id ||
 								reactingMessageId === message.id ||
-								moreMenuFor === message.id) &&
+								moreMenuShown === message.id) &&
 							!isPending &&
 							!ephemeral &&
 							!!$currentUser &&
@@ -1442,7 +1598,7 @@
 									<span class="ml-1 text-[11px] tabular-nums opacity-75">{clockTime(message.created_at)}</span>
 								</p>
 								{#if canDeleteNotices && (hoveredMessageId === message.id || focusedMessageId === message.id)}
-									<div class="{GLASS} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-[3px]">
+									<div class="{FLOATING_CARD} absolute top-1/2 right-1 z-10 flex -translate-y-1/2 rounded-xl p-0.5">
 										{@render deleteButton(message)}
 									</div>
 								{/if}
@@ -1497,6 +1653,7 @@
 										<div class="flex max-w-full items-baseline gap-2 text-sm leading-[1.2] font-semibold">
 											{@render authorName(message, "var(--duvet-ink)")}
 											<AuthorTag {message} class="self-center" />
+											<StatusEmoji status={authorStatus(message)} afterName class="self-center" />
 											<span class="text-duvet-ink2 shrink-0 text-[11.5px] font-normal tabular-nums"
 												>{headTime(message.created_at, now)}</span
 											>
@@ -1555,6 +1712,7 @@
 											<div class="flex max-w-full items-center gap-1.5 px-1 text-[12.5px] leading-[1.2] font-semibold">
 												{@render authorName(message, "var(--duvet-ink2)")}
 												<AuthorTag {message} />
+												<StatusEmoji status={authorStatus(message)} afterName />
 											</div>
 										{/if}
 										<MessageReference
@@ -1641,19 +1799,23 @@
 	{/if}
 </ContextMenu>
 
-<!-- Down to the newest message, once the list is well above its bottom or on a jump's pages, with how many are new -->
+<!-- Down to the newest message, once the list is well above its bottom or on a jump's pages, with how many are new. It
+     leaves as it came (#822). Above the rows' bars (z-10), which drew over it from the row behind it. -->
 {#if (farFromBottom || hasMoreMessagesBelow) && messages.length > 0 && !isInitialLoading}
 	<button
+		out:scale={{ start: 0.96, duration: motionMs(140), easing: cubicIn }}
 		type="button"
 		style:--composer-h={composerH}
-		class="{GLASS} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-5 grid size-10 place-items-center rounded-full"
+		class="{FLOATING_CARD} animate-pop text-duvet-ink absolute right-[calc(var(--duvet-pad-x)+2px)] bottom-[calc(var(--composer-h,76px)+12px)] z-11 grid size-10 place-items-center rounded-full"
 		title={t("chat_jump_newest")}
 		aria-label={unreadCount > 0 ? t("chat_jump_newest_count", { count: unreadCount }) : t("chat_jump_newest")}
 		onclick={jumpToNewest}
 	>
 		<ArrowDownIcon size={16} />
 		{#if unreadCount > 0}
-			<span class="{countBadgeClass()} absolute -top-1 -right-1" aria-hidden="true">{formatNumber(unreadCount)}</span>
+			<span class="{countBadgeClass()} absolute -top-[5px] -right-[5px]" aria-hidden="true"
+				>{formatNumber(unreadCount)}</span
+			>
 		{/if}
 	</button>
 {/if}
@@ -1838,7 +2000,7 @@
 {#snippet cursorHint(message: Message, mine: boolean, bare: boolean)}
 	{#if keyboard.cursor === message.id && !bare}
 		<span
-			class="{GLASS} text-duvet-ink2 pointer-events-none absolute right-3 -bottom-3 z-10 flex items-center gap-2 rounded-lg px-2 py-0.5 text-[11px] font-medium"
+			class="{FLOATING_CARD} text-duvet-ink2 pointer-events-none absolute right-3 -bottom-3 z-10 flex items-center gap-2 rounded-lg px-[7px] py-px text-[11px] font-medium"
 			aria-hidden="true"
 		>
 			<span><Rich key="chat_cursor_reply" values={{ key: "r" }} tags={{ kbd: hintKey }} /></span>
@@ -1853,7 +2015,7 @@
 {#snippet failedBar(message: Message, mine: boolean)}
 	<div
 		use:fitBar
-		class="{GLASS} pointer-events-auto absolute z-10 flex items-center gap-px rounded-xl p-[3px] whitespace-nowrap {flat
+		class="{FLOATING_CARD} pointer-events-auto absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
 			? '-top-4 right-3.5'
 			: mine
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'
@@ -1877,11 +2039,11 @@
 
 <!-- The hover bar: the time of a bubble that isn't its group's last (that one has it under it), three reactions at
      one click, the emoji picker, Reply, Edit on one's own, and More, which opens the message's menu. Mounted for the
-     row under the pointer only, and while its picker or its menu is open (#326). -->
+     row under the pointer only, and while its picker or its menu is open (#326) or its menu leaving (#822). -->
 {#snippet hoverBar(message: Message, mine: boolean, time: string | null)}
 	<div
 		use:fitBar
-		class="{GLASS} animate-tip-in absolute z-10 flex items-center gap-px rounded-xl p-[3px] whitespace-nowrap {flat
+		class="{FLOATING_CARD} animate-tip-in absolute z-10 flex items-center gap-px rounded-xl p-0.5 whitespace-nowrap {flat
 			? '-top-4 right-3.5'
 			: mine
 				? 'top-1/2 right-full mr-2 -translate-y-1/2 flex-row-reverse data-above:top-auto data-above:right-0 data-above:bottom-full data-above:mr-0 data-above:-mb-1 data-above:translate-y-0'
@@ -1959,11 +2121,15 @@
 					</IconButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
-			{#if moreMenuFor === message.id}
+			{#if moreMenuShown === message.id}
 				<DropdownMenu.Portal>
-					<!-- The panel's positioner takes no layer of its own: this holds it, at the menu's. -->
-					<div class="fixed top-0 left-0" style={layerStyle(moreMenuLayer)}>
+					<!-- The panel's positioner takes no layer of its own: this holds it, at the menu's. Leaving, it takes no
+					     presses: the page under it has them at once (#822). -->
+					<div class="fixed top-0 left-0" style={layerStyle(moreMenuLayer)} inert={moreMenuFor !== message.id}>
+						<!-- Mounted while it's held (forceMount), as Menu.svelte's: bits-ui lifts its lock on the page as it
+						     starts to close. -->
 						<DropdownMenu.Content
+							forceMount
 							side="bottom"
 							align={mine ? "start" : "end"}
 							sideOffset={6}
@@ -1973,6 +2139,9 @@
 						>
 							{@render messageItems(message)}
 						</DropdownMenu.Content>
+						{#if moreMenuFor === message.id}
+							<span hidden data-message={message.id} bind:this={moreMenuHold} out:held></span>
+						{/if}
 					</div>
 				</DropdownMenu.Portal>
 			{/if}

@@ -10,6 +10,7 @@ import {
 	resolveDefaultSticker,
 	searchDefaultStickers,
 	stickerFields,
+	stickerFile,
 	stickerOf,
 	stickerPicture,
 	stickerRow,
@@ -108,6 +109,30 @@ test("a sticker's picture for each theme is its SVG, fetched once and drawn from
 	await expect(stickerPicture(lol, "light", fetcher)).rejects.toThrow("404");
 	await expect(stickerPicture(lol, "light", fetcher)).rejects.toThrow("404");
 	expect(asked.filter((u) => u.includes("lol"))).toHaveLength(2);
+});
+
+// With motion reduced (#821) a default sticker keeps still on its still picture, and plays its animated WebP while the
+// pointer is on it; with full motion picked while the system asks for less, its animated WebP, as its SVG's own media
+// query would hold it still.
+test("a sticker is drawn from its SVG, its still picture or its animated WebP, by the motion asked for", () => {
+	expect(stickerFile(false, false, false)).toBe("svg");
+	expect(stickerFile(false, false, true)).toBe("svg");
+	expect(stickerFile(true, false, false)).toBe("still");
+	expect(stickerFile(true, true, false)).toBe("still");
+	expect(stickerFile(true, false, true)).toBe("webp");
+	expect(stickerFile(false, true, false)).toBe("webp");
+});
+
+test("a sticker's still picture and its animated WebP are WebPs, fetched once each", async () => {
+	const { fetcher, asked } = fakeFetch(() => new Response(new Uint8Array([82, 73, 70, 70]), { status: 200 }));
+	const still = await stickerPicture(wave, "light", fetcher, "still");
+	const moving = await stickerPicture(wave, "light", fetcher, "webp");
+	expect(still).not.toBe(moving);
+	expect(await stickerPicture(wave, "light", fetcher, "still")).toBe(still);
+	expect(asked).toHaveLength(2);
+	expect(asked[0]).toEndWith("/stickers/ghost/wave/light.still.webp?v=5");
+	expect(asked[1]).toEndWith("/stickers/ghost/wave/light.webp?v=3");
+	expect((await (await fetch(still)).blob()).type).toBe("image/webp");
 });
 
 test("the manifest is kept an hour, then asked for again, and at once when fresh", async () => {

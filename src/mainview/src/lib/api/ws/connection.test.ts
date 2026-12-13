@@ -366,6 +366,48 @@ describe("a seen call's notice that comes late", () => {
 	});
 });
 
+// The API reads a message for its author (api#473): one of the user's own that comes from another of their devices leaves
+// its chat read, as the API has it, never unread.
+describe("the user's own message, from another of their devices", () => {
+	test("leaves its room read up to it, its mentions with it", () => {
+		const room = conversation(80);
+		ready({ unread_rooms: [room], last_read_rooms: { [room]: message(10) }, last_msg_rooms: { [room]: message(20) } });
+		stores.mentionCounts.set({ [room]: 2 });
+		deliver("MESSAGE_CREATE", { id: message(30), room_id: room, author_id: ME, content: "mine" });
+		expect(get(stores.unreadChannels).has(room)).toBe(false);
+		expect(get(stores.lastReadRooms)[room]).toBe(message(30));
+		expect(get(stores.mentionCounts)[room]).toBeUndefined();
+	});
+
+	test("but for a newer message known there: one whose files took their time comes after newer ones", () => {
+		const room = conversation(81);
+		ready({ unread_rooms: [room], last_read_rooms: { [room]: message(10) }, last_msg_rooms: { [room]: message(40) } });
+		deliver("MESSAGE_CREATE", { id: message(30), room_id: room, author_id: ME, content: "mine" });
+		expect(get(stores.unreadChannels).has(room)).toBe(true);
+		expect(get(stores.lastReadRooms)[room]).toBe(message(30));
+	});
+
+	test("leaves its conversation read up to it too", () => {
+		const conv = conversation(82);
+		ready({ unread_convs: [conv], last_read_convs: { [conv]: message(10) }, last_msg_convs: { [conv]: message(20) } });
+		stores.mentionCounts.set({ [conv]: 1 });
+		deliver("DM_MESSAGE_CREATE", { id: message(30), conversation_id: conv, author_id: ME, content: "" });
+		expect(get(stores.unreadConversations).has(conv)).toBe(false);
+		expect(get(stores.lastReadConvs)?.[conv]).toBe(message(30));
+		expect(get(stores.mentionCounts)[conv]).toBeUndefined();
+	});
+
+	test("while someone else's makes the chat unread", () => {
+		const room = conversation(83);
+		const conv = conversation(84);
+		ready({ last_read_rooms: { [room]: message(10) }, last_read_convs: { [conv]: message(10) } });
+		deliver("MESSAGE_CREATE", { id: message(30), room_id: room, author_id: ALICE, content: "hi" });
+		deliver("DM_MESSAGE_CREATE", { id: message(31), conversation_id: conv, author_id: ALICE, content: "hi" });
+		expect(get(stores.unreadChannels).has(room)).toBe(true);
+		expect(get(stores.unreadConversations).has(conv)).toBe(true);
+	});
+});
+
 // The Calls tab's list (#196), which the gateway's events keep current once it's loaded.
 describe("the call history", () => {
 	const calls = () => get(callHistory)?.calls.map((c) => c.id) ?? null;
@@ -691,6 +733,63 @@ describe("a user's custom status", () => {
 		deliver("USER_UPDATE", update({ status_text: null, status_emoji: null }));
 		expect(shown().inSpace).toMatchObject({ status_text: null, status_emoji: null });
 		expect(shown().inDM).toMatchObject({ status_text: null, status_emoji: null });
+	});
+
+	// #845: the emoji after an author's name goes by the message's own copy of them when the chat's members don't have
+	// them, which follows them as the name there does.
+	test("comes with USER_UPDATE to the messages' own copy of their author, a room's and a conversation's", () => {
+		const room = conversation(61);
+		stores.channelMessages.update((all) => ({
+			...all,
+			[room]: [{ ...roomMessage(message(61)), author_status: { status_text: null, status_emoji: null } }],
+		}));
+		stores.dmMessages.update((all) => ({
+			...all,
+			[DM]: [
+				{
+					...{ id: message(62), conversation_id: DM, author_id: ALICE, content: "hi", type: MessageType.Text },
+					...{ created_at: "", updated_at: "", user: profile(ALICE, "alice") },
+				},
+			],
+		}));
+		const inRoom = () => get(stores.channelMessages)[room]![0]!.author_status;
+		const inDM = () => get(stores.dmMessages)[DM]![0]!.user;
+
+		deliver("USER_UPDATE", update({ status_text: "Away", status_emoji: "🌴" }));
+		expect(inRoom()).toEqual({ status_text: "Away", status_emoji: "🌴" });
+		expect(inDM()).toMatchObject({ status_text: "Away", status_emoji: "🌴" });
+
+		// An API from before custom statuses sends neither: the one shown stays.
+		deliver("USER_UPDATE", update({ alias: "Alice" }));
+		expect(inRoom()).toEqual({ status_text: "Away", status_emoji: "🌴" });
+		expect(inDM()).toMatchObject({ alias: "Alice", status_text: "Away", status_emoji: "🌴" });
+	});
+});
+
+// #775: the status the user chose, from READY and from an update about them in any of their sessions. Everyone sees an
+// invisible user offline, the user too, so offline about them, while they're connected, says they're invisible.
+describe("the user's own status", () => {
+	const status = () => get(stores.currentUser)?.status;
+	const about = (status_id: number, space_id?: string) =>
+		deliver("USER_STATUS_UPDATE", { user_id: ME, status_id, ...(space_id ? { space_id } : {}) });
+
+	test("is what they chose, from READY and from an update about them", () => {
+		ready({ user: { id: ME, username: "me", status: 4 } });
+		expect(status()).toBe(4);
+		about(3);
+		expect(status()).toBe(3);
+		about(2);
+		expect(status()).toBe(2);
+		about(1);
+		expect(status()).toBe(1);
+	});
+
+	test("is invisible once an update about them says offline, and a Space's update leaves it alone", () => {
+		ready({ user: { id: ME, username: "me", status: 1 } });
+		about(0);
+		expect(status()).toBe(4);
+		about(1, "01920000-0000-7000-8000-0000000005ac");
+		expect(status()).toBe(4);
 	});
 });
 

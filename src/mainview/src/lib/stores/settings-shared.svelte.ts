@@ -19,6 +19,7 @@ import {
 } from "$lib/stores.svelte";
 import { setThemePref, theme } from "$lib/theme.svelte";
 import { parseThemePref } from "$lib/theme";
+import { motionPref, parseMotionPref, setMotionPref } from "$lib/motion";
 import type { Shared } from "$lib/window-sync";
 
 /** A store only its owner changes: a write that crossed the windows is dropped. */
@@ -103,6 +104,7 @@ export function sharedSettings(): Record<string, Shared> {
 			() => theme.pref,
 			(value) => setThemePref(parseThemePref(typeof value === "string" ? value : null)),
 		),
+		motion: runes(motionPref, (value) => setMotionPref(parseMotionPref(typeof value === "string" ? value : null))),
 		// Only what Settings shows: the sidebar's own visibility stays each window's.
 		layout: runes(
 			() => ({

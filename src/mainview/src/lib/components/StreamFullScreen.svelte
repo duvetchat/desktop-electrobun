@@ -131,7 +131,7 @@
 			>
 				<StreamViewers {viewers} meId={$currentUser?.id} />
 				<span
-					class="bg-duvet-media-scrim text-duvet-media-ink min-w-0 truncate rounded-[10px] px-3 py-1.5 text-[13px] leading-[1.2] font-semibold backdrop-blur-[14px]"
+					class="bg-duvet-media-scrim text-duvet-media-ink min-w-0 truncate rounded-[10px] px-3 py-1.5 text-[13px] leading-[1.2] font-semibold"
 					>{title}</span
 				>
 				<span class="flex-1"></span>
@@ -139,7 +139,7 @@
 					type="button"
 					aria-label={t("call_exit_full_screen")}
 					title={t("call_exit_full_screen")}
-					class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 grid size-8 shrink-0 place-items-center rounded-[10px] backdrop-blur-[14px] transition-colors motion-reduce:transition-none"
+					class="bg-duvet-media-scrim text-duvet-media-ink hover:bg-fixed-white/22 grid size-8 shrink-0 place-items-center rounded-[10px] transition-colors motion-reduce:transition-none"
 					onclick={leaveFullScreen}
 				>
 					<Minimize size={16} />

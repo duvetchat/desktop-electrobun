@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { claimLayer, layerStyle, releaseLayer } from "$lib/overlay-layers";
 	import { listStep } from "$lib/focus-wrap";
-	import { GLASS } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD } from "$lib/components/ui/recipes";
 	import type { Snippet } from "svelte";
 	import { Popover } from "bits-ui";
 	import {
@@ -142,8 +142,11 @@
 		options[to]?.focus();
 	}
 
-	// What opens last is in front, whatever opened it (lib/overlay-layers.ts).
-	const layer = $derived(open ? claimLayer() : 0);
+	// What opens last is in front, whatever opened it (lib/overlay-layers.ts), and it keeps its layer while its panel
+	// leaves (#822): bits-ui takes the panel away once its exit has ended.
+	let panel = $state<HTMLElement | null>(null);
+	const drawn = $derived(open || panel !== null);
+	const layer = $derived(drawn ? claimLayer() : 0);
 	$effect(() => {
 		const mine = layer;
 		if (mine) return () => releaseLayer(mine);
@@ -153,17 +156,18 @@
 <Popover.Root
 	bind:open
 	onOpenChange={(o) => {
+		// The search starts empty as it opens, not as it closes, so the leaving panel keeps its list (#822).
 		if (o) {
 			openedWith = [...chosen];
+			query = "";
 			return;
 		}
-		query = "";
 		if (max > 1 && !sameChoice(chosen, openedWith) && chosen.length >= min) submit();
 	}}
 >
 	<Popover.Trigger
 		disabled={c.disabled || waiting}
-		class="bg-duvet-card shadow-duvet-well rounded-control flex min-h-[38px] w-full max-w-100 items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-shadow duration-[120ms] outline-none focus-visible:shadow-[0_0_0_4px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)] disabled:pointer-events-none disabled:opacity-45 data-[state=open]:shadow-[0_0_0_4px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)] motion-reduce:transition-none"
+		class="bg-duvet-card shadow-duvet-well rounded-control focus-visible:border-duvet-accent data-[state=open]:border-duvet-accent flex min-h-[38px] w-full max-w-100 items-center gap-2 px-3 py-1.5 text-left text-[13px] transition-shadow duration-[120ms] outline-none focus-visible:border focus-visible:px-[11px] focus-visible:py-[5px] focus-visible:shadow-[0_0_0_3px_var(--duvet-accent-tint)] disabled:pointer-events-none disabled:opacity-45 data-[state=open]:border data-[state=open]:px-[11px] data-[state=open]:py-[5px] data-[state=open]:shadow-[0_0_0_3px_var(--duvet-accent-tint)] motion-reduce:transition-none"
 	>
 		<span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
 			{#if chosenChoices.length === 0}
@@ -194,14 +198,16 @@
 	</Popover.Trigger>
 	<Popover.Portal>
 		{#if layer}
-			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts). -->
-			<div class="fixed top-0 left-0" style={layerStyle(layer)}>
+			<!-- The panel's positioner takes no layer of its own: this holds it, at the overlay's (lib/overlay-layers.ts).
+			     Leaving, it takes no presses: the page under it has them at once (#822). -->
+			<div class="fixed top-0 left-0" style={layerStyle(layer)} inert={!open}>
 				<Popover.Content
+					bind:ref={panel}
 					side="bottom"
 					align="start"
 					sideOffset={6}
 					collisionPadding={10}
-					class="{GLASS} animate-float-in text-duvet-ink rounded-panel z-[1000] flex max-h-80 w-(--bits-popover-anchor-width) min-w-56 origin-(--bits-floating-transform-origin) flex-col overflow-hidden outline-none"
+					class="{FLOATING_CARD} animate-float-in data-[state=closed]:animate-float-out text-duvet-ink rounded-panel z-[1000] flex max-h-80 w-(--bits-popover-anchor-width) min-w-56 origin-(--bits-floating-transform-origin) flex-col overflow-hidden outline-none"
 				>
 					{#if searchable}
 						<input
@@ -213,12 +219,12 @@
 								e.preventDefault();
 								optionsEl?.querySelector<HTMLElement>('[role="option"]:not(:disabled)')?.focus();
 							}}
-							class="bg-duvet-field text-duvet-ink placeholder:text-duvet-ink2 focus-override rounded-tile m-1.5 mb-0 h-8 shrink-0 px-2.5 text-[13px] outline-none focus:shadow-[0_0_0_3px_var(--duvet-accent-tint),0_0_0_1px_var(--duvet-accent)]"
+							class="bg-duvet-field text-duvet-ink placeholder:text-duvet-ink2 focus-override rounded-tile focus:border-duvet-accent m-[5px] mb-0 h-8 shrink-0 border border-transparent px-[9px] text-[13px] outline-none focus:shadow-[0_0_0_2px_var(--duvet-accent-tint)]"
 						/>
 					{/if}
 					<div
 						bind:this={optionsEl}
-						class="overflow-y-auto p-1.5"
+						class="overflow-y-auto px-[5px] pb-[5px] {searchable ? 'pt-1.5' : 'pt-[5px]'}"
 						role="listbox"
 						aria-label={c.placeholder || t("chat_select_options")}
 						aria-multiselectable={max > 1}
@@ -246,7 +252,7 @@
 									<span
 										class="grid size-4 shrink-0 place-items-center rounded-[5px] {isChosen
 											? 'bg-duvet-accent'
-											: 'bg-duvet-secondary-fill shadow-[inset_0_0_0_1px_var(--duvet-line)]'}"
+											: 'bg-duvet-secondary-fill border-duvet-line border'}"
 									>
 										{#if isChosen}
 											<CheckIcon class="text-duvet-on-accent size-3" />

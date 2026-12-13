@@ -34,9 +34,12 @@
 
 <script lang="ts">
 	import { X as XIcon } from "@lucide/svelte";
+	import { cubicIn } from "svelte/easing";
+	import { fly } from "svelte/transition";
+	import { motionMs } from "$lib/motion";
 	import Button from "$lib/components/ui/Button.svelte";
 	import Dialog from "$lib/components/ui/Dialog.svelte";
-	import { GLASS, iconButtonClass } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, iconButtonClass } from "$lib/components/ui/recipes";
 	import Sheet from "$lib/components/ui/Sheet.svelte";
 	import type { BackupShown, EngineState } from "$lib/e2e/engine/engine";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
@@ -262,8 +265,10 @@
 		{/snippet}
 	</Dialog>
 {:else if hiddenFor !== barKey && (bar || encryption.name === "update")}
+	<!-- It leaves as it came, down and away (#822). -->
 	<div
-		class="{GLASS} animate-toast-in text-duvet-ink flex w-[min(30rem,calc(100vw-2rem))] items-center gap-3 rounded-[18px] py-2 pr-2 pl-3.5 text-[13px]"
+		out:fly={{ y: 14, duration: motionMs(180), easing: cubicIn }}
+		class="{FLOATING_CARD} animate-toast-in text-duvet-ink flex w-[min(30rem,calc(100vw-2rem))] items-center gap-3 rounded-[18px] py-[7px] pr-[7px] pl-[13px] text-[13px]"
 		role="region"
 		aria-label={t("e2e_gate")}
 	>

@@ -76,12 +76,16 @@
 	import { MessageType } from "$lib/types";
 	import {
 		currentUser,
+		everyEmoji,
 		gatewaySpaces,
 		jumpToMessageRequest,
 		noteOwnTyping,
+		roomNames,
 		spaceEmojis,
 		spaceStickers,
 	} from "$lib/stores.svelte";
+	import { mentionMapOf, renderMarkdownLine } from "$lib/markdown";
+	import { messageTextClass } from "$lib/message-styles";
 	import { navPrefs } from "$lib/nav-prefs.svelte";
 	import { pickerGroups } from "$lib/space-emojis";
 	import { toast } from "$lib/stores/toast.svelte";
@@ -129,6 +133,7 @@
 		onLoadMore = () => {},
 		onLoadMoreBelow = () => {},
 		onJumpToPresent = undefined,
+		onWindow = undefined,
 		placeholder = undefined,
 		failedNonces = $bindable(new Set<string>()),
 		isAtBottom = $bindable(true),
@@ -167,6 +172,8 @@
 		onLoadMoreBelow?: () => Promise<void> | void;
 		/** Takes the list from a jump's pages to the present, as a message is sent from there; true once it's there. */
 		onJumpToPresent?: () => Promise<boolean>;
+		/** Cuts the chat's list to what its reader rests on and the way they go (MessageList's window, #865). */
+		onWindow?: (from: string | null, to: string | null) => void;
 		placeholder?: string;
 		failedNonces?: Set<string>;
 		isAtBottom?: boolean;
@@ -218,6 +225,8 @@
 	const replyTo = $derived(draft.replyTo);
 	const replyMention = $derived(draft.replyMention);
 	const pendingFiles = $derived(draft.files);
+	// The names the reply bar's line gives its mentions, as a reply's quote gives them: read only while a bar shows.
+	const replyNames = $derived(mentionMapOf(members));
 	// The reply bar's @ is on for each new reply. key is the draft's: the chat's, or one of its threads'.
 	function setReplyIn(key: string, message: Message | null) {
 		changeDraft(key, { replyTo: message, replyMention: true });
@@ -234,9 +243,10 @@
 		focusAndInsert: (char: string) => void;
 		addMention: (userId: string) => void;
 		addQuote: (text: string) => void;
+		takePress: (e: MouseEvent) => void;
 	} | null>(null);
 	// The message box of the thread open in this chat's list, which replies in it.
-	let threadInputRef = $state<{ focus: () => void } | null>(null);
+	let threadInputRef = $state<{ focus: () => void; takePress: (e: MouseEvent) => void } | null>(null);
 	// What was picked from the "/" menu (a command, or one of its subcommands), which the message box gives its place to.
 	let command = $state<{ entry: CommandEntry; app: SpaceCommandApplication } | null>(null);
 	// Commands are for the rooms the user can write in, not for conversations.
@@ -349,6 +359,19 @@
 	}
 
 	function tryEditLastMessage() {
+		// The user's newest message may be past what the list keeps (a jump's pages, or the window cut below its reader,
+		// #865): the list goes to the present first, as the jump button takes it, and that message opens there.
+		if (hasMoreMessagesBelow && onJumpToPresent) {
+			const chat = channelId;
+			void onJumpToPresent()
+				.catch(() => false)
+				.then(async (there) => {
+					if (!there || chat !== channelId) return;
+					await tick();
+					tryEditAtIndex(0);
+				});
+			return true;
+		}
 		return tryEditAtIndex(0);
 	}
 
@@ -635,14 +658,15 @@
 	}
 
 	// The message box's height, for the list above it and the jump button (--composer-h): the list's newest message
-	// clears the box however tall it grows, with a reply, files or several lines of text.
+	// clears the box however tall it grows, with a reply, files or several lines of text. Its height under its top
+	// border (clientHeight): the line over it lies in the list's 14 px, as it did when it was a shadow above the box.
 	let composerEl = $state<HTMLElement>();
 	let composerHeight = $state(0);
 	$effect(() => {
 		const bar = composerEl;
 		if (!bar || typeof ResizeObserver === "undefined") return;
 		// Handed to the list, which sets it where it is read: on this root it would restyle every row with each change.
-		const observer = new ResizeObserver(() => (composerHeight = bar.offsetHeight));
+		const observer = new ResizeObserver(() => (composerHeight = bar.clientHeight));
 		observer.observe(bar);
 		return () => observer.disconnect();
 	});
@@ -870,11 +894,9 @@
 	aria-label={t("chat_region_label")}
 >
 	{#if fileDragOver}
-		<div
-			class="bg-duvet-scrim pointer-events-none absolute inset-0 z-50 flex items-center justify-center backdrop-blur-sm"
-		>
+		<div class="bg-duvet-scrim pointer-events-none absolute inset-0 z-50 flex items-center justify-center">
 			<div
-				class="border-duvet-accent bg-duvet-glass-strong text-duvet-accent-text flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-10 py-8"
+				class="border-duvet-accent bg-duvet-card text-duvet-accent-text flex flex-col items-center gap-2 rounded-[20px] border-2 border-dashed px-10 py-8"
 			>
 				<UploadIcon size={36} strokeWidth={1.5} />
 				<span class="text-sm font-medium">{t("chat_drop_files")}</span>
@@ -897,6 +919,7 @@
 		{onLoadMore}
 		{onLoadMoreBelow}
 		{onJumpToPresent}
+		{onWindow}
 		{composerHeight}
 		{failedNonces}
 		bind:isAtBottom
@@ -917,13 +940,21 @@
 		onThreadReply={replyInThread}
 	/>
 
-	<!-- The message box: a glass bar docked over the list's foot, which scrolls under it. Its height is the list's
+	<!-- The message box: a bar docked over the list's foot, which scrolls under it. Its height is the list's
 	     bottom padding (--composer-h), so no message hides behind it. Its last row is the strip that says who's typing
 	     (TypingIndicator, #769), 20 px whether or not anyone types: it is the room under the field, where the bar has
-	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. -->
+	     no padding, and the sidebar's foot keeps as much under the profile row (SpaceNav), so the two stay level. The
+	     line over it is its top border, which the bar grows 1 px up to hold. The field has no edge of its own (#803), so
+	     the bar's padding round it and the strip show as the field's room: a press there goes into the box's text, as
+	     one on the field's own room does (ChatInput's takePress). -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		bind:this={composerEl}
-		class="bg-duvet-glass absolute inset-x-0 bottom-0 z-4 flex flex-col px-(--duvet-pad-x) pt-2 shadow-[0_-1px_0_var(--duvet-line)] backdrop-blur-[20px] backdrop-saturate-[1.8]"
+		class="bg-duvet-bg border-duvet-line absolute inset-x-0 bottom-0 z-4 flex flex-col border-t px-(--duvet-pad-x) pt-2"
+		onmousedown={(e) => {
+			if (e.target === e.currentTarget || (e.target as Element).closest("[data-typing-strip]"))
+				chatInputRef?.takePress(e);
+		}}
 	>
 		{@render notice?.()}
 		{@render draftBars(channelId, () => chatInputRef?.focus())}
@@ -1002,7 +1033,10 @@
 							tags={{ b: replyAuthor }}
 						/></span
 					>
-					<span class="font-content min-w-0 flex-1 truncate">{replyTo.content ?? ""}</span>
+					<!-- The message's text as its quote draws it, emojis, mentions and markdown included (#819) -->
+					<span class="msg-content font-content min-w-0 flex-1 truncate {messageTextClass()}"
+						>{@html renderMarkdownLine(replyTo.content ?? "", replyNames, $everyEmoji, $roomNames)}</span
+					>
 					{#if canMention(replyTo)}
 						<!-- Whether the reply mentions the author of the message it replies to -->
 						<button
@@ -1129,7 +1163,14 @@
      note, which replies to nothing, nor a command. -->
 {#snippet threadComposer(root: Message)}
 	{@const key = threadDraft(root.id)}
-	<div class="border-duvet-line relative flex shrink-0 flex-col border-t px-4 pt-2 pb-3">
+	<!-- Its padding round the field is the field's room, as the bar's is (#803): a press there goes into the text. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="border-duvet-line relative flex shrink-0 flex-col border-t px-4 pt-2 pb-3"
+		onmousedown={(e) => {
+			if (e.target === e.currentTarget) threadInputRef?.takePress(e);
+		}}
+	>
 		{@render draftBars(key, () => threadInputRef?.focus())}
 		{#key key}
 			<ChatInput

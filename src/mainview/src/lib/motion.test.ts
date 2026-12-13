@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { motionMs } from "./motion";
+import {
+	MOTION_CLASSES,
+	MOTION_KEY,
+	motionMs,
+	motionPref,
+	parseMotionPref,
+	reducedMotion,
+	resolveMotion,
+	setMotionPref,
+	type MotionPref,
+} from "./motion";
 
 // The app's motion (#357, docs/redesign/DESIGN-MAP.md §1.10): app.css's motion theme block, whose animations are
 // variables so that reduced motion can turn them off in one place, and the classes and directives that move things.
@@ -9,8 +19,12 @@ const src = join(import.meta.dir, "..");
 const css = readFileSync(join(src, "app.css"), "utf8");
 const motion = /\n@theme \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
 const inline = /\n@theme inline \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-const reducedRule = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-const reduced = /:root \{([\s\S]*?)\}/.exec(reducedRule)?.[1] ?? "";
+// app.css's own rules for reduced motion: a rule whose body is the motion-reduce: variant (#821), with its selector
+// (and the comment before it).
+const reducedRules = [...css.matchAll(/\n([^{}\n][^{}]*)\{\n\t@variant motion-reduce \{([\s\S]*?)\n\t\}\n\}/g)];
+const reducedRule = reducedRules.map((m) => m[0]).join("\n");
+const reduced = reducedRules.find((m) => m[1]!.trim().endsWith(":root"))?.[2] ?? "";
+const variants = [...css.matchAll(/\n@custom-variant motion-(?:reduce|safe) \{[\s\S]*?\n\}/g)].map((m) => m[0]);
 const declared = (source: string) =>
 	new Map([...source.matchAll(/^\s*(--animate-[a-z-]+):\s*([^;]+);/gm)].map((m) => [m[1]!, m[2]!]));
 const animations = declared(motion);
@@ -113,9 +127,8 @@ describe("reduced motion", () => {
 	});
 
 	test("stills app.css's own transitions", () => {
-		const own = [...css.replace(reducedRule, "").matchAll(/\n\t(\.[a-z-]+)[^{}]*\{[^{}]*\btransition:/g)].map(
-			(m) => m[1]!,
-		);
+		const rest = reducedRules.reduce((left, m) => left.replace(m[0], ""), css);
+		const own = [...rest.matchAll(/\n\t(\.[a-z-]+)[^{}]*\{[^{}]*\btransition:/g)].map((m) => m[1]!);
 		expect(own.length).toBeGreaterThan(0);
 		for (const selector of own) expect(reducedRule, selector).toContain(selector);
 		expect(reducedRule).toMatch(/transition: none;/);
@@ -157,10 +170,19 @@ describe("the classes", () => {
 
 	// Svelte's transition:, in: and out: directives and animate:flip run in script, where no media query reaches: each
 	// of Svelte's own takes its duration from motionMs, and a component with one of its own writing asks the same
-	// setting.
+	// setting, as lib/motion.ts's own (held, #822) do there.
 	test("every Svelte transition takes its duration from the reduced-motion setting", () => {
 		const directive = /\s(?:transition|in|out|animate):([a-z]+)/i;
 		const sveltes = /^(?:fly|slide|fade|scale|blur|draw|crossfade|flip)$/;
+		const motionSource = sources.find(({ file }) => file === "lib/motion.ts")?.source ?? "";
+		const own = new Set(
+			[
+				...motionSource.matchAll(
+					/^export function (\w+)\([^)]*\): TransitionConfig \{\n\treturn \{ duration: motionMs\(/gm,
+				),
+			].map((m) => m[1]!),
+		);
+		expect(own.has("held")).toBe(true);
 		const sites = lines.filter(({ at, text }) => at.includes(".svelte:") && directive.test(text));
 		expect(sites.length).toBeGreaterThan(0);
 		expect(
@@ -168,10 +190,12 @@ describe("the classes", () => {
 				.filter(({ text }) => sveltes.test(directive.exec(text)![1]!) && !/\bmotionMs\(/.test(text))
 				.map(({ at }) => at),
 		).toEqual([]);
-		const files = new Set(sites.map(({ at }) => at.split(":")[0]!));
+		const files = new Set(
+			sites.filter(({ text }) => !own.has(directive.exec(text)![1]!)).map(({ at }) => at.split(":")[0]!),
+		);
 		expect(
 			sources
-				.filter(({ file, source }) => files.has(file) && !/\bmotionMs\(|prefersReducedMotion/.test(source))
+				.filter(({ file, source }) => files.has(file) && !/\bmotionMs\(|\breducedMotion\(\)/.test(source))
 				.map(({ file }) => file),
 		).toEqual([]);
 	});
@@ -188,5 +212,99 @@ describe("a Svelte transition's duration", () => {
 	test("is the one asked for, and none with reduced motion", () => {
 		expect(motionMs(200, false)).toBe(200);
 		expect(motionMs(200, true)).toBe(0);
+	});
+});
+
+// Reduced motion as Appearance picks it (#821): Same as system, the default, so an update changes nothing; On, nothing
+// moves whatever the system says; Off, things move whatever it says.
+describe("the pick", () => {
+	test("is Same as system unless On or Off was saved", () => {
+		expect(parseMotionPref(null)).toBe("system");
+		expect(parseMotionPref("reduce")).toBe("reduce");
+		expect(parseMotionPref("full")).toBe("full");
+		expect(parseMotionPref("on")).toBe("system");
+		expect(parseMotionPref("")).toBe("system");
+	});
+
+	test("reduces motion as the system asks under Same as system, and whatever it asks otherwise", () => {
+		expect(resolveMotion("system", true)).toBe(true);
+		expect(resolveMotion("system", false)).toBe(false);
+		expect(resolveMotion("reduce", false)).toBe(true);
+		expect(resolveMotion("reduce", true)).toBe(true);
+		expect(resolveMotion("full", true)).toBe(false);
+		expect(resolveMotion("full", false)).toBe(false);
+	});
+
+	// app.html's script puts the pick on <html> before anything paints, as the store does once the app runs: the script
+	// as the page runs it, with stand-ins, for each value the device may have saved.
+	test("is on <html> before anything paints", () => {
+		const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(join(src, "app.html"), "utf8"))?.[1] ?? "";
+		const classesFor = (saved: string | null) => {
+			const added: string[] = [];
+			const window = {
+				location: { pathname: "/sign-in.html", port: "", replace: () => {} },
+				matchMedia: () => ({ matches: false }),
+			};
+			const storage = { getItem: (key: string) => (key === MOTION_KEY ? saved : null) };
+			const document = { documentElement: { classList: { add: (name: string) => added.push(name) } } };
+			// eslint-disable-next-line @typescript-eslint/no-implied-eval -- the script as the page runs it, with stand-ins
+			new Function("window", "localStorage", "document", script)(window, storage, document);
+			return added;
+		};
+		expect(classesFor("reduce")).toEqual([MOTION_CLASSES.reduce]);
+		expect(classesFor("full")).toEqual([MOTION_CLASSES.full]);
+		expect(classesFor(null)).toEqual([]);
+		expect(classesFor("sepia")).toEqual([]);
+	});
+
+	// Once the app runs, a pick is saved on this device and put on <html>, and what moves in script follows it. Here,
+	// outside a browser, the system asks for nothing (svelte/motion's fallback): Same as system lets things move.
+	test("is saved, put on <html>, and followed by what moves in script", () => {
+		const classes = new Set<string>();
+		const toggle = (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name));
+		Object.assign(globalThis, { document: { documentElement: { classList: { toggle } } } });
+		const after = (pref: MotionPref) => {
+			setMotionPref(pref);
+			return [motionPref(), localStorage.getItem(MOTION_KEY), [...classes], reducedMotion(), motionMs(200)];
+		};
+		expect(motionPref()).toBe("system");
+		expect(after("reduce")).toEqual(["reduce", "reduce", [MOTION_CLASSES.reduce], true, 0]);
+		expect(after("full")).toEqual(["full", "full", [MOTION_CLASSES.full], false, 200]);
+		expect(after("system")).toEqual(["system", "system", [], false, 200]);
+		Reflect.deleteProperty(globalThis, "document");
+	});
+});
+
+describe("the motion variants", () => {
+	// What Tailwind makes of motion-reduce: and motion-safe: with app.css's own: the pick's class first, and the system's
+	// setting only where neither class is on <html>.
+	test("follow the pick, then the system", async () => {
+		const { compile } = await import("tailwindcss");
+		const built = (await compile(`@tailwind utilities;\n${variants.join("\n")}`)).build([
+			"motion-reduce:transition-none",
+			"motion-safe:hover:scale-105",
+		]);
+		// Each rule as one line, and the class on <html> or on what it holds.
+		const rule = (name: string) =>
+			(new RegExp(`\\.${name} \\{([\\s\\S]*?)\\n\\}`).exec(built)?.[1] ?? "").replace(/\s+/g, " ");
+		const under = (pick: string) => `:where(.${pick}, .${pick} *)`;
+		const reduce = rule("motion-reduce\\\\:transition-none");
+		expect(reduce).toContain(`&${under(MOTION_CLASSES.reduce)} {`);
+		expect(reduce).toContain(`@media (prefers-reduced-motion: reduce) { &:not(${under(MOTION_CLASSES.full)}) {`);
+		const safe = rule("motion-safe\\\\:hover\\\\:scale-105");
+		expect(safe).toContain(`&${under(MOTION_CLASSES.full)} {`);
+		expect(safe).toContain(`@media (prefers-reduced-motion: no-preference) { &:not(${under(MOTION_CLASSES.reduce)}) {`);
+	});
+
+	// Everything else reads the pick through them, or through lib/motion.ts in script: nothing asks the system
+	// alone, which would leave the pick out. fun-isometric's stickers, kept as the kit ships them, are left aside
+	// (Sticker.svelte paints them at rest itself).
+	test("are the only place the system's setting is read", () => {
+		const system = /prefers-reduced-motion|prefersReducedMotion/;
+		expect(
+			sources.filter(({ file, source }) => file !== "lib/motion.ts" && system.test(source)).map(({ file }) => file),
+		).toEqual([]);
+		expect(variants).toHaveLength(2);
+		expect(variants.reduce((left, variant) => left.replace(variant, ""), css)).not.toMatch(system);
 	});
 });

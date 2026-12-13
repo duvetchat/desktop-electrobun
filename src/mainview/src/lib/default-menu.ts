@@ -10,6 +10,7 @@
 import { resolveExternalHref } from "$lib/external-links";
 import { t } from "$lib/i18n";
 import { rawOf } from "$lib/message-box";
+import { pictureOf } from "$lib/still-images";
 
 /** What a right-click is on, as the page reads it from the element under the pointer and the selection. */
 export interface MenuTarget {
@@ -131,7 +132,9 @@ const NOTHING: MenuTarget = { textField: false, selection: "", messageId: null, 
  * What a right-click on `el` is on. `picked` is the selection, when the right-click is on it (onRects); `origin` is
  * the page's, whose own links aren't links to open elsewhere (resolveExternalHref).
  */
-export function readTarget(el: Pointed | null, picked: PickedSelection | null, origin: string): MenuTarget {
+export function readTarget(pointed: Pointed | null, picked: PickedSelection | null, origin: string): MenuTarget {
+	// A picture kept still shows as its frame (lib/still-images.ts): a right-click on that is on the picture.
+	const el = pictureOf(pointed);
 	if (!el) return NOTHING;
 	const anchor = el.closest(LINK);
 	const selection = picked?.text.trim() ?? "";
@@ -191,7 +194,7 @@ export function withoutFocus(props: Record<PropertyKey, unknown>): Record<Proper
  * rather than the list's own: on a link, a picture, a video or an audio element, in a field, or on the selected text.
  */
 export function leftToDefault(e: Pick<MouseEvent, "target" | "clientX" | "clientY">): boolean {
-	const el = e.target instanceof Element ? e.target : null;
+	const el = e.target instanceof Element ? pictureOf(e.target) : null;
 	return !!el?.closest("a[href], img:not(.emoji-img), video, audio, input, textarea") || menuSelection(e) !== null;
 }
 

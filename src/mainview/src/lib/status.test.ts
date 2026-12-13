@@ -10,6 +10,7 @@ import {
 	memberStatus,
 	noteConversationMemberStatus,
 	noteMemberStatus,
+	ownStatus,
 	rememberConversationPresences,
 	rememberFriendPresences,
 	spaceStatusKey,
@@ -21,25 +22,47 @@ import type { Friend } from "$lib/api/friends";
 import { userStatusToString, type ClientStatus, type Presence, type UserStatus } from "$lib/types";
 
 describe("userStatusToString", () => {
-	test("shows 2 as do not disturb, 1 as online and anything else as offline", () => {
+	test("shows 2 as do not disturb, 1 as online, 3 as away and anything else as offline", () => {
 		expect(userStatusToString(2)).toBe("dnd");
 		expect(userStatusToString(1)).toBe("online");
+		expect(userStatusToString(3)).toBe("idle");
 		expect(userStatusToString(0)).toBe("offline");
+		// Invisible, which only its user sees, shows as everyone sees it (#775).
+		expect(userStatusToString(4)).toBe("offline");
 	});
 });
 
 describe("chosenStatus", () => {
-	test("is do not disturb or else online", () => {
+	test("is do not disturb, away or invisible, or else online", () => {
 		expect(chosenStatus(2)).toBe(2);
+		expect(chosenStatus(3)).toBe(3);
+		expect(chosenStatus(4)).toBe(4);
 		expect(chosenStatus(1)).toBe(1);
 		expect(chosenStatus(undefined)).toBe(1);
 		expect(chosenStatus(0)).toBe(1);
+		expect(chosenStatus(5)).toBe(1);
+	});
+});
+
+describe("ownStatus", () => {
+	// #775: everyone sees an invisible user offline, the user too, so offline about them, while they're connected, says
+	// they chose to be invisible.
+	test("reads offline as invisible, and any other status as it is", () => {
+		expect(ownStatus(0)).toBe(4);
+		for (const status of [1, 2, 3, 4] as const) expect(ownStatus(status)).toBe(status);
 	});
 });
 
 describe("STATUS_CHOICES", () => {
-	test("are online and do not disturb, in that order", () => {
-		expect(STATUS_CHOICES.map((c) => c.status)).toEqual([1, 2]);
+	// #775: in the order of the profile's status pill, as its frame has them.
+	test("are online, do not disturb, away and invisible, in that order", () => {
+		expect(STATUS_CHOICES.map((c) => c.status)).toEqual([1, 2, 3, 4]);
+		expect(STATUS_CHOICES.map((c) => c.label)).toEqual([
+			"status_online",
+			"status_dnd",
+			"status_idle",
+			"status_invisible",
+		]);
 	});
 });
 

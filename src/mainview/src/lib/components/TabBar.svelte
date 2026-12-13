@@ -221,15 +221,18 @@
 		}),
 	);
 
-	const tabBase = `group/tab relative flex h-[34px] min-w-28 shrink items-center gap-1 rounded-[10px] text-[13px] font-medium transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none ${FOCUS_RING_INSET}`;
-	// Every tab is a thing of its own on the strip: a faint fill within a hairline at rest, and the open one a raised
-	// card within a firmer line.
-	const tabActive = "bg-duvet-card text-duvet-ink shadow-duvet-raised ring-duvet-line ring-1";
+	const tabBase = `group/tab relative flex shrink items-center gap-1 text-[13px] font-medium transition-[background-color,color,box-shadow,border-color] duration-150 motion-reduce:transition-none ${FOCUS_RING_INSET}`;
+	// Every tab is a thing of its own on the strip, 34 px tall: a faint fill within a hairline border at rest (its
+	// padding 0.5 px less, inside it), and the open one a raised card within a firmer line, a border 1 px outside its
+	// 34 px (36, pulled back by -m-px, its fill inside the border; its width 2 px more where it's set).
+	const tabActive =
+		"bg-duvet-card text-duvet-ink shadow-duvet-raised border-duvet-line -m-px h-[36px] min-w-[114px] rounded-[11px] border bg-clip-padding";
 	const tabIdle =
-		"bg-duvet-hover-soft text-duvet-ink2 ring-duvet-line ring-[0.5px] ring-inset hover:bg-duvet-hover hover:text-duvet-ink";
+		"bg-duvet-hover-soft text-duvet-ink2 border-duvet-line h-[34px] min-w-28 rounded-[10px] border-[0.5px] hover:bg-duvet-hover hover:text-duvet-ink";
 	// The tab something would join, dropped on it: the accent's tint and line, in place of its own look (two fills on
 	// one element, and the stylesheet's order picks which shows, not the class's).
-	const tabJoin = "bg-duvet-accent-tint text-duvet-ink ring-duvet-accent ring-[1.5px] ring-inset";
+	const tabJoin =
+		"bg-duvet-accent-tint text-duvet-ink ring-duvet-accent h-[34px] min-w-28 rounded-[10px] ring-[1.5px] ring-inset";
 	const closeButton =
 		"text-duvet-ink2 hover:bg-duvet-hover-strong hover:text-duvet-ink focus-visible:outline-duvet-accent col-start-1 row-start-1 grid size-5 shrink-0 place-items-center rounded-md focus-visible:opacity-100 focus-visible:outline-2";
 	// A Close button that shows only once its tab is pointed at or has the focus.
@@ -350,7 +353,7 @@
 >
 	{#if friendsActive}
 		<div
-			class="{tabBase} {tabActive} w-36 pr-2.5 pl-2.5"
+			class="{tabBase} {tabActive} w-[146px] pr-2.5 pl-2.5"
 			role="tab"
 			aria-selected="true"
 			tabindex="0"
@@ -377,7 +380,7 @@
 					<!-- The joined tab: each pane of the split, side by side. -->
 					<div
 						{...props}
-						class="{tabBase} {tabActive} w-[340px] min-w-[200px] gap-0 pr-1 pl-1 {dragSrcIndex === tab.origIndex
+						class="{tabBase} {tabActive} w-[342px] min-w-[202px] gap-0 pr-1 pl-1 {dragSrcIndex === tab.origIndex
 							? 'opacity-40'
 							: ''}"
 						role="tab"
@@ -400,11 +403,11 @@
 				{:else}
 					<div
 						{...props}
-						class="{tabBase} w-[200px] pr-1 pl-2.5 {joinTargetId === tab.channelId
-							? tabJoin
+						class="{tabBase} {joinTargetId === tab.channelId
+							? `${tabJoin} w-[200px] pr-1 pl-2.5`
 							: isActive
-								? tabActive
-								: tabIdle} {dragSrcIndex === tab.origIndex ? 'opacity-40' : ''}"
+								? `${tabActive} w-[202px] pr-1 pl-2.5`
+								: `${tabIdle} w-[200px] pr-[3.5px] pl-[9.5px]`} {dragSrcIndex === tab.origIndex ? 'opacity-40' : ''}"
 						title={tabTooltip(tab, title, $gatewaySpaces, typing)}
 						role="tab"
 						tabindex={isActive || (noTabStop && i === 0) ? 0 : -1}
@@ -491,7 +494,7 @@
 	{#if !activeTabId && !friendsActive}
 		{#if paired}
 			<div
-				class="{tabBase} {tabActive} w-[340px] min-w-[200px] gap-0 pr-1 pl-1"
+				class="{tabBase} {tabActive} w-[342px] min-w-[202px] gap-0 pr-1 pl-1"
 				role="tab"
 				tabindex="-1"
 				aria-selected="true"
@@ -501,7 +504,7 @@
 				{@render pairHalves()}
 			</div>
 		{:else if tabs.length === 0}
-			<div class="{tabBase} {tabActive} w-36 pr-2.5 pl-2.5" role="tab" aria-selected="true" tabindex="0">
+			<div class="{tabBase} {tabActive} w-[146px] pr-2.5 pl-2.5" role="tab" aria-selected="true" tabindex="0">
 				<span class="grid size-[18px] shrink-0 place-items-center"><SearchIcon class="size-3.5" /></span>
 				<span class="min-w-0 flex-1 truncate">{t("shell_new_tab")}</span>
 			</div>

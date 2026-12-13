@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import {
 	ACCOUNTS_KEY,
 	accountForUser,
+	accountSwitcher,
 	activateAccount,
 	forgetAccount,
 	readAccounts,
 	rememberAccount,
+	switchToAccount,
 } from "./accounts";
 import { followAccount, identifyDevice, keepDevice, keepUser } from "$lib/e2e/client";
 
@@ -49,6 +51,52 @@ describe("the accounts saved on a device", () => {
 		expect(readAccounts()).toEqual([]);
 		localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([{ id: 1 }, ana]));
 		expect(readAccounts()).toEqual([ana]);
+	});
+});
+
+// #809: right below the status menu's statuses, the accounts to switch between, or a way to add one.
+describe("the status menu's account switcher", () => {
+	test("is Add account alone while only the account in use is saved", () => {
+		expect(accountSwitcher([], ana.id)).toEqual([{ kind: "add" }]);
+		expect(accountSwitcher([ana], ana.id)).toEqual([{ kind: "add" }]);
+	});
+
+	test("with more, lists them all as they were added, the one in use marked, then Add account", () => {
+		expect(accountSwitcher([ana, ben], ben.id)).toEqual([
+			{ kind: "account", account: ana, current: false },
+			{ kind: "account", account: ben, current: true },
+			{ kind: "add" },
+		]);
+	});
+});
+
+// Settings' list and the status menu switch the same way (#809).
+describe("switching to a saved account", () => {
+	test("saves the one in use with its latest tokens first, then takes the other's, and loads the next page", () => {
+		rememberAccount(ana);
+		rememberAccount(ben);
+		// Ana's session renewed since it was saved.
+		localStorage.setItem("duvet_session_token", "access-a2");
+		localStorage.setItem("duvet_refresh_token", "refresh-a2");
+		let reloads = 0;
+		switchToAccount(ben, { id: ana.id, username: "ana", alias: "Ana", avatar: "avatar-1" }, () => {
+			reloads++;
+		});
+		expect(readAccounts()).toEqual([{ ...ana, accessToken: "access-a2", refreshToken: "refresh-a2" }, ben]);
+		expect(localStorage.getItem("duvet_session_token")).toBe("access-b");
+		expect(localStorage.getItem("duvet_refresh_token")).toBeNull();
+		expect(reloads).toBe(1);
+	});
+
+	test("does nothing for the account in use", () => {
+		localStorage.setItem("duvet_session_token", "access-a");
+		let reloads = 0;
+		switchToAccount(ana, { id: ana.id, username: "ana" }, () => {
+			reloads++;
+		});
+		expect(localStorage.getItem("duvet_session_token")).toBe("access-a");
+		expect(readAccounts()).toEqual([]);
+		expect(reloads).toBe(0);
 	});
 });
 

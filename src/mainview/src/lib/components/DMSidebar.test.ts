@@ -172,3 +172,67 @@ describe("who's typing, outside the open chat", () => {
 		expect(nav).toMatch(/typingSentence\(\$typingNow\[tab\.channelId\]\) \?\?\s*\(isConversationTab\(tab\)/);
 	});
 });
+
+// #845: a direct message's row has the other person's custom status's emoji after their name, before the row's own
+// marks, the whole status in its tooltip; the line under the name keeps the status's text alone.
+describe("a direct message's custom status", () => {
+	const ME = "01920000-0000-7000-8000-00000000b0b0";
+	const FERN = "01920000-0000-7000-8000-00000000f0f0";
+	type Status = { status_text: string | null; status_emoji: string | null };
+	const chat = (type: 1 | 2, status: Status): Conversation => ({
+		...{ id: "c-fern", type, name: type === 2 ? "Ferns" : null, owner_id: ME },
+		...{ created_at: "", updated_at: "", deleted_at: null },
+		members: [
+			{ id: ME, username: "me", alias: "Me", avatar: null, banner: null },
+			{ id: FERN, username: "fern", alias: "Fern", avatar: null, banner: null, ...status },
+		].map((user) => ({
+			id: `m-${user.id}`,
+			conversation_id: "c-fern",
+			user_id: user.id,
+			created_at: "",
+			updated_at: "",
+			user,
+		})),
+	});
+	const showing = (type: 1 | 2, status: Status) => {
+		currentUser.set({
+			...{ id: ME, username: "me", alias: "Me", avatar: null, banner: null, email_verified: true, bio: null },
+			...{ flags: 0, badges: 0, is_bot: false, created_at: "", updated_at: "" },
+		});
+		conversations.set([chat(type, status)]);
+		navPrefs.pinnedChats = ["c-fern"];
+	};
+	const isPalm = (tag: { name: string; attributes: Record<string, string> }) =>
+		tag.name === "img" && tag.attributes.alt === "🌴";
+	// What the row says, without Svelte's markers.
+	const text = () => render(DMSidebar, { props: { onSelect: () => {} } }).body.replace(/<!--.*?-->/g, "");
+
+	test("has its emoji after the name and before the pin's mark, and its text alone under them", async () => {
+		showing(1, { status_text: "Away", status_emoji: "🌴" });
+		const elements = await tags(DMSidebar, { onSelect: () => {} });
+		const emoji = elements.findIndex(isPalm);
+		const pin = elements.findIndex((t) => t.attributes["aria-label"] === "Pinned");
+		expect([emoji > -1, emoji < pin]).toEqual([true, true]);
+		expect(elements[emoji]?.attributes).toMatchObject({ title: "🌴 Away" });
+		expect(elements[emoji]?.attributes.class?.split(" ")).toEqual(
+			expect.arrayContaining(["size-[1em]", "text-[13.5px]"]),
+		);
+		expect(elements.filter(isPalm)).toHaveLength(1);
+		expect(text()).toMatch(/text-duvet-ink2">Away<\/span>/);
+		expect(text()).not.toContain("Direct message");
+	});
+
+	test("an emoji alone leaves the line under the name to saying it's a direct message", async () => {
+		showing(1, { status_text: null, status_emoji: "🌴" });
+		expect((await tags(DMSidebar, { onSelect: () => {} })).find(isPalm)?.attributes.title).toBe("🌴");
+		expect(text()).toContain("Direct message");
+	});
+
+	test("a group, which names no one, has none", async () => {
+		showing(2, { status_text: "Away", status_emoji: "🌴" });
+		expect((await tags(DMSidebar, { onSelect: () => {} })).filter(isPalm)).toEqual([]);
+		expect(text()).not.toContain("Away");
+		conversations.set([]);
+		navPrefs.pinnedChats = [];
+	});
+});

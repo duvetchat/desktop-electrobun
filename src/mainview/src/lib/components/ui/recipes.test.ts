@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { drawnBorder, drawnWidth } from "../server-render";
 import {
 	buttonClass,
 	cardIconButtonClass,
+	FLOATING_CARD,
 	FOCUS_RING,
 	FOCUS_RING_INSET,
-	GLASS,
-	GLASS_STRONG,
 	iconButtonClass,
 	iconTileClass,
 	marqueeRun,
@@ -15,9 +15,11 @@ import {
 	monogramSize,
 	OVERLINE,
 	pillClass,
-	PRESENCE_DOT,
-	presenceRing,
-	presenceSize,
+	PRESENCE_DOTS,
+	PRESENCE_DOTS_ALONE,
+	PRESENCE_HOLLOW,
+	PRESENCE_HOLLOW_ALONE,
+	type PresenceAvatar,
 	SCRIM,
 	segmentIndex,
 	segmentTitle,
@@ -107,20 +109,15 @@ describe("an icon button", () => {
 	});
 });
 
-describe("glass", () => {
-	test("is a tint over a 32 px blur, saturated, with the float shadow and its inner edge", () => {
-		for (const glass of [GLASS, GLASS_STRONG]) {
-			expect(classes(glass)).toEqual(
-				expect.arrayContaining(["shadow-duvet-glass", "backdrop-blur-[32px]", "backdrop-saturate-[1.8]"]),
-			);
-		}
-		expect(classes(GLASS)).toContain("bg-duvet-glass");
-		expect(classes(GLASS_STRONG)).toContain("bg-duvet-glass-strong");
+// #808: what floats is the card, opaque, with nothing behind it blurred.
+describe("the floating card", () => {
+	test("is the card's fill with the float shadow, and its edge a border in the line's colour", () => {
+		expect(classes(FLOATING_CARD)).toEqual(["bg-duvet-card", "border-duvet-line", "border", "shadow-duvet-float"]);
 	});
 
-	test("a menu's panel is glass, 224 to 320 wide, above popovers' layer", () => {
+	test("a menu's panel is the floating card, 224 to 320 wide, above popovers' layer", () => {
 		expect(classes(MENU_PANEL)).toEqual(
-			expect.arrayContaining([...classes(GLASS), "min-w-56", "max-w-80", "rounded-panel", "z-[1000]"]),
+			expect.arrayContaining([...classes(FLOATING_CARD), "min-w-56", "max-w-80", "rounded-panel", "z-[1000]"]),
 		);
 	});
 });
@@ -232,14 +229,55 @@ describe("a menu item", () => {
 });
 
 describe("the sums", () => {
-	// #773: the members column's 35 px avatar has a dot 12 px across with its ring, 8 of them colour; every avatar's
-	// dot and ring are a third of it, so the sidebar's, the members column's and the profile row's are the same dot.
-	test("a presence dot and its ring are a third of their avatar, the dot 8 px at least", () => {
-		const sizes = [16, 20, 26, 28, 32, 35, 36, 40, 48, 64, 80, 84];
-		expect(sizes.map(presenceSize)).toEqual([8, 8, 8, 8, 8, 8, 8, 9, 12, 15, 19, 20]);
-		expect(sizes.map(presenceRing)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4]);
-		expect(presenceSize(35) + 2 * presenceRing(35)).toBe(12);
-		expect(Math.min(...sizes.map(presenceSize))).toBe(PRESENCE_DOT);
+	// #773: a presence dot's width, its ring included, and its ring, by the avatar it sits on: the profile row's 36 px
+	// avatar has a 16 px dot, and the members list's 35 px one a 14 px dot, as the chats list's 32 px one beside it does;
+	// the rest as #786 made them (a third of the avatar, at least 8 px of colour), but a profile's 100 px one, whose 34 px
+	// dot in a 4 px ring is its frame's (#844). With no avatar under it, it has no ring: 8 px in a line, 14 in the status
+	// menu, and the frame's 27 in a profile's status pill.
+	test("a presence dot's size and ring, by its avatar, and alone", () => {
+		const drawn = (dot: string) => {
+			const tag = { name: "span", attributes: { class: dot } };
+			return [drawnWidth(tag), drawnBorder(tag)];
+		};
+		expect(Object.fromEntries(Object.entries(PRESENCE_DOTS).map(([avatar, dot]) => [avatar, drawn(dot)]))).toEqual({
+			26: [12, 2],
+			32: [14, 2],
+			35: [14, 2],
+			36: [16, 2],
+			40: [13, 2],
+			80: [27, 4],
+			100: [34, 4],
+		});
+		expect(Object.fromEntries(Object.entries(PRESENCE_DOTS_ALONE).map(([place, dot]) => [place, drawn(dot)]))).toEqual({
+			line: [8, NaN],
+			menu: [14, NaN],
+			pick: [27, NaN],
+		});
+	});
+
+	// #773: offline's dot is hollow, its ring of the second ink a quarter of the dot's colour across, rounded: 2 px round
+	// 8 or 9 px of colour, 3 round 10 or 12, 5 round a profile's 19; alone, with no ring of its own, a quarter of its width.
+	test("an offline dot's hollow ring is a quarter of its colour", () => {
+		const ring = (shadow: string) => Number(/^shadow-\[inset_0_0_0_(\d+)px_var\(--duvet-ink2\)\]$/.exec(shadow)?.[1]);
+		const colour = (dot: string) => {
+			const tag = { name: "span", attributes: { class: dot } };
+			return drawnWidth(tag) - 2 * (drawnBorder(tag) || 0);
+		};
+		const avatars = Object.keys(PRESENCE_DOTS)
+			.map(Number)
+			.filter((size): size is PresenceAvatar => size in PRESENCE_DOTS);
+		expect(avatars).toHaveLength(Object.keys(PRESENCE_HOLLOW).length);
+		for (const avatar of avatars) {
+			const quarter = Math.round(colour(PRESENCE_DOTS[avatar]) / 4);
+			expect({ avatar, ring: ring(PRESENCE_HOLLOW[avatar]) }).toEqual({ avatar, ring: quarter });
+		}
+		const places = Object.keys(PRESENCE_DOTS_ALONE).filter(
+			(place): place is keyof typeof PRESENCE_DOTS_ALONE => place in PRESENCE_DOTS_ALONE,
+		);
+		for (const place of places) {
+			const quarter = Math.round(colour(PRESENCE_DOTS_ALONE[place]) / 4);
+			expect({ place, ring: ring(PRESENCE_HOLLOW_ALONE[place]) }).toEqual({ place, ring: quarter });
+		}
 	});
 
 	test("a Space icon's corners are 27% of its size", () => {

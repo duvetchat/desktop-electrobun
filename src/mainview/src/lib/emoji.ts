@@ -5,7 +5,7 @@
 
 import type { MessageKey } from "$lib/i18n";
 
-const TWEMOJI_ASSETS = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets";
+export const TWEMOJI_ASSETS = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets";
 
 // Some non-standard ZWJ sequences (not in the Unicode RGI list) are stored
 // by Twemoji using their non-qualified form (FE0F stripped entirely).

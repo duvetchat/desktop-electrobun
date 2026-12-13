@@ -152,6 +152,31 @@ export function caretAt<N extends BoxTree<N>>(box: N, target: number): CaretPlac
 	return null;
 }
 
+/** An element's rectangle on screen, as a web view gives it (getBoundingClientRect), or the widths of its padding. */
+export interface Sides {
+	readonly left: number;
+	readonly top: number;
+	readonly right: number;
+	readonly bottom: number;
+}
+
+/**
+ * Where a press on the room round the box's text goes in it (#803): the field has no edge, so that room shows as the
+ * field's own, and a press there is one on the text. It goes to the point of the text's room (the box inside its
+ * padding) nearest the press, where a web view finds the place in the text nearest it, as for a press on the box: a
+ * line's start for a press left of the text, its end for one right of it, the first line shown for one over the box.
+ * A press under the box is past the text: null, for the text's end.
+ */
+export function pressedPoint(x: number, y: number, box: Sides, padding: Sides): { x: number; y: number } | null {
+	if (y >= box.bottom) return null;
+	// 1 px inside the text's room: on its very edge, a web view may find the padding round it instead of a line.
+	const inside = (at: number, from: number, to: number) => Math.max(from + 1, Math.min(at, to - 1));
+	return {
+		x: inside(x, box.left + padding.left, box.right - padding.right),
+		y: inside(y, box.top + padding.top, box.bottom - padding.bottom),
+	};
+}
+
 /**
  * The line breaks of the box's HTML, as the box shows them: a <br> each, and one more after a text that ends in a
  * line break, without which its last, empty line doesn't show and the caret has nowhere to be on it. rawOf doesn't

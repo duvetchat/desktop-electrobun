@@ -33,14 +33,17 @@
 		isConversationTab,
 		makeSplit,
 		makeLeaf,
+		splitTitle,
 		tabDescription,
 		tabFromDragData,
 		tabTitle,
+		type PaneTitle,
 	} from "$lib/pane";
 	import { getMessages, getMessagesAfter, getMessageById, ackRoom } from "$lib/api/messages";
 	import {
 		dividerPastWindow,
 		inWindow,
+		keepJump,
 		keepRoomJumps,
 		leaving,
 		loadedTo,
@@ -67,6 +70,7 @@
 	import { membersColumnOf } from "$lib/members";
 	import MessageSearch from "$lib/components/MessageSearch.svelte";
 	import PinnedMessages from "$lib/components/PinnedMessages.svelte";
+	import DragRegion from "$lib/components/DragRegion.svelte";
 	import {
 		AppWindow as AppWindowIcon,
 		Columns2 as ColumnsIcon,
@@ -110,6 +114,7 @@
 		focusedPaneId,
 		onFocus,
 		isActive = true,
+		title = null,
 	}: {
 		node: PaneNode;
 		onUpdate: (n: PaneNode) => void;
@@ -129,6 +134,9 @@
 		focusedPaneId: string | null;
 		onFocus: (id: string) => void;
 		isActive?: boolean;
+		/** While the tabs are hidden, the pane's bar is the window's title line at the top (#834): it drags the window,
+		 * and holds the line's corners it has (lib/pane.ts: splitTitle). */
+		title?: PaneTitle<Snippet>;
 	} = $props();
 
 	// ── Leaf: message loading ─────────────────────────────────────────────────
@@ -377,12 +385,25 @@
 		}
 	});
 
-	// A list cut back here or in another pane has older messages to load again.
+	// A list cut back here or in another pane has older messages to load again, and one cut below its reader (the
+	// window, #865) newer ones, which load below as a jump's pages do.
 	onMount(() =>
-		channelMessages.onTrim((room) => {
-			channelHasMore[room] = true;
+		channelMessages.onTrim((room, cut) => {
+			if (cut.older) channelHasMore[room] = true;
+			if (cut.newestKept) {
+				channelHasMoreBelow[room] = true;
+				channelLoadedBelowTo[room] = cut.newestKept;
+			}
 		}),
 	);
+
+	// The room's list keeps only the window its reader rests on (MessageList's, #865). A pane that shows the room next
+	// goes on from it (takeJump), rather than putting the newest page beside it, until this one's reaches the present.
+	function windowRoom(from: string | null, to: string | null) {
+		const room = heldRoom;
+		if (!room || !channelMessages.cut(room, from, to) || channelHasMoreBelow[room] !== true) return;
+		keepJump(room, { hasMore: channelHasMore[room] !== false, loadedBelowTo: channelLoadedBelowTo[room] ?? "" });
+	}
 
 	// A room read up to the newest message its list has from elsewhere (the space's Mark all as read moves its read
 	// position there) has nothing new after its unread divider: the divider goes, shown or kept from an earlier visit.
@@ -650,6 +671,8 @@
 	function startJump(channelId: string): number {
 		const jump = (channelJumps.get(channelId) ?? 0) + 1;
 		channelJumps.set(channelId, jump);
+		// Its pages take the list's place: what a window left for another pane goes.
+		keepJump(channelId, null);
 		const inFlight = belowRequests.get(channelId);
 		if (inFlight) {
 			belowRequests.delete(channelId);
@@ -695,8 +718,9 @@
 					[channelId]: [...existing, ...msgs.filter((m) => !existingIds.has(m.id))],
 				};
 			});
-			// Fewer than a full page: it reached the newest message.
+			// Fewer than a full page: it reached the newest message, and what a window left for another pane goes.
 			channelHasMoreBelow[channelId] = raw.length >= 100;
+			if (raw.length < 100) keepJump(channelId, null);
 		} catch (err) {
 			if (jump === (channelJumps.get(channelId) ?? 0)) belowFailedAt.set(channelId, Date.now());
 			console.error("Failed to load more below:", err);
@@ -1181,6 +1205,7 @@
 					onUpdate(node.b);
 				}}
 				{...childProps}
+				title={splitTitle(title, node.direction, "a")}
 			/>
 		</div>
 
@@ -1216,6 +1241,7 @@
 					onUpdate(node.a);
 				}}
 				{...childProps}
+				title={splitTitle(title, node.direction, "b")}
 			/>
 		</div>
 	</div>
@@ -1250,18 +1276,23 @@
 	>
 		<!-- The pane's header (S-11): the chat it shows, then the chat's actions and the pane's own. The open chats are
 		     the title bar's tabs (TitleStrip), or the sidebar's list. In a split, the pane that isn't focused fades its
-		     title. -->
-		<div class="border-duvet-line bg-duvet-bg flex h-[52px] min-w-0 shrink-0 items-center gap-2.5 border-b pr-2.5 pl-3">
+		     title. While the tabs are hidden, a bar at the window's top is the title line (#834): the room after its title
+		     drags the window, and it holds the line's corners it has, each with its own room from the edge. -->
+		<div
+			class="border-duvet-line bg-duvet-bg flex h-[52px] min-w-0 shrink-0 items-center gap-2.5 border-b {title?.end
+				? ''
+				: 'pr-2.5'} {title?.start ? '' : 'pl-3'}"
+		>
+			{@render title?.start?.()}
 			<!-- Its right-click has the pane's More, then the room's own items, or a group's (#753). It takes no focus on a
 			     press, which a dialog its menu opens would hand back to it as it closes. -->
 			<ContextMenu>
 				{#snippet target(props)}
 					<div
 						{...withoutFocus(props)}
-						class="flex min-w-0 flex-1 items-center gap-2.5 transition-opacity duration-150 motion-reduce:transition-none {onClose &&
-						!isFocused
-							? 'opacity-55'
-							: ''}"
+						class="flex min-w-0 items-center gap-2.5 transition-opacity duration-150 motion-reduce:transition-none {title
+							? ''
+							: 'flex-1'} {onClose && !isFocused ? 'opacity-55' : ''}"
 					>
 						{#if activeTab}
 							<span class="grid size-7 shrink-0 place-items-center">
@@ -1328,6 +1359,9 @@
 					{@render conversationMenu()}
 				{/if}
 			</ContextMenu>
+			{#if title}
+				<DragRegion class="h-full flex-1" />
+			{/if}
 
 			<!-- The active chat's actions -->
 			<div class="flex shrink-0 items-center gap-0.5">
@@ -1386,6 +1420,7 @@
 					</button>
 				{/if}
 			</div>
+			{@render title?.end?.()}
 		</div>
 
 		<!-- Content -->
@@ -1480,6 +1515,7 @@
 					unreadAfterMessageId={node.activeChannelId ? (channelUnreadAfter[node.activeChannelId] ?? null) : null}
 					onLoadMore={loadMoreMessages}
 					onLoadMoreBelow={loadMoreMessagesBelow}
+					onWindow={windowRoom}
 					onJumpToPresent={jumpToPresent}
 					onUnreadMark={(msgId) => {
 						const chId = node.kind === "leaf" ? node.activeChannelId : null;

@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { LoaderCircle as CircleNotchIcon } from "@lucide/svelte";
 	import PickerSearch from "$lib/components/PickerSearch.svelte";
-	import { GLASS, buttonClass } from "$lib/components/ui/recipes";
+	import { FLOATING_CARD, buttonClass } from "$lib/components/ui/recipes";
 	import { gifsUrl, parseGifs, type Gif } from "$lib/gifs";
 	import { t, type MessageKey } from "$lib/i18n";
 
@@ -80,11 +80,12 @@
 
 <!-- A named group: the popover that holds it is the dialog (the message box's, or a message's Add reaction). -->
 <div
-	class="{GLASS} text-duvet-ink flex h-[440px] max-h-[calc(100vh-20px)] w-[372px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-[20px]"
+	class="{FLOATING_CARD} text-duvet-ink flex h-[440px] max-h-[calc(100vh-20px)] w-[372px] max-w-[calc(100vw-20px)] flex-col overflow-hidden rounded-[20px]"
 	role="group"
 	aria-label={t("media_gif_picker")}
 >
-	<p class="text-duvet-ink shrink-0 px-4 pt-3.5 text-[13.5px] font-semibold">{t("media_gif_picker")}</p>
+	<!-- 1 px less padding above, inside the card's border, and 1 px more under it for the search field's 11 px margin -->
+	<p class="text-duvet-ink shrink-0 px-[15px] pt-[13px] pb-px text-[13.5px] font-semibold">{t("media_gif_picker")}</p>
 	<!-- KLIPY's attribution guidelines require "Search KLIPY" as the search box's placeholder: each language's
 	     media_gif_search names KLIPY. -->
 	<PickerSearch
@@ -96,7 +97,7 @@
 	/>
 
 	<div
-		class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-0.5 pb-2.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+		class="min-h-0 flex-1 overflow-y-auto px-[9px] pt-0.5 pb-[9px] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 	>
 		{#if loading && gifs.length === 0}
 			<div class="flex h-full items-center justify-center">

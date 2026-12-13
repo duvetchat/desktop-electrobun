@@ -147,9 +147,11 @@ describe("a bio", () => {
 });
 
 test("the profile card and the popover show the bio through it", () => {
-	for (const file of ["MemberProfileCard.svelte", "MemberProfilePopover.svelte"]) {
-		const source = component(file);
-		expect(source).toContain("<ProfileBio bio={member.bio} />");
-		expect(source).not.toContain("{member.bio}<");
-	}
+	expect(component("MemberProfileCard.svelte")).toContain("<ProfileBio bio={member.bio} />");
+	// The popover's at its frame's 11 px (#844).
+	expect(component("MemberProfilePopover.svelte")).toContain(
+		'<ProfileBio bio={member.bio} textSize="text-[11px] leading-[1.21]" />',
+	);
+	for (const file of ["MemberProfileCard.svelte", "MemberProfilePopover.svelte"])
+		expect(component(file)).not.toContain("{member.bio}<");
 });

@@ -506,11 +506,11 @@
 			</button>
 		{/snippet}
 		<div class="flex max-h-[min(70vh,560px)] flex-col">
-			<h2 class="text-duvet-ink shrink-0 px-4 pt-3.5 pb-2 font-serif text-[17px] leading-[1.2] font-medium">
+			<h2 class="text-duvet-ink shrink-0 px-[15px] pt-[13px] pb-2 font-serif text-[17px] leading-[1.2] font-medium">
 				{t("shell_call_history")}
 			</h2>
 			<!-- MOUNT POINT (Calls & media): the call history's list, as that workstream draws it. -->
-			<div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+			<div class="min-h-0 flex-1 overflow-y-auto px-[7px] pb-[7px]">
 				<CallHistory
 					onOpen={(link) => {
 						callsOpen = false;
@@ -667,11 +667,12 @@
 	</div>
 
 	<!-- The search field (S-04), which opens the quick switcher, right under the title line: Create took the New group
-	     button that stood over it to the title line (#771). -->
+	     button that stood over it to the title line (#771). Its hairline is a border inside its box, its fill within
+	     it and its padding 0.5 px less. -->
 	<div class="flex shrink-0 flex-col gap-2 px-2.5 pb-2">
 		<button
 			type="button"
-			class="bg-duvet-sb-field text-duvet-ink2 ring-duvet-sb-edge hover:text-duvet-ink flex h-8 w-full items-center gap-2 rounded-[10px] pr-1.5 pl-2.5 text-left text-[13px] ring-[0.5px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
+			class="bg-duvet-sb-field text-duvet-ink2 border-duvet-sb-edge hover:text-duvet-ink flex h-8 w-full items-center gap-2 rounded-[10px] border-[0.5px] bg-clip-padding pr-[5.5px] pl-[9.5px] text-left text-[13px] transition-colors duration-[120ms] motion-reduce:transition-none {rowFocus}"
 			onclick={onOpenSwitcher}
 			aria-haspopup="dialog"
 			aria-keyshortcuts={switcherKeys.startsWith("⌘") ? "Meta+K" : "Control+K"}
@@ -942,9 +943,10 @@
 	     profile row with the user's own controls. The profile row is the last, and stands beside the message box across
 	     the column's edge as its equal: the same line over it, the same room over and under it (Chat.svelte's bar:
 	     8 px over the field, and under it the 20 px of the strip that says who's typing, #769), and the same 48 px
-	     (ProfileRow.svelte's row, ChatInput.svelte's field). While the sidebar is hidden it stays mounted, unseen: its
-	     Settings still answers Settings' shortcut and the menu bar's Settings…. -->
-	<div class="flex shrink-0 flex-col gap-1 px-2.5 pt-2 pb-5 shadow-[0_-1px_0_var(--duvet-sb-edge)]">
+	     (ProfileRow.svelte's row, ChatInput.svelte's field). The line is its top border, pulled 1 px up over the rows
+	     (-mt-px) so the block keeps its room. While the sidebar is hidden it stays mounted, unseen: its Settings still
+	     answers Settings' shortcut and the menu bar's Settings…. -->
+	<div class="border-duvet-sb-edge -mt-px flex shrink-0 flex-col gap-1 border-t px-2.5 pt-2 pb-5">
 		<!-- MOUNT POINT (Calls & media): the playback bar of a voice note or an audio file. It draws nothing while
 		     nothing plays. -->
 		<VoiceNoteBar />

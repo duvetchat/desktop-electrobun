@@ -4,8 +4,10 @@
 </script>
 
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, type Snippet } from "svelte";
 	import { getApiError } from "$lib/api/api";
+	import type { PaneTitle } from "$lib/pane";
+	import DragRegion from "$lib/components/DragRegion.svelte";
 	import { get } from "svelte/store";
 	import {
 		currentUser,
@@ -56,6 +58,8 @@
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
 	import StatusDot from "$lib/components/StatusDot.svelte";
+	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
+	import type { CustomStatus } from "$lib/custom-status";
 	import ConversationView from "$lib/components/ConversationView.svelte";
 	import { buttonClass, cardIconButtonClass, countBadgeClass, FOCUS_RING } from "$lib/components/ui/recipes";
 	import { FRIEND_ROW_TRIGGER } from "$lib/components/people/recipes";
@@ -87,6 +91,7 @@
 		tab: activeTab = $bindable<FriendsTab>("friends"),
 		onOpenConversation,
 		onOpenMessage,
+		title = null,
 	}: {
 		activeConversationId?: string | null;
 		showGroupModal?: boolean;
@@ -99,6 +104,8 @@
 		onOpenConversation?: (conversationId: string) => void;
 		/** Opens a message the bar's search found, a room's in a pane, which this view would hide. */
 		onOpenMessage?: (link: MessageLink) => void;
+		/** While the tabs are hidden, the bar is the window's title line, with both its corners (#834), as a pane's. */
+		title?: PaneTitle<Snippet>;
 	} = $props();
 
 	function openConversation(id: string) {
@@ -427,7 +434,14 @@
 
 {#snippet tabular(text: string)}<span class="tabular-nums">{text}</span>{/snippet}
 
-{#snippet person(id: string, avatar: string | null, name: string, username: string, status?: MemberOnSidebar["status"])}
+{#snippet person(
+	id: string,
+	avatar: string | null,
+	name: string,
+	username: string,
+	custom: CustomStatus | null | undefined,
+	status?: MemberOnSidebar["status"],
+)}
 	<div class="relative shrink-0">
 		<UserAvatar src={getAvatarURL(id, avatar)} {name} size={40} />
 		{#if status}
@@ -435,7 +449,11 @@
 		{/if}
 	</div>
 	<div class="flex min-w-0 flex-1 flex-col leading-tight">
-		<span class="text-duvet-ink truncate text-sm font-bold">{name}</span>
+		<!-- Their custom status's emoji after their name (#845), as the friends' rows have it. -->
+		<span class="flex min-w-0 items-center gap-1 text-sm">
+			<span class="text-duvet-ink truncate font-bold">{name}</span>
+			<StatusEmoji status={custom} afterName />
+		</span>
 		<span class="text-duvet-ink2 truncate text-xs">@{username}</span>
 	</div>
 {/snippet}
@@ -473,7 +491,12 @@
 	{:else}
 		<!-- The bar, as a pane's header (S-11, S-34): the title with how many friends are online, the lists as a segmented
 		     control, the search everywhere, as the mobile app has on its home, and adding a friend. -->
-		<div class="border-duvet-line flex h-[52px] shrink-0 items-center gap-3 border-b pr-2.5 pl-3">
+		<div
+			class="border-duvet-line flex h-[52px] shrink-0 items-center gap-3 border-b {title?.end
+				? ''
+				: 'pr-2.5'} {title?.start ? '' : 'pl-3'}"
+		>
+			{@render title?.start?.()}
 			<div class="flex shrink-0 items-center gap-2.5">
 				<span
 					class="bg-duvet-secondary-fill text-duvet-accent-text grid size-7 shrink-0 place-items-center rounded-full"
@@ -516,7 +539,11 @@
 					</button>
 				{/each}
 			</div>
-			<span class="flex-1"></span>
+			{#if title}
+				<DragRegion class="h-full flex-1" />
+			{:else}
+				<span class="flex-1"></span>
+			{/if}
 			<MessageSearch everywhere onJump={onOpenMessage} />
 			<button
 				type="button"
@@ -527,6 +554,7 @@
 				<UserPlus class="size-4" />
 				{t("people_friends_add")}
 			</button>
+			{@render title?.end?.()}
 		</div>
 
 		<div class="flex-1 overflow-y-auto">
@@ -597,6 +625,7 @@
 														onOpenChange={(o) => (profileOpenFor = o ? friend.id : null)}
 														triggerClass={FRIEND_ROW_TRIGGER}
 														size="lg"
+														statusEmoji
 														statusClass="text-duvet-bg"
 													>
 														{#snippet subtitle()}
@@ -664,7 +693,13 @@
 												triggerClass={FRIEND_ROW_TRIGGER}
 											>
 												{#snippet children()}
-													{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
+													{@render person(
+														other.id,
+														other.avatar,
+														other.alias ?? other.username,
+														other.username,
+														req.user,
+													)}
 												{/snippet}
 											</MemberProfilePopover>
 											{#if !Number.isNaN(Date.parse(req.created_at))}
@@ -707,7 +742,7 @@
 											data-friend-row="sent:{req.id}"
 											class="rounded-card bg-duvet-card shadow-duvet-raised flex items-center gap-3 p-3"
 										>
-											{@render person(other.id, other.avatar, other.alias ?? other.username, other.username)}
+											{@render person(other.id, other.avatar, other.alias ?? other.username, other.username, req.user)}
 											<span class="text-duvet-ink2 flex items-center gap-1.5 text-xs"
 												><Clock class="size-3.5" />{t("people_sent_waiting")}</span
 											>
