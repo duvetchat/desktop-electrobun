@@ -3,8 +3,9 @@
 // privacy lets it, and each connection's activity shows as an IPC app's does (IpcActivities). With Discord running, it
 // takes the next free pipe: each connection is relayed to it byte for byte and its activity copied, so both show it.
 // Without Discord, Duvet answers as Discord would, and once Discord comes up it ends those connections, so their games
-// reconnect through the relay. An activity comes without a name: it's its application's, which Discord's public API
-// gives by client_id, with the IDs of its images.
+// reconnect through the relay: Duvet then sends Discord the activity each one had, which its game may not send again
+// (#609). An activity comes without a name: it's its application's, which Discord's public API gives by client_id, with
+// the IDs of its images.
 import { rmSync } from "node:fs";
 import type { Socket, SocketHandler, UnixSocketListener } from "bun";
 import { fitActivity, type ActivityPayload } from "./activities";
@@ -220,7 +221,8 @@ export const HANDSHAKE_MS = 10_000;
 // answers from what it kept.
 const APP_RETRY_MS = RETRY_APP_MS + 1_000;
 // How long the activity of a connection Duvet ended (Discord came up, or Discord's side ended) waits for the game's
-// next connection, which a game that sends its activity only when it changes, as osu! does, doesn't send again.
+// next connection, which a game that sends its activity only when it changes, as osu! does, doesn't send again: Duvet
+// shows it from then on, and sends it to Discord (GameLink.sendAgain).
 const CARRY_MS = 60_000;
 // How long a connection to one of Discord's pipes may take to open.
 const CONNECT_MS = 1_000;
@@ -261,8 +263,9 @@ export class DiscordPipe {
 	readonly log: (line: string) => void;
 	private readonly links = new Set<GameLink>();
 	private readonly answered = new Set<GameLink>();
-	// The activities of the connections Duvet ended, by application, for each game's next connection (carry).
-	private readonly carried = new Map<string, { activity: Record<string, unknown>; until: number }>();
+	// The activities of the connections Duvet ended, by application, for each game's next connection (carry): each as
+	// its SET_ACTIVITY's arguments, and whether Discord is to be sent it.
+	private readonly carried = new Map<string, Carried & { until: number }>();
 	// The connections Bun has open on the pipe, until each one's close: one still open keeps the pipe's name.
 	private readonly sockets = new Set<Socket<GameLink>>();
 	private released: Promise<void> = Promise.resolve();
@@ -409,17 +412,17 @@ export class DiscordPipe {
 	}
 
 	/** The last activity of a connection Duvet ended, for the game's next connection with clientId, CARRY_MS at most. */
-	carry(clientId: string, activity: Record<string, unknown>) {
+	carry(clientId: string, activity: Carried) {
 		const now = performance.now();
 		for (const [id, kept] of this.carried) if (kept.until <= now) this.carried.delete(id);
-		this.carried.set(clientId, { activity, until: now + CARRY_MS });
+		this.carried.set(clientId, { ...activity, until: now + CARRY_MS });
 	}
 
 	/** The activity carried for clientId's new connection, once: null when there's none, or it's too old. */
-	takeCarried(clientId: string): Record<string, unknown> | null {
+	takeCarried(clientId: string): Carried | null {
 		const kept = this.carried.get(clientId);
 		this.carried.delete(clientId);
-		return kept && kept.until > performance.now() ? kept.activity : null;
+		return kept && kept.until > performance.now() ? kept : null;
 	}
 
 	private async lookForDiscord() {
@@ -443,6 +446,20 @@ export class DiscordPipe {
 	}
 }
 
+/** An activity on its way to its game's next connection. */
+interface Carried {
+	/** Its SET_ACTIVITY's arguments as the game sent them: its pid and its activity. */
+	args: Record<string, unknown>;
+	/** Whether Discord is sent it: not one Discord didn't take from Duvet before. */
+	forDiscord: boolean;
+}
+
+// What a peer said, for the log: a number, or a string's start with nothing but printable ASCII.
+function printable(said: unknown): string {
+	if (typeof said === "number") return String(said);
+	return typeof said === "string" ? said.slice(0, 200).replace(/[^\x20-\x7e]/g, "?") : "?";
+}
+
 /** One game's connection to Duvet's pipe: relayed to Discord's, or answered here when Discord doesn't run. */
 class GameLink {
 	closed = false;
@@ -453,14 +470,24 @@ class GameLink {
 	private readonly frames = new FrameReader();
 	private clientId: string | null = null;
 	private activityChanges = 0;
-	// The game's last activity as it sent it, to look up again or carry to its next connection.
+	// The arguments of the game's last SET_ACTIVITY as it sent them, its pid and its activity: to look up again, or to
+	// carry to its next connection. null when it has no activity.
 	private lastActivity: Record<string, unknown> | null = null;
+	// The arguments carried to this connection, until Discord is sent them or the game sends its own (sendAgain).
+	private again: Record<string, unknown> | null = null;
+	// The arguments Discord was sent by Duvet and hasn't taken: it answered nothing yet, refused them, or ended the
+	// connection, perhaps over them. They're carried on for Duvet to show, and not for Discord, which a game's every
+	// connection would send them to, and end over them, otherwise.
+	private untaken: Record<string, unknown> | null = null;
+	// Discord's bytes while its answer to the frame Duvet sent it is awaited: that answer isn't the game's.
+	private ownAnswer: AnswerFilter | null = null;
 	private appRetry: ReturnType<typeof setTimeout> | undefined;
 	private discord: Socket | null = null;
 	private toDiscord: Outbox | null = null;
 	// What Discord sent the game: read to know whether Duvet can answer it once Discord's side ends.
 	private readonly discordFrames = new FrameReader();
 	private discordSpoke = false;
+	private discordReady = false;
 	private discordUnclear = false;
 	private readonly toGame: Outbox;
 	private readonly handshakeTimer: ReturnType<typeof setTimeout>;
@@ -508,11 +535,13 @@ class GameLink {
 			if (this.closed) return;
 			this.handle(frame);
 		}
+		this.sendAgain();
 	}
 
 	fromDiscord(socket: Socket, chunk: Uint8Array) {
 		if (socket !== this.discord || this.closed) return;
-		this.toGame.send(chunk);
+		const forGame = this.ownAnswer ? this.withoutOwnAnswer(this.ownAnswer, chunk) : chunk;
+		if (forGame.length) this.toGame.send(forGame);
 		if (this.discordUnclear) return;
 		const frames = this.discordFrames.push(chunk);
 		// One too long to follow, or Discord's own close of the connection: the game isn't Duvet's to answer then.
@@ -520,7 +549,50 @@ class GameLink {
 		for (const frame of frames ?? []) {
 			this.discordSpoke = true;
 			if (frame.op === Op.Close) this.discordUnclear = true;
+			else if (frame.op === Op.Frame && isObject(frame.message) && frame.message.evt === "READY")
+				this.discordReady = true;
 		}
+		this.sendAgain();
+	}
+
+	/** Sends Discord the activity carried to this connection, which the game may not send again (#609): as the game
+	 * sent it, with its pid, under a nonce of Duvet's own, whose answer is kept from the game. Once Discord said READY,
+	 * and between two frames each way, so that neither side's bytes are cut; never once the game sent an activity
+	 * itself, which is newer. */
+	private sendAgain() {
+		if (!this.again || !this.toDiscord || this.closed || !this.discordReady || this.discordUnclear) return;
+		if (this.frames.pending || this.discordFrames.pending) return;
+		const nonce = `duvet-${crypto.randomUUID()}`;
+		const args = this.again;
+		const frame = encodeFrame(Op.Frame, { cmd: "SET_ACTIVITY", args, nonce });
+		this.again = null;
+		// Written out again, with Duvet's nonce, it may be longer than the game's frame was: no frame goes over the most
+		// a game's own may have.
+		if (frame.length > 8 + MAX_FRAME_BYTES) {
+			return this.pipe.log(`#${this.id} (${this.clientId}): its last activity is too long to send Discord again`);
+		}
+		this.toDiscord.send(frame);
+		this.untaken = args;
+		this.ownAnswer = new AnswerFilter(nonce);
+		this.pipe.log(`#${this.id} (${this.clientId}): sent Discord the activity its last connection had`);
+	}
+
+	// chunk of Discord's without its answer to Duvet's frame. Once that came, Discord's bytes go as they come again.
+	private withoutOwnAnswer(filter: AnswerFilter, chunk: Uint8Array): Uint8Array {
+		const forGame = filter.push(chunk);
+		if (!filter.done) return forGame;
+		this.ownAnswer = null;
+		// No answer when the filter gave up on a frame too long to follow.
+		if (!isObject(filter.answer)) return forGame;
+		const { evt, data } = filter.answer;
+		if (evt !== "ERROR") {
+			this.untaken = null;
+			return forGame;
+		}
+		const { code, message } = isObject(data) ? data : ({} as Record<string, unknown>);
+		const why = `${printable(code)} ${printable(message)}`;
+		this.pipe.log(`#${this.id} (${this.clientId}): Discord refused the activity sent again: ${why}`);
+		return forGame;
 	}
 
 	drainGame() {
@@ -541,6 +613,8 @@ class GameLink {
 		}
 		this.discord = null;
 		this.toDiscord = null;
+		this.again = null;
+		this.ownAnswer = null;
 		this.mode = "answered";
 		this.pipe.answeredHere(this);
 		this.pipe.log(`#${this.id} (${this.clientId}): Discord ended its side, so it's answered here from now on`);
@@ -553,7 +627,10 @@ class GameLink {
 		clearTimeout(this.handshakeTimer);
 		clearTimeout(this.appRetry);
 		this.pipe.forget(this);
-		if (carry && this.clientId && this.lastActivity) this.pipe.carry(this.clientId, this.lastActivity);
+		if (carry && this.clientId && this.lastActivity) {
+			const forDiscord = this.lastActivity !== this.untaken;
+			this.pipe.carry(this.clientId, { args: this.lastActivity, forDiscord });
+		}
 		if (this.activityChanges) this.pipe.activities.clear(this);
 		if (why) this.pipe.log(`#${this.id} (${this.clientId ?? "before its handshake"}) closed: ${why}`);
 		this.game.end();
@@ -576,12 +653,20 @@ class GameLink {
 			// Its name and images, ahead of its first activity.
 			void this.pipe.apps.lookup(this.clientId);
 			if (this.mode === "answered") this.send(Op.Frame, READY);
-			// The activity its last connection had, when Duvet ended that one: the game may not send it again.
+			// The activity its last connection had, when Duvet ended that one: the game may not send it again, so Duvet
+			// shows it, and sends it to Discord when this connection goes through it.
 			const carried = this.pipe.takeCarried(this.clientId);
-			if (carried) this.copyActivity(this.clientId, { activity: carried });
+			if (!carried) return;
+			this.copyActivity(this.clientId, carried.args);
+			if (!carried.forDiscord) this.untaken = carried.args;
+			else if (this.mode === "relayed") this.again = carried.args;
 			return;
 		}
-		if (op === Op.Frame && this.clientId && body.cmd === "SET_ACTIVITY") this.copyActivity(this.clientId, body.args);
+		if (op === Op.Frame && this.clientId && body.cmd === "SET_ACTIVITY") {
+			// The game's own, which Discord has from it: the one carried is older.
+			this.again = null;
+			this.copyActivity(this.clientId, body.args);
+		}
 		if (this.mode === "answered") this.answer(op, message, body);
 	}
 
@@ -605,7 +690,7 @@ class GameLink {
 		const change = ++this.activityChanges;
 		clearTimeout(this.appRetry);
 		const activity = isObject(args) ? args.activity : undefined;
-		this.lastActivity = isObject(activity) ? activity : null;
+		this.lastActivity = isObject(args) && isObject(activity) ? args : null;
 		if (!isObject(activity)) return this.pipe.activities.clear(this);
 		this.pipe.apps.lookup(clientId).then(
 			(app) => {
@@ -615,7 +700,7 @@ class GameLink {
 				// Looked up again later when its application wasn't named or its images weren't listed: the game may
 				// never send it again.
 				if (!app?.assets) {
-					this.appRetry = setTimeout(() => this.copyActivity(clientId, { activity }), this.pipe.appRetryMs);
+					this.appRetry = setTimeout(() => this.copyActivity(clientId, args), this.pipe.appRetryMs);
 				}
 			},
 			(err: unknown) => this.pipe.log(`#${this.id} (${clientId}): its application wasn't looked up: ${err}`),
@@ -624,6 +709,61 @@ class GameLink {
 
 	private send(op: number, payload: unknown) {
 		this.toGame.send(encodeFrame(op, payload));
+	}
+}
+
+/** Discord's bytes on their way to a game while Discord's answer to a frame of Duvet's own, by its nonce, is awaited:
+ * whole frames only, and not that one, which the game never asked for. Once it came, or a frame is over
+ * MAX_FRAME_BYTES, too long to follow, the bytes go as they come. It starts between two of Discord's frames. */
+export class AnswerFilter {
+	/** Whether the bytes go as they come from now on: nothing is held then. */
+	done = false;
+	/** Discord's answer, once it came. */
+	answer: unknown;
+	// Part of a frame, at most 8 + MAX_FRAME_BYTES of it.
+	private held = new Uint8Array(0);
+	private readonly decoder = new TextDecoder();
+
+	constructor(private readonly nonce: string) {}
+
+	/** The bytes for the game that chunk completes: those held before it go first. */
+	push(chunk: Uint8Array): Uint8Array {
+		if (this.done) return chunk;
+		const all = new Uint8Array(this.held.length + chunk.length);
+		all.set(this.held);
+		all.set(chunk, this.held.length);
+		let at = 0;
+		while (all.length - at >= 8) {
+			const length = new DataView(all.buffer, at + 4, 4).getUint32(0, true);
+			if (length > MAX_FRAME_BYTES) return this.finish(all);
+			const end = at + 8 + length;
+			if (end > all.length) break;
+			if (this.isAnswer(all.subarray(at, end))) {
+				all.copyWithin(at, end);
+				return this.finish(all.subarray(0, all.length - (end - at)));
+			}
+			at = end;
+		}
+		this.held = all.slice(at);
+		return all.subarray(0, at);
+	}
+
+	private finish(rest: Uint8Array): Uint8Array {
+		this.done = true;
+		this.held = new Uint8Array(0);
+		return rest;
+	}
+
+	private isAnswer(frame: Uint8Array): boolean {
+		if (new DataView(frame.buffer, frame.byteOffset, 4).getUint32(0, true) !== Op.Frame) return false;
+		try {
+			const message: unknown = JSON.parse(this.decoder.decode(frame.subarray(8)));
+			if (!isObject(message) || message.nonce !== this.nonce) return false;
+			this.answer = message;
+			return true;
+		} catch {
+			return false;
+		}
 	}
 }
 
