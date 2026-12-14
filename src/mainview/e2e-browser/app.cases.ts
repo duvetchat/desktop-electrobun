@@ -55,10 +55,13 @@ interface Person {
 	headers: Record<string, string>;
 }
 
-/** A field of a JSON answer that has to be text: what it holds, or a failure naming it. */
-function textOf(value: unknown, name: string): string {
-	const field: unknown = typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
-	if (typeof field !== "string") throw new Error(`the API's answer has no ${name}: ${JSON.stringify(value)}`);
+/** A field of a JSON answer that has to be text, by its path: what it holds, or a failure naming it. */
+function textOf(value: unknown, ...path: string[]): string {
+	const field = path.reduce<unknown>(
+		(at, name) => (typeof at === "object" && at !== null ? Reflect.get(at, name) : undefined),
+		value,
+	);
+	if (typeof field !== "string") throw new Error(`the API's answer has no ${path.join(".")}: ${JSON.stringify(value)}`);
 	return field;
 }
 
@@ -559,6 +562,100 @@ const cases: Case[] = [
 				},
 				id,
 			);
+		},
+	},
+	{
+		name: "a page hidden while messages came goes to their line as it shows again, with what's under it",
+		async run() {
+			const chat = conversation();
+			running = chat.stack;
+			const { stack, leading, first, second } = chat;
+			// In a room, whose messages cost their reader no request: this many at once in a DM pass the API's limits.
+			const name = unique("Hidden");
+			const made = await asked(stack, second, "POST", "/api/spaces", { name });
+			const [space, room] = [textOf(made, "space", "id"), textOf(made, "text_room", "id")];
+			const invite = await asked(stack, second, "POST", `/api/spaces/${space}/rooms/${room}/invites`);
+			await asked(stack, first, "POST", `/api/invites/${textOf(invite, "code")}/join`);
+			const post = (content: string) =>
+				asked(stack, second, "POST", `/api/rooms/${room}/messages`, { content, type: 0 });
+			const before = unique("before the page hides");
+			await post(before);
+			await until(
+				leading,
+				"the room",
+				(title: string, text: string) => {
+					if ([...document.querySelectorAll("[data-message-id]")].some((row) => row.textContent?.includes(text)))
+						return true;
+					const rows = [...document.querySelectorAll('[role="treeitem"]')];
+					const row = rows.find((one) => one.textContent?.includes(title));
+					row?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+					return false;
+				},
+				name,
+				before,
+			);
+			const acks = () => stack.forwarded().filter(({ path }) => path === `/api/rooms/${room}/ack`).length;
+			// Longer than a list waits at rest before it keeps only its window.
+			const rested = () => Bun.sleep(2_000);
+			await rested();
+			const read = acks();
+			assert.ok(read > 0, "the room is read before its page hides");
+			// Hidden as another tab over it makes it: the app hears of it, and no frame is drawn until it shows again.
+			await leading.run(() => {
+				const draw = window.requestAnimationFrame.bind(window);
+				let drawn = () => {};
+				const shown = new Promise<void>((resolve) => (drawn = resolve));
+				window.requestAnimationFrame = (frame) => {
+					void shown.then(() => draw(frame));
+					return 0;
+				};
+				const tell = (state: string) => {
+					Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+					document.hasFocus = () => state === "visible";
+					document.dispatchEvent(new Event("visibilitychange"));
+				};
+				tell("hidden");
+				Reflect.set(window, "__show", () => {
+					window.requestAnimationFrame = draw;
+					tell("visible");
+					drawn();
+				});
+			});
+			// More than the view and the 25 messages above it that a list at its bottom keeps, in rows of several lines.
+			const came: string[] = [];
+			for (let n = 1; n <= 36; n++) {
+				came.push(unique(`while the page is hidden, ${n}:`));
+				await post(`${came.at(-1)}${"\na line more".repeat(4)}`);
+			}
+			await shownOnce(leading, came.at(-1) ?? "", "the first browser");
+			await rested();
+			await leading.run(() => {
+				const show: unknown = Reflect.get(window, "__show");
+				if (typeof show === "function") show();
+			});
+			await rested();
+			const back = await leading.run((texts: string[]) => {
+				const line = document.querySelector<HTMLElement>("[data-unread-divider]");
+				const rows = [...document.querySelectorAll<HTMLElement>("[data-message-id]")];
+				let list = rows[0]?.parentElement ?? null;
+				while (list && getComputedStyle(list).overflowY !== "auto") list = list.parentElement;
+				const view = list?.getBoundingClientRect();
+				const inView = (el: Element | null | undefined) => {
+					const at = el?.getBoundingClientRect();
+					return !!at && !!view && at.top >= view.top && at.bottom <= view.bottom;
+				};
+				return {
+					line: inView(line),
+					first: inView(rows.find((row) => row.textContent?.includes(texts[0] ?? ""))),
+					held: texts.filter((text) => rows.some((row) => row.textContent?.includes(text))),
+				};
+			}, came);
+			assert.ok(back.line && back.first, `the line and the first message that came, in view: ${JSON.stringify(back)}`);
+			assert.deepEqual(back.held, came.slice(0, back.held.length), "what the list holds from the line on");
+			assert.ok(back.held.length > 25, `the list holds ${back.held.length} of what came, under its line`);
+			assert.equal(acks(), read, "nothing that came counts as read yet");
+			// Back to the DM, for the cases after.
+			await openChat(leading, second.username);
 		},
 	},
 	{
