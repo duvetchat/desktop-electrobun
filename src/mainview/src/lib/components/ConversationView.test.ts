@@ -87,6 +87,16 @@ test("a conversation the user is no longer in acks nothing as its view goes, and
 	);
 });
 
+// #890: an effect that read the conversation's ID off its object, another at each message, presence and profile, opened
+// it again each time, and the engine asked the API for its members' identities twice an opening.
+test("a conversation's group is opened once a view, and each conversation has a view of its own", () => {
+	const view = source("ConversationView.svelte");
+	expect(view).toMatch(/onMount\(\(\) => \{\s*openConversation\(conversation\.id\)/);
+	expect(view.match(/\bopenConversation\(/g)).toHaveLength(1);
+	expect(source("PaneView.svelte")).toMatch(/\{#key activeConversation\.id\}\s*<ConversationView/);
+	expect(source("FriendsView.svelte")).toMatch(/\{#key activeConversationId\}\s*<ConversationView/);
+});
+
 test("a conversation shown again shows the list a view of this gateway session left, as it is, with no page asked for", () => {
 	const view = source("ConversationView.svelte");
 	expect(view).toContain("const session = listSession();");
@@ -272,7 +282,7 @@ test("a changed key's notice shows in each conversation with that person, and a 
 test("a DM with a verified contact wears its mark", () => {
 	const view = source("ConversationView.svelte");
 	expect(view).toMatch(/\{#if dmPartner && encryption\.contacts\.verified\[dmPartner\]\}\s*<VerifiedMark\b/);
-	expect(view).toMatch(/openConversation\(convId\)/);
+	expect(view).toMatch(/openConversation\(conversation\.id\)/);
 });
 
 // T-M1: an edit the engine refuses (its group holds someone the conversation doesn't show, or it can't be made now) is
