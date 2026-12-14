@@ -49,6 +49,7 @@
 		jumpToMessageRequest,
 		pinsPanelRequest,
 		gatewaySpaces,
+		pageShown,
 		pageVisible,
 		conversations,
 		dropEphemeral,
@@ -554,6 +555,8 @@
 	function mustStay(row: HTMLElement) {
 		const keyed = focusedMessageId === row.dataset.messageId && row.contains(document.activeElement);
 		if (keyed || row.querySelector("iframe")) return true;
+		// The last message read while the page is hidden: the list goes to the line after it as the page shows again.
+		if (!get(pageShown) && row.dataset.messageId === unreadAfterMessageId) return true;
 		return [...row.querySelectorAll<HTMLMediaElement>("video, audio")].some((media) => !media.paused);
 	}
 
@@ -1169,24 +1172,16 @@
 		return () => observer.disconnect();
 	});
 
-	// A divider placed later in the visit (new messages while the window was away) is scrolled to once, when the
-	// list was at its bottom. Not while the user reads further up: there it only shows, rather than move them.
+	// A divider placed later in the visit (new messages while the window was away) is gone to once, when the list was at
+	// its bottom, as a visit that opens on it is placed: nothing counts as read, and the window waits, until the list is
+	// there. Not while the user reads further up: there it only shows, rather than move them. Nor while the page is
+	// hidden, which draws no frame to go there in: the list goes as it shows again.
 	$effect(() => {
 		const id = unreadAfterMessageId;
-		const idx = unreadDividerIdx;
-		const chId = channelId;
-		if (placedFor !== chId || !id || !idx || scrolledUnreadIds.has(id) || !wasAtBottom) return;
-		scrolledUnreadIds.add(id);
-		void tick().then(() => {
-			requestAnimationFrame(() => {
-				requestAnimationFrame(() => {
-					if (gone || channelId !== chId || !scrollEl) return;
-					const target =
-						scrollEl.querySelector(`[data-message-id="${id}"]`) ?? scrollEl.querySelector("[data-unread-divider]");
-					target?.scrollIntoView({ behavior: "instant", block: "start" });
-				});
-			});
-		});
+		if (!$pageShown || placedFor !== channelId || !id || !unreadDividerIdx) return;
+		if (scrolledUnreadIds.has(id) || !wasAtBottom) return;
+		startVisit();
+		placeVisit();
 	});
 
 	// ── Auto-scroll / unread divider when new messages arrive ──────────────────
@@ -1209,6 +1204,9 @@
 		const arrived = arrival(prevEnd, end);
 		const readUpTo = isConversation ? get(lastReadConvs)?.[channelId] : undefined;
 		const action = arrived && arrivalAction(arrived, $currentUser?.id, wasAtBottom && visible, newerBelow, readUpTo);
+		// What comes to a reader at the bottom without taking them down to it, as while the window is away, is what they
+		// go on to.
+		if (arrived && wasAtBottom && !newerBelow && action !== "bottom") heading = "down";
 		if (action === "bottom") {
 			// A message this window sends, or any while the user is at the bottom and looking.
 			tick().then(() => {

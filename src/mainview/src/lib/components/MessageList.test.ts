@@ -831,11 +831,41 @@ describe("the window its reader rests on", () => {
 		);
 	});
 
+	// #884: what came below a reader at the bottom while the window was away went from the list, as their way stayed up.
+	test("what comes to a reader at the bottom without taking them down to it turns them down", () => {
+		expect(list).toMatch(
+			/const action = arrived && arrivalAction\(.*\);\s*(\/\/ .*\s*)+if \(arrived && wasAtBottom && !newerBelow && action !== "bottom"\) heading = "down";/,
+		);
+	});
+
 	test("never lets a message being sent or a bot's ephemeral message end it, and keeps the reader's place", () => {
 		expect(rest).toContain("sortedMessages.flatMap((m) => (m.id === m.nonce || isEphemeral(m) ? [] : [m.id]))");
 		expect(rest).toMatch(/onWindow\(ends\.from, ends\.to\);/);
 		expect(rest).toMatch(
 			/const moved = anchor\.getBoundingClientRect\(\)\.top - top;\s*if \(moved\) scrollEl\.scrollTop \+= moved;/,
 		);
+	});
+});
+
+// #885: a page hidden while messages came showed again with no divider. The list went to it a frame after the page showed,
+// and the chat was acked before that frame; and the window (#865) had let go of the message before the divider.
+describe("a divider placed later in the visit", () => {
+	const list = source("MessageList.svelte");
+	const later = list.slice(
+		list.indexOf("// A divider placed later in the visit"),
+		list.indexOf("// ── Auto-scroll / unread divider when new messages arrive"),
+	);
+
+	test("is gone to as a visit opens, nothing counting as read until then, and only on a page that shows", () => {
+		expect(later).toContain("if (!$pageShown || placedFor !== channelId || !id || !unreadDividerIdx) return;");
+		expect(later).toContain("if (scrolledUnreadIds.has(id) || !wasAtBottom) return;");
+		expect(later).toMatch(/startVisit\(\);\s*placeVisit\(\);/);
+		// The acks wait for isAtBottom.
+		expect(list).toMatch(/function startVisit\(\) \{[^}]*isAtBottom = false;/);
+	});
+
+	test("finds the message before it still in the list, however many came while the page was hidden", () => {
+		const stays = list.slice(list.indexOf("function mustStay("), list.indexOf("// Once the reader rests"));
+		expect(stays).toContain("if (!get(pageShown) && row.dataset.messageId === unreadAfterMessageId) return true;");
 	});
 });

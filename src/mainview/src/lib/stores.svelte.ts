@@ -440,8 +440,11 @@ export const activeTextRoomId = writable<string | null>(null);
 export const pageVisible = writable<boolean>(
 	typeof document !== "undefined" ? document.visibilityState === "visible" && document.hasFocus() : true,
 );
+// Whether the page shows, focused or not: a hidden one (its window minimized, another tab over it) draws no frame.
+export const pageShown = writable<boolean>(typeof document === "undefined" || document.visibilityState === "visible");
 if (typeof document !== "undefined") {
 	function updatePageVisible() {
+		pageShown.set(document.visibilityState === "visible");
 		pageVisible.set(document.visibilityState === "visible" && document.hasFocus());
 	}
 	document.addEventListener("visibilitychange", updatePageVisible);
