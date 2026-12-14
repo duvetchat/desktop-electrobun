@@ -227,14 +227,12 @@
 	const hasOngoingCall = $derived($conversationsWithCalls.has(conversation.id));
 
 	// Its encrypted group (PLAN-E2E-CLIENTES.md, «Entrar a un grupo»): it goes on as the view opens, made here where this
-	// user may; what the conversation says of it shows over its message box.
-	$effect(() => {
-		const convId = conversation.id;
-		untrack(() => {
-			openConversation(convId).catch((error: unknown) =>
-				console.error("[e2e] The conversation's group didn't open:", error),
-			);
-		});
+	// user may; what the conversation says of it shows over its message box. Once a view, as each opening asks the API for
+	// the members' identities, and the conversation's object is another at each message, presence and profile (#890).
+	onMount(() => {
+		openConversation(conversation.id).catch((error: unknown) =>
+			console.error("[e2e] The conversation's group didn't open:", error),
+		);
 	});
 	const groupState = $derived(encryption.conversations[conversation.id] ?? null);
 	// Where this app can't open encrypted conversations (a platform or a browser without the core, a client too old), its
