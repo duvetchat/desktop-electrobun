@@ -501,7 +501,7 @@
 
 		if (hasMoreMessagesBelow) checkBelow();
 		if (barTop !== null && scrollEl.scrollTop !== barTop) {
-			heading = scrollEl.scrollTop < barTop ? "up" : "down";
+			head(scrollEl.scrollTop < barTop ? "up" : "down");
 			barTop = scrollEl.scrollTop;
 		}
 		restSoon();
@@ -517,19 +517,25 @@
 	let barTop: number | null = null;
 	let restTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// Up the list, the reader takes it from its divider too, where it's kept no more (keepAtLine).
+	function head(to: Heading) {
+		heading = to;
+		if (to === "up") atLine = false;
+	}
 	function headWheel(e: WheelEvent) {
-		if (e.deltaY !== 0) heading = e.deltaY < 0 ? "up" : "down";
+		if (e.deltaY !== 0) head(e.deltaY < 0 ? "up" : "down");
 	}
 	function headKey(e: KeyboardEvent) {
 		// Not the caret's keys in an edit's box.
 		if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
-		heading = keyHeading(e.key, e.shiftKey) ?? heading;
+		const to = keyHeading(e.key, e.shiftKey);
+		if (to) head(to);
 	}
 	function headTouch(e: TouchEvent) {
 		const y = e.touches[0]?.clientY;
 		if (y === undefined) return;
 		// A finger going down the screen takes the list up, to older messages.
-		if (touchY !== null && y !== touchY) heading = y > touchY ? "up" : "down";
+		if (touchY !== null && y !== touchY) head(y > touchY ? "up" : "down");
 		touchY = y;
 	}
 	onMount(() => {
@@ -1020,6 +1026,9 @@
 	// The dividers this visit has scrolled to: one placed later in it (new messages while away from the
 	// bottom) is scrolled to once.
 	let scrolledUnreadIds = new Set<string>();
+	// The list went to a divider placed later in the visit with the window away, and all under it fits: it goes back there as
+	// more comes (keepAtLine).
+	let atLine = false;
 	// Whether the list is on screen, as its size last said (the friends view hides it).
 	let listShown = false;
 
@@ -1052,6 +1061,7 @@
 		scrolledUnreadIds = new Set();
 		scrollUnlocked = false;
 		isAtBottom = false;
+		atLine = false;
 	}
 
 	function placeVisit() {
@@ -1091,6 +1101,7 @@
 						if (gone || channelId !== chId || !scrollEl) return;
 						isAtBottom = scrollEl.scrollTop >= -50;
 						wasAtBottom = isAtBottom;
+						atLine &&= isAtBottom;
 						scrollUnlocked = true;
 						// Placed at its bottom, the reader can only go up; at the unread divider, a jump or a place kept, they
 						// read on down.
@@ -1175,14 +1186,43 @@
 	// A divider placed later in the visit (new messages while the window was away) is gone to once, when the list was at
 	// its bottom, as a visit that opens on it is placed: nothing counts as read, and the window waits, until the list is
 	// there. Not while the user reads further up: there it only shows, rather than move them. Nor while the page is
-	// hidden, which draws no frame to go there in: the list goes as it shows again.
+	// hidden, which draws no frame to go there in: the list goes as it shows again. With the window away, the list then
+	// stays at the divider as more comes (keepAtLine).
 	$effect(() => {
 		const id = unreadAfterMessageId;
 		if (!$pageShown || placedFor !== channelId || !id || !unreadDividerIdx) return;
 		if (scrolledUnreadIds.has(id) || !wasAtBottom) return;
 		startVisit();
 		placeVisit();
+		atLine = !get(pageVisible);
 	});
+
+	// A list kept at its divider goes back to it as its rows grow (a message that comes, an embed's card, a picture
+	// loading, an edit), and once more as the window is back, as a visit that opens on it would: all that fits under the
+	// divider shows, and what no longer fits waits below it, unread. At its very bottom the browser follows what comes,
+	// past the divider. Not once its reader takes it up the list (head).
+	function keepAtLine() {
+		const chId = channelId;
+		void tick().then(() => {
+			if (gone || channelId !== chId || !scrollEl || !atLine) return;
+			const id = unreadAfterMessageId;
+			const target =
+				(id ? scrollEl.querySelector(`[data-message-id="${id}"]`) : null) ??
+				scrollEl.querySelector("[data-unread-divider]");
+			target?.scrollIntoView({ behavior: "instant", block: "start" });
+			isAtBottom = scrollEl.scrollTop >= -50;
+			wasAtBottom = isAtBottom;
+			atLine = isAtBottom && !get(pageVisible);
+		});
+	}
+
+	function keptAtLine(rows: HTMLElement) {
+		const observer = new ResizeObserver(() => {
+			if (atLine) keepAtLine();
+		});
+		observer.observe(rows);
+		return () => observer.disconnect();
+	}
 
 	// ── Auto-scroll / unread divider when new messages arrive ──────────────────
 	$effect(() => {
@@ -1197,6 +1237,7 @@
 			wasAtBottom = val;
 			isAtBottom = val;
 		}
+		if (visible && atLine) keepAtLine();
 
 		// The list also grows when scrolling up loads older messages: only what made its newest end newer is new. And
 		// after a jump, what loads below is history the reader scrolls into. A conversation's read position says what
@@ -1488,7 +1529,7 @@
 				<!-- The rows in one column, in the order they show, oldest first: a selection across messages takes the
 				     DOM's order, and over rows laid out bottom to top it took the text outside its ends (desktop#660).
 				     The list around them still keeps to its bottom. -->
-				<div class="flex shrink-0 flex-col">
+				<div class="flex shrink-0 flex-col" {@attach keptAtLine}>
 					{#if hasMoreMessages}
 						<!-- Never the node the browser keeps in view (overflow-anchor none): first in the DOM, it was its
 						     pick while in view, and kept in place as a page of older messages went in under it, it took the
