@@ -868,4 +868,22 @@ describe("a divider placed later in the visit", () => {
 		const stays = list.slice(list.indexOf("function mustStay("), list.indexOf("// Once the reader rests"));
 		expect(stays).toContain("if (!get(pageShown) && row.dataset.messageId === unreadAfterMessageId) return true;");
 	});
+
+	// On screen without the focus, the list followed what came past the divider, and it all counted as read as the focus
+	// came back.
+	test("with the window away, holds the list at it while all under it fits, and leaves the rest below it, unread", () => {
+		expect(later).toMatch(/startVisit\(\);\s*placeVisit\(\);\s*atLine = !get\(pageVisible\);/);
+		// Back to it as the rows grow, and once more as the window is back; no more once what's under it doesn't fit.
+		expect(later).toMatch(
+			/function keptAtLine\(rows: HTMLElement\) \{\s*const observer = new ResizeObserver\(\(\) => \{\s*if \(atLine\) keepAtLine\(\);/,
+		);
+		expect(list).toContain("{@attach keptAtLine}");
+		expect(later).toContain('target?.scrollIntoView({ behavior: "instant", block: "start" });');
+		expect(later).toContain("atLine = isAtBottom && !get(pageVisible);");
+		expect(list).toContain("if (visible && atLine) keepAtLine();");
+		expect(list).toContain("atLine &&= isAtBottom;");
+		// Not once the reader takes it up the list, nor in the next visit.
+		expect(list).toMatch(/function head\(to: Heading\) \{\s*heading = to;\s*if \(to === "up"\) atLine = false;/);
+		expect(list).toMatch(/function startVisit\(\) \{[^}]*atLine = false;/);
+	});
 });
