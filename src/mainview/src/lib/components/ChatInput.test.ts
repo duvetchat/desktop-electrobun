@@ -273,3 +273,12 @@ describe("the field, flush with the bar", () => {
 		expect(place).toContain("return measureRawOffset(node, offset);");
 	});
 });
+
+// #901: the bars drew one short wave four times over, as their nine delays came again every nine bars.
+test("a recording's bars are one wave from end to end: they share out one turn of theirs", () => {
+	// A bar's turn, up and back.
+	expect(source("../../app.css")).toContain("--animate-rec-bar: rec-bar 0.7s ease-in-out infinite alternate;");
+	expect(source("ChatInput.svelte")).toMatch(
+		/\{#each \{ length: 36 \} as _, i\}\s*<span\s+class="[^"]*animate-rec-bar[^"]*"\s+style="animation-delay: \{\(i \/ 36\) \* -1400\}ms"/,
+	);
+});
