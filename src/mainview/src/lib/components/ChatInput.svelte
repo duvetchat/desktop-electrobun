@@ -1501,10 +1501,11 @@
 				class="text-duvet-accent-text flex h-[22px] min-w-0 flex-1 items-center gap-0.5 overflow-hidden"
 				aria-hidden="true"
 			>
+				<!-- One wave from end to end: the bars share out one turn of theirs, 1.4 s up and back (#901). -->
 				{#each { length: 36 } as _, i}
 					<span
 						class="h-1.5 w-[2.5px] shrink-0 rounded-full bg-current {paused ? '' : 'animate-rec-bar'}"
-						style="animation-delay: {(i % 9) * -80}ms"
+						style="animation-delay: {(i / 36) * -1400}ms"
 					></span>
 				{/each}
 			</span>
