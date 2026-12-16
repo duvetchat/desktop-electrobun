@@ -562,13 +562,15 @@
      placed 1 px closer than it shows, from inside the border. -->
 <div
 	bind:this={box}
-	class="bg-duvet-field focus-within:bg-duvet-card rounded-tile focus-within:border-duvet-accent relative mx-1 flex h-[30px] shrink-0 items-center border border-transparent transition-[width,background-color,box-shadow,border-color] duration-[220ms] focus-within:shadow-[0_0_0_2px_var(--duvet-accent-tint)] motion-reduce:transition-none {open
+	class="bg-duvet-field focus-within:bg-duvet-card rounded-tile focus-within:border-duvet-accent relative mx-1 flex h-[30px] items-center border border-transparent transition-[width,background-color,box-shadow,border-color] duration-[220ms] focus-within:shadow-[0_0_0_2px_var(--duvet-accent-tint)] motion-reduce:transition-none {open
 		? 'w-64'
 		: text
 			? 'w-48'
 			: pressHeld
 				? 'w-64 @max-3xl/pane:w-44'
-				: 'w-48 focus-within:w-64 @max-3xl/pane:w-[30px] @max-3xl/pane:not-focus-within:overflow-hidden @max-3xl/pane:focus-within:w-44'}"
+				: 'w-48 focus-within:w-64 @max-3xl/pane:w-[30px] @max-3xl/pane:not-focus-within:min-w-[30px] @max-3xl/pane:not-focus-within:overflow-hidden @max-3xl/pane:focus-within:w-44'} {everywhere
+		? 'min-w-36 shrink-[999]'
+		: 'shrink-0'}"
 >
 	<SearchIcon size={14} class="text-duvet-ink2 pointer-events-none absolute left-[7px]" />
 	<!-- 2px wider on the left than the input's text so a first label's background shows whole -->

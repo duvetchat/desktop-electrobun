@@ -21,3 +21,10 @@ test("the pins list follows its button", () => {
 	const pins = readFileSync(join(import.meta.dir, "PinnedMessages.svelte"), "utf8");
 	expect(pins).toMatch(/<Popover\.Content[^>]*\supdatePositionStrategy="always"/);
 });
+
+// #906: on the Friends page the search gives its room to the rest of the bar before any other part does, and keeps enough
+// to type in while it's in use. In a chat's bar the title gives way, and the search keeps its width.
+test("everywhere, the search shrinks before the rest of its bar", () => {
+	expect(search).toMatch(/\{everywhere\s*\?\s*'min-w-36 shrink-\[999\]'\s*:\s*'shrink-0'\}/);
+	expect(search).toContain("@max-3xl/pane:not-focus-within:min-w-[30px]");
+});

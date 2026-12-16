@@ -61,7 +61,14 @@
 	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import type { CustomStatus } from "$lib/custom-status";
 	import ConversationView from "$lib/components/ConversationView.svelte";
-	import { buttonClass, cardIconButtonClass, countBadgeClass, FOCUS_RING } from "$lib/components/ui/recipes";
+	import {
+		buttonClass,
+		cardIconButtonClass,
+		countBadgeClass,
+		FOCUS_RING,
+		FOCUS_RING_INSET,
+	} from "$lib/components/ui/recipes";
+	import { scrollSideways } from "$lib/sideways-scroll";
 	import { FRIEND_ROW_TRIGGER } from "$lib/components/people/recipes";
 	import Sheet from "$lib/components/ui/Sheet.svelte";
 	import { ERROR_NOTE, FIELD_LABEL, fieldClass } from "$lib/overlay-forms";
@@ -490,70 +497,74 @@
 		</div>
 	{:else}
 		<!-- The bar, as a pane's header (S-11, S-34): the title with how many friends are online, the lists as a segmented
-		     control, the search everywhere, as the mobile app has on its home, and adding a friend. -->
-		<div
-			class="border-duvet-line flex h-[52px] shrink-0 items-center gap-3 border-b {title?.end
-				? ''
-				: 'pr-2.5'} {title?.start ? '' : 'pl-3'}"
-		>
+		     control, the search everywhere, as the mobile app has on its home, and adding a friend. Its parts fold by the
+		     room they have between the window's corners (#906): the search to its icon, then the button to its own, and
+		     past that the lists scroll sideways. -->
+		<div class="border-duvet-line flex h-[52px] shrink-0 items-center border-b">
 			{@render title?.start?.()}
-			<div class="flex shrink-0 items-center gap-2.5">
-				<span
-					class="bg-duvet-secondary-fill text-duvet-accent-text grid size-7 shrink-0 place-items-center rounded-full"
-				>
-					<Users class="size-4" />
-				</span>
-				<div class="flex flex-col">
-					<h2 class="text-duvet-ink text-[16.5px] leading-[1.15] font-semibold tracking-[-0.012em]">
-						{t("people_friends_title")}
-					</h2>
-					<span class="text-duvet-ink2 text-[11.5px] leading-[1.3]"
-						>{t("people_friends_online", { count: onlineFriends })}</span
+			<div class="@container/pane flex h-full min-w-0 flex-1 items-center gap-3 pl-3 {title?.end ? 'pr-3' : 'pr-2.5'}">
+				<div class="flex shrink-0 items-center gap-2.5">
+					<span
+						class="bg-duvet-secondary-fill text-duvet-accent-text grid size-7 shrink-0 place-items-center rounded-full"
 					>
+						<Users class="size-4" />
+					</span>
+					<div class="flex flex-col @max-lg/pane:sr-only">
+						<h2 class="text-duvet-ink text-[16.5px] leading-[1.15] font-semibold tracking-[-0.012em]">
+							{t("people_friends_title")}
+						</h2>
+						<span class="text-duvet-ink2 text-[11.5px] leading-[1.3]"
+							>{t("people_friends_online", { count: onlineFriends })}</span
+						>
+					</div>
 				</div>
+				<div
+					class="bg-duvet-seg-track rounded-control flex min-w-0 items-center overflow-x-auto p-[3px] [scrollbar-width:none]"
+					role="tablist"
+					aria-label={t("people_friends_title")}
+					onwheel={(e) => scrollSideways(e, e.currentTarget)}
+				>
+					{#each tabs as tab (tab.id)}
+						{@const chosen = activeTab === tab.id}
+						<button
+							type="button"
+							role="tab"
+							aria-selected={chosen}
+							class="flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none {FOCUS_RING_INSET} {chosen
+								? 'bg-duvet-seg-thumb text-duvet-ink shadow-duvet-control'
+								: 'text-duvet-ink2 hover:text-duvet-ink'}"
+							onclick={() => (activeTab = tab.id)}
+						>
+							{tab.label}
+							{#if tab.count}
+								<span
+									class="{countBadgeClass('sm', false)} {tab.alert
+										? 'bg-duvet-accent text-duvet-on-accent'
+										: 'bg-duvet-secondary-fill text-duvet-ink2'}">{formatNumber(tab.count)}</span
+								>
+							{/if}
+						</button>
+					{/each}
+				</div>
+				{#if title}
+					<DragRegion class="h-full flex-1" />
+				{:else}
+					<span class="flex-1"></span>
+				{/if}
+				<MessageSearch everywhere onJump={onOpenMessage} />
+				<button
+					type="button"
+					class="{buttonClass(
+						activeTab === 'add' ? 'secondary' : 'primary',
+					)} {focusRing} @max-2xl/pane:w-[34px] @max-2xl/pane:px-0"
+					title={t("people_friends_add")}
+					aria-pressed={activeTab === "add"}
+					onclick={() => (activeTab = "add")}
+				>
+					<UserPlus class="size-4" />
+					<span class="@max-2xl/pane:sr-only">{t("people_friends_add")}</span>
+				</button>
 			</div>
-			<div
-				class="bg-duvet-seg-track rounded-control flex shrink-0 items-center p-[3px]"
-				role="tablist"
-				aria-label={t("people_friends_title")}
-			>
-				{#each tabs as tab (tab.id)}
-					{@const chosen = activeTab === tab.id}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={chosen}
-						class="flex h-7 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium transition-colors duration-[120ms] motion-reduce:transition-none {focusRing} {chosen
-							? 'bg-duvet-seg-thumb text-duvet-ink shadow-duvet-control'
-							: 'text-duvet-ink2 hover:text-duvet-ink'}"
-						onclick={() => (activeTab = tab.id)}
-					>
-						{tab.label}
-						{#if tab.count}
-							<span
-								class="{countBadgeClass('sm', false)} {tab.alert
-									? 'bg-duvet-accent text-duvet-on-accent'
-									: 'bg-duvet-secondary-fill text-duvet-ink2'}">{formatNumber(tab.count)}</span
-							>
-						{/if}
-					</button>
-				{/each}
-			</div>
-			{#if title}
-				<DragRegion class="h-full flex-1" />
-			{:else}
-				<span class="flex-1"></span>
-			{/if}
-			<MessageSearch everywhere onJump={onOpenMessage} />
-			<button
-				type="button"
-				class="{buttonClass(activeTab === 'add' ? 'secondary' : 'primary')} {focusRing}"
-				aria-pressed={activeTab === "add"}
-				onclick={() => (activeTab = "add")}
-			>
-				<UserPlus class="size-4" />
-				{t("people_friends_add")}
-			</button>
 			{@render title?.end?.()}
 		</div>
 
