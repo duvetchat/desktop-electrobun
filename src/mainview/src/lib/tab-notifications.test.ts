@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { writable } from "svelte/store";
 
 // The stores' .svelte.ts modules use $state, which only Svelte's compiler knows: here it's the value itself.
 Object.assign(globalThis, { $state: <T>(value: T) => value });
-const { TabCoordinator } = await import("./tab-notifications");
+const { startTabCoordination, TabCoordinator } = await import("./tab-notifications");
+const { pageVisible } = await import("./stores.svelte");
 
 // A browser's BroadcastChannel: a message reaches every other channel of the name, never its sender.
 class Bus {
@@ -14,7 +16,12 @@ class FakeChannel {
 		bus.channels.push(this);
 	}
 	postMessage(data: unknown) {
-		for (const other of this.bus.channels) if (other !== this) queueMicrotask(() => other.onmessage?.({ data }));
+		// As a browser's: nothing goes over a closed channel, and a message on its way to one is dropped.
+		if (!this.bus.channels.includes(this)) throw new DOMException("Channel is closed", "InvalidStateError");
+		for (const other of this.bus.channels) {
+			if (other === this) continue;
+			queueMicrotask(() => this.bus.channels.includes(other) && other.onmessage?.({ data }));
+		}
 	}
 	close() {
 		this.bus.channels = this.bus.channels.filter((c) => c !== this);
@@ -57,7 +64,7 @@ function tabs() {
 			},
 		};
 	};
-	return { first: tab("first"), second: tab("second") };
+	return { first: tab("first"), second: tab("second"), tab };
 }
 
 // One browser's tabs each hear every message: one of them notifies (DISENO-NOTIFICACIONES.md, section 7).
@@ -107,4 +114,46 @@ describe("a browser's tabs", () => {
 		await settle();
 		expect(second.coordinator.acts()).toBe(true);
 	});
+
+	test("one that closes while it waits for the lock lets it pass to the next", async () => {
+		const { first, second, tab } = tabs();
+		const third = tab("third");
+		await settle();
+		second.coordinator.close();
+		first.coordinator.close();
+		await settle();
+		expect(third.coordinator.acts()).toBe(true);
+	});
+});
+
+// The browser can keep the page as it was when the user leaves it (Back), and bring it back as it was when they return
+// (Forward): its back/forward cache (#900).
+test("a page the browser brings back still hears the app's stores, and joins the other tabs again", async () => {
+	const turn = (type: "pagehide" | "pageshow") => dispatchEvent(Object.assign(new Event(type), { persisted: true }));
+	const bus = new Bus();
+	const locks = new FakeLocks();
+	const stop = startTabCoordination({ locks, channel: () => new FakeChannel(bus), id: "this" });
+	const other = new TabCoordinator({ locks, channel: new FakeChannel(bus), id: "other", focused: () => false });
+	try {
+		turn("pagehide");
+		pageVisible.set(false);
+		// One subscriber that throws leaves every store's subscribers unheard from then on: they share a queue.
+		const heard: string[] = [];
+		const store = writable("before");
+		store.subscribe((value) => heard.push(value));
+		store.set("after");
+		expect(heard).toEqual(["before", "after"]);
+		await settle();
+		expect(other.acts()).toBe(true);
+
+		pageVisible.set(true);
+		turn("pageshow");
+		await settle();
+		expect(other.acts()).toBe(false);
+	} finally {
+		stop();
+		pageVisible.set(true);
+	}
+	await settle();
+	expect(other.acts()).toBe(true);
 });

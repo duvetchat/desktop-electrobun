@@ -40,6 +40,7 @@ export class TabCoordinator {
 	readonly #focusedElsewhere = new Set<string>();
 	#leader = false;
 	#letGo: (() => void) | null = null;
+	#closed = false;
 
 	constructor(tab: { locks: Locks; channel: Channel; id: string; focused: () => boolean }) {
 		this.#id = tab.id;
@@ -49,14 +50,14 @@ export class TabCoordinator {
 			const said = heardFrom(event.data);
 			if (said) this.#heard(said);
 		};
-		void tab.locks.request(
-			NAME,
-			() =>
-				new Promise<void>((letGo) => {
-					this.#leader = true;
-					this.#letGo = letGo;
-				}),
-		);
+		void tab.locks.request(NAME, async () => {
+			// Closed while it waited in line: the lock goes to the next at once.
+			if (this.#closed) return;
+			await new Promise<void>((letGo) => {
+				this.#leader = true;
+				this.#letGo = letGo;
+			});
+		});
 		this.#say({ type: "hello", id: this.#id, focused: this.#focused() });
 	}
 
@@ -72,6 +73,7 @@ export class TabCoordinator {
 	/** The tab closes: the others forget its focus, and the lock goes to the next. */
 	close() {
 		this.#say({ type: "bye", id: this.#id });
+		this.#closed = true;
 		this.#leader = false;
 		this.#letGo?.();
 		this.#channel.close();
@@ -98,27 +100,43 @@ let coordinator: TabCoordinator | null = null;
 /**
  * This tab's part (TabCoordinator), in a browser with Web Locks and BroadcastChannel; in the desktop app (one window),
  * and without them, every tab acts. Returns what stops it.
+ *
+ * As the user leaves the page, it says goodbye to the other tabs and stops following its focus: the browser can keep the
+ * page as it was and bring it back (its back/forward cache), where a word over the closed channel threw inside the
+ * stores' one queue, after which no store told anyone anything until a reload (#900). Brought back, it joins them again.
  */
-export function startTabCoordination(tab: { locks?: Locks; channel?: Channel; id?: string } = {}): () => void {
+export function startTabCoordination(tab: { locks?: Locks; channel?: () => Channel; id?: string } = {}): () => void {
 	if (coordinator || isElectrobunWindow()) return () => {};
 	const locks = tab.locks ?? (typeof navigator === "undefined" ? undefined : navigator.locks);
-	const channel = tab.channel ?? (typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(NAME));
+	const channel =
+		tab.channel ?? (typeof BroadcastChannel === "undefined" ? undefined : () => new BroadcastChannel(NAME));
 	if (!locks || !channel) return () => {};
-	const started = new TabCoordinator({
-		locks,
-		channel,
-		id: tab.id ?? crypto.randomUUID(),
-		focused: () => get(pageVisible),
-	});
-	coordinator = started;
-	const unsubscribe = pageVisible.subscribe(() => started.focusChanged());
-	const leave = () => started.close();
-	if (typeof addEventListener === "function") addEventListener("pagehide", leave);
-	return () => {
+	const id = tab.id ?? crypto.randomUUID();
+	let unsubscribe = () => {};
+	const join = () => {
+		const joined = new TabCoordinator({ locks, channel: channel(), id, focused: () => get(pageVisible) });
+		coordinator = joined;
+		unsubscribe = pageVisible.subscribe(() => joined.focusChanged());
+	};
+	const leave = () => {
 		unsubscribe();
-		if (typeof removeEventListener === "function") removeEventListener("pagehide", leave);
-		started.close();
+		coordinator?.close();
 		coordinator = null;
+	};
+	const back = (event: PageTransitionEvent) => {
+		if (event.persisted) join();
+	};
+	join();
+	if (typeof addEventListener === "function") {
+		addEventListener("pagehide", leave);
+		addEventListener("pageshow", back);
+	}
+	return () => {
+		if (typeof removeEventListener === "function") {
+			removeEventListener("pagehide", leave);
+			removeEventListener("pageshow", back);
+		}
+		leave();
 	};
 }
 

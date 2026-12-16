@@ -481,7 +481,7 @@ describe("ordinary messages", () => {
 		stores.pageVisible.set(false);
 		const stop = startTabCoordination({
 			locks: { request: () => new Promise(() => {}) },
-			channel: { onmessage: null, postMessage() {}, close() {} },
+			channel: () => ({ onmessage: null, postMessage() {}, close() {} }),
 			id: "this tab",
 		});
 		const before = FakeAudio.plays;
