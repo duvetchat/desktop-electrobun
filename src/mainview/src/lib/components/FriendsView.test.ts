@@ -116,3 +116,16 @@ test("the Friends page puts a custom status's emoji after each person's name", (
 	// Both lists of requests, received and sent, hand the snippet their request's user.
 	expect(friendsView.match(/\{@render person\([^)]*\breq\.user,?\s*\)\}/g)?.length).toBe(2);
 });
+
+// #906: the bar's title, its lists, the search and Add friend each took their own width, so in a narrow window Add
+// friend went past its edge, and, with the tabs hidden, the window's own buttons after it. Between the window's corners,
+// which keep their size, the bar is a container: its parts fold by the room it has, and the lists scroll past that.
+test("in a narrow window the bar's parts fold between the window's corners, and the lists scroll", () => {
+	const start = friendsView.indexOf("{@render title?.start?.()}");
+	const bar = friendsView.slice(start, friendsView.indexOf("{@render title?.end?.()}", start));
+	expect(bar).toMatch(/^\{@render title\?\.start\?\.\(\)\}\s*<div class="@container\/pane flex h-full min-w-0 flex-1 /);
+	expect(bar).toMatch(/<div\s+class="[^"]*\bmin-w-0\b[^"]*\boverflow-x-auto\b[^"]*"\s+role="tablist"/);
+	// Folded, the button is its icon, and its words stay its name.
+	expect(bar).toContain("{focusRing} @max-2xl/pane:w-[34px] @max-2xl/pane:px-0");
+	expect(bar).toContain('<span class="@max-2xl/pane:sr-only">{t("people_friends_add")}</span>');
+});
