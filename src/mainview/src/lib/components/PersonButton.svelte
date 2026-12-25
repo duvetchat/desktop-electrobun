@@ -6,6 +6,7 @@
 	import StatusDot from "$lib/components/StatusDot.svelte";
 	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import { cutOut, presenceCut } from "$lib/components/ui/cut-outs";
 	import { t } from "$lib/i18n";
 	import type { GatewaySpace, MemberOnSidebar } from "$lib/types";
 
@@ -29,8 +30,6 @@
 		recording = false,
 		dimOffline = false,
 		offlineDot = true,
-		statusClass = "",
-		typingBorderClass = "",
 		nameStyle = "",
 		subtitle = undefined,
 	}: {
@@ -59,10 +58,6 @@
 		/** Whether an offline member's presence shows: the members column leaves it out, as its Offline heading already
 		 * says so (#773). */
 		offlineDot?: boolean;
-		/** The presence's colour: the list's ground, which its ring is cut out of. */
-		statusClass?: string;
-		/** The typing bubble's border colour, the same ground. */
-		typingBorderClass?: string;
 		/** The name's colour, from the member's highest role. */
 		nameStyle?: string;
 		/** The line under the name: an activity, a handle. */
@@ -71,6 +66,17 @@
 
 	const avatarSize = $derived(size === "lg" ? 40 : 35);
 	const offline = $derived(member.status === "offline");
+	// The presence, or the typing bubble, stands 2 px past the avatar's corner, with a gap round it cut out of the
+	// avatar (#843): a row shows on its list's ground, hovered, picked and over a banner.
+	const cut = $derived.by(() => {
+		if (typing) {
+			const [width, height] = [16, 12];
+			const place = { x: avatarSize + 2 - width, y: avatarSize + 2 - height };
+			return cutOut({ width: avatarSize, height: avatarSize }, [{ ...place, width, height, radius: height / 2 }]);
+		}
+		if (offline && !offlineDot) return undefined;
+		return presenceCut(avatarSize, { right: 2, bottom: 2 }, member.mobile_only);
+	});
 </script>
 
 <MemberProfilePopover {member} {spaceId} {space} {side} {open} {onOpenChange} {onRemoveMember} {triggerClass}>
@@ -78,10 +84,10 @@
 
 	<div class="relative flex min-w-0 flex-1 items-center gap-4">
 		<div class="relative shrink-0 {dimOffline && offline ? 'opacity-60' : ''}">
-			<UserAvatar src={member.avatar_url} name={member.username} size={avatarSize} />
+			<UserAvatar src={member.avatar_url} name={member.username} size={avatarSize} {cut} />
 			{#if typing}
 				<span
-					class="{typingBorderClass} bg-duvet-secondary-fill absolute -right-0.5 -bottom-0.5 flex h-3 w-4 items-center justify-center gap-0.5 rounded-full border-2"
+					class="bg-duvet-secondary-fill absolute -right-0.5 -bottom-0.5 flex h-3 w-4 items-center justify-center gap-0.5 rounded-full border-2 border-transparent bg-clip-padding"
 				>
 					{#if recording}
 						<MicIcon class="text-duvet-danger size-2 animate-pulse" />
@@ -102,7 +108,7 @@
 					status={member.status}
 					mobileOnly={member.mobile_only}
 					avatar={avatarSize}
-					class="{statusClass} absolute -right-0.5 -bottom-0.5"
+					class="absolute -right-0.5 -bottom-0.5"
 				/>
 			{/if}
 		</div>

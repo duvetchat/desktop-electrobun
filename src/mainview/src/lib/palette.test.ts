@@ -129,3 +129,66 @@ test("app.css colors only through Duvet's tokens", () => {
 	const literals = outsideTokens.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\([^)]*\)|\bskyblue\b/gi) ?? [];
 	expect(literals.filter((c) => !/^rgba\((?:0, 0, 0|255, 255, 255), [0-9.]+\)$/.test(c))).toEqual([]);
 });
+
+// Every tag of a component in the sources, whole: a `>` inside its braces isn't its end.
+const tagsOf = (name: RegExp) =>
+	sources.flatMap((s) =>
+		[...s.source.matchAll(new RegExp(String.raw`<(?:${name.source})\b`, "g"))].map((m) => {
+			let end = m.index;
+			for (let depth = 0; end < s.source.length && (s.source[end] !== ">" || depth > 0); end++) {
+				if (s.source[end] === "{") depth++;
+				else if (s.source[end] === "}") depth--;
+			}
+			return { file: s.file, tag: s.source.slice(m.index, end + 1) };
+		}),
+	);
+const SURFACE = String.raw`(?:bg|sunk|card|pill|sb-bg|sb-ring|pop-ring|pop-bg)`;
+
+// #843: a status dot's ring, its marks and a face's ring took the colour of one surface, and stayed that colour with the
+// row under them hovered, picked or over a banner. They are cut out now (ui/cut-outs.ts), and none is told what it's on.
+test("no dot, avatar or face is told the colour of what's behind it", () => {
+	const told = tagsOf(/StatusDot|Avatar|UserAvatar|FaceStack|PersonButton/);
+	expect(told.length).toBeGreaterThan(20);
+	const colour = new RegExp(String.raw`-duvet-${SURFACE}\b|\bring=|\{ring\}`);
+	expect(told.filter(({ tag }) => colour.test(tag)).map(({ file, tag }) => `${file}: ${tag}`)).toEqual([
+		// The faces a group's chat starts with, over one another on the pane, which nothing hovers or picks.
+		expect.stringMatching(/^lib\/components\/ConversationView\.svelte: <UserAvatar\s[^]*ring-duvet-bg/),
+	]);
+	const dot = sources.find((s) => s.file === "lib/components/StatusDot.svelte")!.source;
+	expect(dot).not.toMatch(/\b(?:bg|border|text)-(?:current|duvet-)/);
+});
+
+// A border or a ring in a surface's colour is right on that surface alone.
+test("a ring or a border in a surface's colour is where nothing changes that surface", () => {
+	const ringed = new RegExp(String.raw`(?<![\w-])(?:ring|border|outline)-duvet-${SURFACE}\b`, "g");
+	expect(offenders(ringed)).toEqual([
+		"lib/components/ConversationView.svelte: ring-duvet-bg",
+		// The ring round a profile's own avatar, over its banner, always on the profile's card.
+		"lib/components/MemberProfileCard.svelte: border-duvet-pop-ring",
+		"lib/components/MemberProfilePopover.svelte: border-duvet-pop-ring",
+		// The gap round a checked box with the focus, on the form's card.
+		"routes/(auth)/sign-up/+page.svelte: border-duvet-card",
+	]);
+});
+
+// #843: an activity without an image showed one written as a data URI, gray in both themes. A colour written in the
+// markup is the same in both, so only what is one in both writes any.
+test("no markup writes a color of its own but drawings, brands and what is one colour in both themes", () => {
+	const literal = String.raw`(?:#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\()`;
+	const written = new RegExp(
+		String.raw`\b(?:fill|stroke|stop-color)=["'{]?["'\x60]?${literal}|\b(?:background|background-color|color|border-color): ?${literal}|\b${PROPERTY}-\[${literal}`,
+		"g",
+	);
+	expect([...new Set(sources.filter((s) => s.source.match(written)).map((s) => s.file))].sort()).toEqual([
+		// Spotify's green, and TikTok's red.
+		"lib/components/ActivityList.svelte",
+		"lib/components/EmbedCard.svelte",
+		// The ghost, and the mascot of the sign-in pages.
+		"lib/components/GhostMark.svelte",
+		"lib/components/auth/AuthMascot.svelte",
+		// Appearance's pictures of each theme, drawn whichever is on.
+		"lib/components/settings/SettingsScreen.svelte",
+		// The edge of a slider's white thumb.
+		"lib/components/settings/Slider.svelte",
+	]);
+});

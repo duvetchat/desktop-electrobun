@@ -71,7 +71,7 @@ describe("the Now section", () => {
 		for (const old of ["bg-duvet-card", "bg-duvet-bg", "ring-duvet-card", "ring-duvet-sunk", "text-duvet-sunk"])
 			expect(classes, old).not.toContain(old);
 		expect(now).not.toContain("shadow-duvet-press");
-		for (const part of ["bg-duvet-sb-card", "hover:bg-duvet-sb-hover", "ring-duvet-sb-ring", "border-duvet-sb-edge"])
+		for (const part of ["bg-duvet-sb-card", "hover:bg-duvet-sb-hover", "border-duvet-sb-edge"])
 			expect(now, part).toContain(part);
 		for (const primitive of ["ui/Button.svelte", "ui/IconButton.svelte", "ui/SpaceIcon.svelte"])
 			expect(now, primitive).toContain(`$lib/components/${primitive}`);

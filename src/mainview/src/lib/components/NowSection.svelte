@@ -348,7 +348,6 @@
 											faces={call.faces.faces}
 											more={call.faces.more}
 											size={18}
-											ring="ring-duvet-sb-ring"
 											label={t("shell_now_call_people", { count: call.faces.faces.length + call.faces.more })}
 										/>
 									</button>
@@ -519,7 +518,6 @@
 												faces={stack.faces.map((u) => ({ id: u.id, src: u.avatar_url, name: u.username }))}
 												more={stack.more}
 												size={18}
-												ring="ring-duvet-sb-ring"
 											/>
 										</button>
 									</div>

@@ -58,8 +58,8 @@ test("the column is a complementary region named Members, with the list's head a
 	expect(drawn).toContain("Offline — 1");
 });
 
-// The list's sticky headings and the rings around its status dots take the colour it's drawn on, and the column is on
-// the pane's: the popover's colour there would draw a band behind each heading.
+// The list's sticky headings take the colour it's drawn on, and the column is on the pane's: the popover's colour there
+// would draw a band behind each heading. Its status dots take none, as a row's colour changes (#843).
 test("on the pane, the list takes the pane's colour; in the popover, the popover's", async () => {
 	const classes = async (props: { surface?: "popover" | "pane" }, part: string) =>
 		(await tags(MemberList, { members: crew, channelId: "group-1", ...props }))
@@ -72,12 +72,10 @@ test("on the pane, the list takes the pane's colour; in the popover, the popover
 		expect(cls).not.toContain("bg-duvet-pop-ring");
 	}
 	for (const cls of await classes({}, "sticky")) expect(cls).toContain("bg-duvet-pop-ring");
-	// The status dots' rings, one for each member but the offline one, whose dot the list leaves out (#773).
-	const rings = await classes({ surface: "pane" }, "absolute -right-0.5 -bottom-0.5");
-	expect(rings).toHaveLength(dotted.length);
-	for (const cls of rings) expect(cls).toMatch(/(^|\s)text-duvet-bg(\s|$)/);
-	for (const cls of await classes({}, "absolute -right-0.5 -bottom-0.5"))
-		expect(cls).toMatch(/(^|\s)text-duvet-pop-ring(\s|$)/);
+	// The status dots, one for each member but the offline one, whose dot the list leaves out (#773).
+	const dots = await classes({ surface: "pane" }, "absolute -right-0.5 -bottom-0.5");
+	expect(dots).toHaveLength(dotted.length);
+	expect(await classes({}, "absolute -right-0.5 -bottom-0.5")).toEqual(dots);
 
 	const inColumn = (await tags(MembersColumn, { members: crew, channelId: "group-1" }))
 		.map((tag) => tag.attributes.class ?? "")

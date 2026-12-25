@@ -336,7 +336,7 @@ describe("the profile row's dot and the status menu's", () => {
 					(tag.attributes.class ?? "").split(/\s+/).includes(statusDotClass(shown)),
 				);
 				expect(dots).toHaveLength(1);
-				expect([drawnWidth(dots[0]), drawnBorder(dots[0]), dots[0]?.attributes.style]).toEqual([16, 2, undefined]);
+				expect([drawnWidth(dots[0]), drawnBorder(dots[0])]).toEqual([16, 2]);
 			} finally {
 				currentUser.set(null);
 			}
@@ -346,7 +346,7 @@ describe("the profile row's dot and the status menu's", () => {
 	test("the status menu's are 14 px, with no ring, centred on each status's two lines", async () => {
 		const menu = source("StatusMenu");
 		expect(menu).toMatch(
-			/\{#snippet statusLine\([^}]*\}\s*<span class="grid w-\[18px\] shrink-0 place-items-center">\s*<StatusDot status=\{userStatusToString\(choice\.status\)\} alone="menu" class="text-duvet-pop-ring" \/>/,
+			/\{#snippet statusLine\([^}]*\}\s*<span class="grid w-\[18px\] shrink-0 place-items-center">\s*<StatusDot status=\{userStatusToString\(choice\.status\)\} alone="menu" \/>/,
 		);
 		// Both of its menus, the button's and the right-click's, draw each status's line in a menu item.
 		const items = menu.match(
@@ -354,7 +354,7 @@ describe("the profile row's dot and the status menu's", () => {
 		);
 		expect(items).toHaveLength(2);
 		expect(menuItemClass().split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center"]));
-		const [dot] = await tags(StatusDot, { status: "online", alone: "menu", class: "text-duvet-pop-ring" });
+		const [dot] = await tags(StatusDot, { status: "online", alone: "menu" });
 		expect([drawnWidth(dot), drawnBorder(dot), dot?.attributes.style]).toEqual([14, NaN, undefined]);
 	});
 });

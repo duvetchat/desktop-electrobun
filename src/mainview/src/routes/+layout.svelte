@@ -9,6 +9,7 @@
 	import PromptDialog from "$lib/components/PromptDialog.svelte";
 	import StorageTransferFailures from "$lib/components/StorageTransferFailures.svelte";
 	import DefaultContextMenu from "$lib/components/DefaultContextMenu.svelte";
+	import TooltipLayer from "$lib/components/TooltipLayer.svelte";
 
 	import { setupExternalLinks } from "$lib/external-links";
 	import { trackRightPresses } from "$lib/default-menu";
@@ -127,6 +128,7 @@
 <PromptDialog />
 <InteractionModal />
 <StorageTransferFailures />
+<TooltipLayer />
 {#if ownMenu}
 	<DefaultContextMenu main={shell.window === "main"} dev={devBuild} />
 {/if}

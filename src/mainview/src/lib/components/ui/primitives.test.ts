@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { statusDotClass } from "$lib/status";
 import { drawnBorder, drawnWidth, tags, type Tag } from "../server-render";
-import { buttonClass, iconButtonClass, pillClass } from "./recipes";
+import { buttonClass, iconButtonClass, pillClass, PRESENCE_SIZES } from "./recipes";
+import { presenceCut, screenCut, statusCut } from "./cut-outs";
 
 // What each primitive of the design system (#357) draws, as the server renders it. What they do once open (keys,
 // placement, focus, what closes them) is bits-ui's own, checked in a browser on the foundation's gallery page.
@@ -280,8 +281,8 @@ describe("Avatar", () => {
 
 	// #773: the dot every avatar of its size has (PRESENCE_DOTS), drawn by StatusDot as every status dot is, its 2 px
 	// ring a border inside its width: it stands 3 px out, the ring and 1 px, so its colour reaches 1 px past the avatar.
-	// The profile row's 36 px avatar has a 16 px dot.
-	test("presence is the dot every avatar of its size has, ringed in the color behind it", async () => {
+	// The profile row's 36 px avatar has a 16 px dot. The ring is a gap, cut out of the picture under it (#843).
+	test("presence is the dot every avatar of its size has, its place cut out of the picture", async () => {
 		for (const [size, width] of [
 			[26, 12],
 			[32, 14],
@@ -289,39 +290,48 @@ describe("Avatar", () => {
 			[36, 16],
 			[40, 13],
 		] as const) {
-			const found = await tags(Avatar, { size, status: "online", ring: "var(--duvet-sb-ring)" });
+			const found = await tags(Avatar, { size, status: "online" });
 			const [holder, presence] = presenceOf(found);
+			expect(found[1]!.attributes.style).toBe(`clip-path: ${presenceCut(size, { right: 3, bottom: 3 }, false, 2)};`);
 			expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
-			expect(styles(holder!)).toEqual({ color: "var(--duvet-sb-ring)" });
 			expect([drawnWidth(presence), drawnBorder(presence)]).toEqual([width, 2]);
 			expect(classes(presence!)).toEqual(
-				expect.arrayContaining(["rounded-full", "aspect-square", "border-current", statusDotClass("online")]),
+				expect.arrayContaining(["rounded-full", "aspect-square", "border-transparent", statusDotClass("online")]),
 			);
 		}
 	});
 
-	test("idle keeps the app's warning color, and do not disturb has its bar, in the ring's color", async () => {
+	test("idle keeps the app's warning color, and do not disturb has its bar, cut out of the dot", async () => {
 		const [, idle] = presenceOf(await tags(Avatar, { status: "idle" }));
 		expect(classes(idle!)).toContain(statusDotClass("idle"));
-		const [holder, dnd, bar, ...rest] = presenceOf(await tags(Avatar, { status: "dnd" }));
+		const [, dnd, ...rest] = presenceOf(await tags(Avatar, { status: "dnd" }));
 		expect(classes(dnd!)).toContain(statusDotClass("dnd"));
-		expect(styles(holder!).color).toBe("var(--duvet-bg)");
-		expect(classes(bar!)).toEqual(expect.arrayContaining(["h-0.5", "w-[52%]", "bg-current"]));
+		expect(dnd!.attributes.style).toBe(`clip-path: ${statusCut("dnd", PRESENCE_SIZES[32])};`);
 		expect(rest).toEqual([]);
 	});
 
-	// As wide as the dot and ringed as it is, in the same place (StatusDot draws it, #773): its ring of what's behind the
-	// avatar, then the second ink, a quarter of the dot's colour across (3 px of its 10), round a hole of that colour.
+	// The green ring round the picture of someone who speaks: the dot's gap cuts it too, so it never runs into the dot.
+	test("someone speaking has a ring, inside what the dot's gap is cut out of", async () => {
+		const [, still] = await tags(Avatar, { status: "online" });
+		expect(classes(still!)).not.toContain("ring-2");
+		const [, speaking] = await tags(Avatar, { status: "online", speaking: true });
+		expect(classes(speaking!)).toEqual(expect.arrayContaining(["ring-2", "ring-duvet-alive"]));
+		// The 32 px picture's cut leaves the 2 px round it.
+		expect(speaking!.attributes.style).toContain("M-2 -2h36v36h-36z");
+		// No presence, no cut.
+		expect((await tags(Avatar, { speaking: true }))[1]!.attributes.style).toBeUndefined();
+	});
+
+	// As wide as the dot, in the same place and with the same gap (StatusDot draws it, #773): the second ink, a quarter of
+	// the dot's colour across (3 px of its 10), round a hole.
 	test("offline is a hollow ring in the second ink, as wide as the dot", async () => {
 		const [holder, offline, ...rest] = presenceOf(await tags(Avatar, { size: 32, status: "offline" }));
 		expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
-		expect(styles(holder!)).toEqual({ color: "var(--duvet-bg)" });
 		expect(classes(offline!)).toEqual(
 			expect.arrayContaining([
 				"rounded-full",
 				"aspect-square",
-				"border-current",
-				"bg-current",
+				"border-transparent",
 				"shadow-[inset_0_0_0_3px_var(--duvet-ink2)]",
 			]),
 		);
@@ -331,12 +341,14 @@ describe("Avatar", () => {
 	});
 
 	// #82: someone connected only from the mobile app shows as a phone, as the app draws it (StatusDot).
-	test("someone only on their phone gets the phone, as wide as the dot and ringed as it is", async () => {
-		const [holder, phone] = presenceOf(await tags(Avatar, { size: 40, status: "online", mobileOnly: true }));
+	test("someone only on their phone gets the phone, as wide as the dot, its place cut out as the dot's is", async () => {
+		const found = await tags(Avatar, { size: 40, status: "online", mobileOnly: true });
+		const [holder, phone, body] = presenceOf(found);
+		expect(found[1]!.attributes.style).toBe(`clip-path: ${presenceCut(40, { right: 3, bottom: 3 }, true, 2)};`);
 		expect(classes(holder!)).toEqual(expect.arrayContaining(["absolute", "-right-[3px]", "-bottom-[3px]"]));
-		expect(styles(holder!)).toEqual({ color: "var(--duvet-bg)" });
 		expect(classes(phone!)).toContain("aspect-[2/3]");
 		expect([drawnWidth(phone), drawnBorder(phone)]).toEqual([13, 2]);
+		expect(body!.attributes.style).toBe(`clip-path: ${screenCut("online", PRESENCE_SIZES[40])};`);
 	});
 });
 
@@ -361,9 +373,10 @@ describe("SpaceIcon", () => {
 
 describe("what floats", () => {
 	test("a tooltip, a menu and a popover hand their opener what makes it one", async () => {
-		const [tip] = await tags(Tooltip, { text: "Mute", keys: "⇧⌘M", trigger: opener });
+		// A tooltip's opener carries its text, which the page's one tooltip draws (TooltipLayer, #843).
+		const [tip] = await tags(Tooltip, { text: "Mute", keys: "⇧⌘M", side: "bottom", trigger: opener });
+		expect(tip!.attributes).toMatchObject({ "data-tip": "Mute", "data-tip-keys": "⇧⌘M", "data-tip-side": "bottom" });
 		expect(tip!.attributes["data-opener"]).toBeDefined();
-		expect(tip!.attributes["data-tooltip-trigger"]).toBeDefined();
 
 		const [menu] = await tags(Menu, { trigger: opener, children: text("items") });
 		expect(menu!.attributes).toMatchObject({ "aria-haspopup": "menu", "aria-expanded": "false" });
@@ -395,13 +408,16 @@ describe("what floats", () => {
 describe("the floating panels' recipes", () => {
 	const source = (name: string) => readFileSync(join(import.meta.dir, `${name}.svelte`), "utf8");
 
-	test("the tooltip rests 520 ms, sits 6 px away, above everything, and never takes the pointer", () => {
-		const tooltip = source("Tooltip");
-		expect(tooltip).toContain("delayDuration={520}");
-		expect(tooltip).toContain("sideOffset={6}");
+	// When it shows is lib/tips.ts's (tips.test.ts).
+	test("the tooltip points at its control, above everything, and never takes the pointer", () => {
+		const tooltip = source("../TooltipLayer");
 		for (const name of ["bg-duvet-tip-bg", "text-duvet-tip-ink", "z-[3000]", "pointer-events-none", "animate-tip-in"])
 			expect(tooltip).toContain(name);
 		expect(tooltip).toContain("text-duvet-tip-dim");
+		// The arrow in the tooltip's own colours, its edge carried on; bits-ui hides one a window's edge moves off its
+		// control's centre, and this one still shows.
+		expect(tooltip).toMatch(/<Tooltip\.Arrow>[^]*fill-duvet-tip-bg[^]*stroke-duvet-line[^]*<\/Tooltip\.Arrow>/);
+		expect(tooltip).toMatch(/<Tooltip\.Arrow>[^]*visibility: visible/);
 	});
 
 	test("menus, submenus and popovers arrive from the side that faces their anchor, 10 px from the window's edges", () => {

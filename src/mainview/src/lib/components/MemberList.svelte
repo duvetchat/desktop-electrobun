@@ -123,21 +123,16 @@
 		onMention?: (userId: string) => void;
 		/** Where a member's profile opens, beside the list. */
 		profileSide?: "left" | "right" | "top" | "bottom";
-		/** What the list is drawn on, whose colour its sticky headings, its status rings and its offline names take: the
-		 * popover's, or the pane's, as the members column. */
+		/** What the list is drawn on, whose colour its sticky headings and its offline names take: the popover's, or the
+		 * pane's, as the members column. */
 		surface?: "popover" | "pane";
 	} = $props();
 
 	// The colour behind the list, as each class and style needs it.
 	const ground = $derived(
 		surface === "pane"
-			? { bg: "bg-duvet-bg", border: "border-duvet-bg", ring: "text-duvet-bg", color: "var(--duvet-bg)" }
-			: {
-					bg: "bg-duvet-pop-ring",
-					border: "border-duvet-pop-ring",
-					ring: "text-duvet-pop-ring",
-					color: "var(--duvet-pop-ring)",
-				},
+			? { bg: "bg-duvet-bg", color: "var(--duvet-bg)" }
+			: { bg: "bg-duvet-pop-ring", color: "var(--duvet-pop-ring)" },
 	);
 
 	// Who shows as typing or recording in the chat right now: everyone else as its rows and tabs show them (typingNow),
@@ -317,8 +312,6 @@
 						offlineDot={false}
 						typing={isTyping(member.id)}
 						recording={isRecording(member.id)}
-						statusClass={ground.ring}
-						typingBorderClass={ground.border}
 						nameStyle={getMemberColorStyle(member)}
 					>
 						{#snippet subtitle()}

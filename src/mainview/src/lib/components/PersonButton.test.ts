@@ -32,10 +32,10 @@ function member(status: MemberOnSidebar["status"]): MemberOnSidebar {
 	};
 }
 
-// A presence dot, as StatusDot draws one: a round box ringed in the colour of what's behind it.
-const isDot = (tag: Tag) => /(^|\s)border-current(\s|$)/.test(tag.attributes.class ?? "");
+// A presence dot, as StatusDot draws one: a round box with a gap for a ring.
+const isDot = (tag: Tag) => /(^|\s)border-transparent(\s|$)/.test(tag.attributes.class ?? "");
 const dotsOf = async (status: MemberOnSidebar["status"], offlineDot?: boolean) =>
-	(await tags(PersonButton, { member: member(status), statusClass: "text-duvet-bg", offlineDot })).filter(isDot);
+	(await tags(PersonButton, { member: member(status), offlineDot })).filter(isDot);
 
 // #773: the members column leaves an offline member's dot out, as its Offline heading already says so; the Friends
 // page, which doesn't ask for that, keeps it, and every other status keeps its dot in both.

@@ -103,7 +103,7 @@
 				</span>
 				{#if media.faces.length > 0}
 					<span class="hidden shrink-0 @[13rem]:flex">
-						<FaceStack faces={media.faces} more={media.more} size={18} ring="ring-duvet-sb-ring" />
+						<FaceStack faces={media.faces} more={media.more} size={18} />
 					</span>
 				{/if}
 			</button>

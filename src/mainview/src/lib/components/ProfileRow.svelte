@@ -33,21 +33,13 @@
 		<StatusMenu
 			class="group hover:bg-duvet-sb-hover focus-visible:outline-duvet-accent flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-1.5 text-left transition-colors duration-[120ms] focus-visible:outline-2 motion-reduce:transition-none"
 		>
-			<span
-				class="shrink-0 rounded-full transition-shadow duration-200 motion-reduce:transition-none {$speakingUsers.has(
-					$currentUser.id,
-				)
-					? 'ring-duvet-alive ring-2'
-					: ''}"
-			>
-				<Avatar size={36} status={myStatus} mobileOnly={$ownMobileOnly} ring="var(--duvet-sb-ring)">
-					<UserAvatar
-						src={getAvatarURL($currentUser.id, $currentUser.avatar)}
-						name={$currentUser.alias || $currentUser.username}
-						size={36}
-					/>
-				</Avatar>
-			</span>
+			<Avatar size={36} status={myStatus} mobileOnly={$ownMobileOnly} speaking={$speakingUsers.has($currentUser.id)}>
+				<UserAvatar
+					src={getAvatarURL($currentUser.id, $currentUser.avatar)}
+					name={$currentUser.alias || $currentUser.username}
+					size={36}
+				/>
+			</Avatar>
 			<span class="flex min-w-0 flex-1 flex-col">
 				<span class="flex min-w-0 items-center gap-1 text-[14.5px] leading-tight">
 					<span class="text-duvet-ink truncate font-semibold">{$currentUser.alias || $currentUser.username}</span>
