@@ -161,14 +161,16 @@ test("no dot, avatar or face is told the colour of what's behind it", () => {
 // A border or a ring in a surface's colour is right on that surface alone.
 test("a ring or a border in a surface's colour is where nothing changes that surface", () => {
 	const ringed = new RegExp(String.raw`(?<![\w-])(?:ring|border|outline)-duvet-${SURFACE}\b`, "g");
-	expect(offenders(ringed)).toEqual([
+	// Sorted: folders are read in another order on Linux and macOS.
+	const kept = [
 		"lib/components/ConversationView.svelte: ring-duvet-bg",
 		// The ring round a profile's own avatar, over its banner, always on the profile's card.
 		"lib/components/MemberProfileCard.svelte: border-duvet-pop-ring",
 		"lib/components/MemberProfilePopover.svelte: border-duvet-pop-ring",
 		// The gap round a checked box with the focus, on the form's card.
 		"routes/(auth)/sign-up/+page.svelte: border-duvet-card",
-	]);
+	];
+	expect(offenders(ringed).sort()).toEqual(kept.sort());
 });
 
 // #843: an activity without an image showed one written as a data URI, gray in both themes. A colour written in the
