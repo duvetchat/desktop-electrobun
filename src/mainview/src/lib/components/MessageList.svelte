@@ -11,6 +11,7 @@
 		X as DismissIcon,
 		Ellipsis as EllipsisIcon,
 		Eye as EyeIcon,
+		Forward as ForwardIcon,
 		Link as LinkIcon,
 		LoaderCircle as SpinnerIcon,
 		MessagesSquare as ThreadIcon,
@@ -67,6 +68,7 @@
 	import { arrival, arrivalAction, listEnd, rowFades } from "$lib/arrivals";
 	import { callNotice } from "$lib/call-notices";
 	import { copyCode } from "$lib/code-copy";
+	import { canForward, forwardRequest } from "$lib/forward";
 	import { t } from "$lib/i18n";
 	import { formatNumber, formatRelativeTime } from "$lib/i18n/format";
 	import { belowIndicator } from "$lib/jumps";
@@ -1314,18 +1316,22 @@
 		editingMessageId = message.id;
 	}
 
-	// Whether a message's text can be edited in its row: its own, a text one, not a voice note, a sticker, a bot's
-	// pending answer or one made of components.
+	// Whether a message's text can be edited in its row: its own, a text one, not a voice note, a sticker, a forward, a
+	// bot's pending answer or one made of components.
 	function editable(message: Message, mine: boolean): boolean {
 		return (
 			mine &&
 			(message.content ?? "").trim() !== "" &&
 			message.type !== MessageType.Voice &&
 			!isSticker(message) &&
+			!message.forwarded_from &&
 			!isLoading(message) &&
 			!isComponentsV2(message)
 		);
 	}
+
+	// Forward: the app's dialog asks where to (ForwardDialog.svelte, #375).
+	const forward = (message: Message) => forwardRequest.set({ message, spaceId, channelId });
 
 	function handleCopy(e: ClipboardEvent) {
 		const selection = window.getSelection();
@@ -2134,6 +2140,11 @@
 		<IconButton label={t("chat_reply")} title={t("chat_reply")} size="sm" onclick={() => onReply?.(message)}>
 			<ReplyIcon size={15} />
 		</IconButton>
+		{#if canForward(message)}
+			<IconButton label={t("chat_forward")} title={t("chat_forward")} size="sm" onclick={() => forward(message)}>
+				<ForwardIcon size={15} />
+			</IconButton>
+		{/if}
 		{#if editable(message, mine)}
 			<IconButton
 				label={t("chat_edit_message")}
@@ -2249,6 +2260,9 @@
 			</DropdownMenu.Item>
 		</div>
 		<MenuItem icon={ReplyIcon} onSelect={() => onReply?.(message)}>{t("chat_reply")}</MenuItem>
+		{#if canForward(message)}
+			<MenuItem icon={ForwardIcon} onSelect={() => forward(message)}>{t("chat_forward")}</MenuItem>
+		{/if}
 		<MenuItem icon={ThreadIcon} onSelect={() => void openThreadModal(message)}>{t("chat_thread_view")}</MenuItem>
 		{#if messageText(message)}
 			<MenuItem icon={CopyIcon} onSelect={() => copyText(message)}>{t("chat_copy_text")}</MenuItem>

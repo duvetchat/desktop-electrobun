@@ -41,6 +41,9 @@ export interface Outgoing {
 	/** Its sticker: a Space's sticker's attachment ID, or a default sticker's ID (lib/default-stickers.ts's stickerFields
 	 * sends it as one or the other). */
 	sticker_attachment_id?: string;
+	/** Whether it mentions nobody, whoever its text names: a copy of another message (a forward, #375), as the API's own
+	 * forwards mention nobody. */
+	mentions_nobody?: true;
 	/** Its files, sealed as it's first made: neither they nor their bytes go in the record. */
 	files?: OutgoingFile[];
 	/**
@@ -579,7 +582,7 @@ export class Sends {
 		own?.signal?.throwIfAborted();
 		const sent = {
 			...{ ciphertext, nonce },
-			...(text && mentionsIn(text).length ? { mentions: mentionsIn(text) } : {}),
+			...(text && !kept.mentions_nobody && mentionsIn(text).length ? { mentions: mentionsIn(text) } : {}),
 			...(kept.message_reference ? { message_reference: kept.message_reference } : {}),
 			...(kept.allowed_mentions ? { allowed_mentions: kept.allowed_mentions } : {}),
 			// Its sticker in the clear, a Space's or a default one, by what the record keeps (lib/default-stickers.ts).
