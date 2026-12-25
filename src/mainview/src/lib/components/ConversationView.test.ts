@@ -4,6 +4,8 @@ import { join } from "node:path";
 import en from "../../../messages/en.json";
 
 const source = (file: string) => readFileSync(join(import.meta.dir, file), "utf8").replaceAll("\r\n", "\n");
+// What a send to a conversation asks and says, whether the view makes it or a forward does (#375).
+const sending = source("../e2e/sending.ts");
 
 // #368: a group's pane bar had two ⋯ side by side, the pane's More and the group's own. The group's Rename and Leave
 // go to the pane's More (PaneView.test.ts), and only a view with no pane's bar keeps a menu of its own for them.
@@ -230,15 +232,14 @@ test("a send with files offers its Cancel from the start, while its thumbnails a
 
 // T-M3: a send held behind a message that waits for the tab it was written in says so, and what to do about it.
 test("a send held behind another tab's waiting message says so", () => {
-	const view = source("ConversationView.svelte");
-	expect(view).toContain('if (err instanceof CoreError && err.code === "other_tab") return t("e2e_other_tab");');
+	expect(sending).toContain('if (err instanceof CoreError && err.code === "other_tab") return t("e2e_other_tab");');
+	expect(source("ConversationView.svelte")).toContain("unsentWords(err, conversation)");
 	expect(en.e2e_other_tab).toBe("An earlier message here waits for its tab to send it. Retry or dismiss it first.");
 });
 
 test("a send refused as not ready, or past the cap, says so in the table's words (#508)", () => {
-	const view = source("ConversationView.svelte");
-	expect(view).toContain('if (err instanceof CoreError && err.code === "not_ready") return t("e2e_not_ready");');
-	expect(view).toContain(
+	expect(sending).toContain('if (err instanceof CoreError && err.code === "not_ready") return t("e2e_not_ready");');
+	expect(sending).toContain(
 		'if (err instanceof CoreError && err.code === "too_many_waiting") return t("e2e_too_many_waiting");',
 	);
 });
@@ -258,10 +259,11 @@ test("a changed key's notice shows in each conversation with that person, and a 
 	// A close and a yes name the change shown (review, Minor 6).
 	expect(view).toContain('onClose={() => void closeKeyChange(user, changesHere[user]?.change ?? "")}');
 	expect(view).toContain("onVerify={() => safetyNumberRequest.set({ id: user, name: memberName(user) })}");
-	expect(view).toMatch(
+	expect(view).toContain("const askBeforeSend = () => askBeforeSending(conversation);");
+	expect(sending).toMatch(
 		/const changes = await keyChangesIn\(conversation\.id\);\s*const waiting = waitingForYes\(changes, Object\.keys\(changes\)\);/,
 	);
-	expect(view).toContain(
+	expect(sending).toContain(
 		'await confirmKeyChanges(waiting.map((user) => ({ user, change: changes[user]?.change ?? "" })));',
 	);
 	expect(view).toContain("beforeSend={askBeforeSend}");
@@ -271,8 +273,8 @@ test("a changed key's notice shows in each conversation with that person, and a 
 	expect(view).toMatch(
 		/async function dmSaveEdit\(messageId: string, content: string\): Promise<boolean \| string> \{\s*if \(!\(await askBeforeSend\(\)\)\) return false;/,
 	);
-	expect(view).toContain(
-		'if (err instanceof CoreError && err.code === "key_changed") return heldFor(err.users ?? []);',
+	expect(sending).toContain(
+		'if (err instanceof CoreError && err.code === "key_changed") return heldFor(conversation, err.users ?? []);',
 	);
 });
 
@@ -293,7 +295,7 @@ test("a refused edit is said at its message, its box keeping what was typed", ()
 	expect(view).toMatch(
 		/async function dmSaveEdit\(messageId: string, content: string\): Promise<boolean \| string> \{[^]*?try \{\s*await editEncrypted\(conversation\.id, messageId, content\);\s*return true;\s*\} catch \(error\) \{[^]*?return editRefusal\(error\);/,
 	);
-	expect(view).toContain(
+	expect(sending).toContain(
 		'if (err instanceof CoreError && err.code === "other_members") return t("e2e_members_changed");',
 	);
 	expect(view).toMatch(/function editRefusal\(err: unknown\): string \{[^]*?return t\("e2e_edit_failed"\);\s*\}/);

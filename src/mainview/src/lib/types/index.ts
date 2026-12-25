@@ -143,6 +143,16 @@ export interface CallNotice {
 	ended_at: string;
 }
 
+/** The message a forward was copied from (ForwardOrigin in the API): IDs alone, which stay once it's gone. A forward of a
+ * forward names the first one. */
+export interface ForwardOrigin {
+	message_id: string;
+	room_id: string;
+	space_id: string;
+	/** Who wrote it, a person or a webhook; left out once their account is gone. */
+	author_id?: string;
+}
+
 export const MessageFlag = {
 	/**
 	 * A bot's response to an interaction, or a follow-up, that only the user who used it sees. It isn't one of
@@ -391,6 +401,8 @@ export interface GatewayMessage {
 	interaction_metadata?: InteractionMetadata;
 	/** A call notice's call, in a conversation's thread; no other message has one. */
 	call?: CallNotice;
+	/** On a forward, the message it's a copy of. MESSAGE_UPDATE leaves it out. */
+	forwarded_from?: ForwardOrigin;
 }
 
 export interface Message {
@@ -431,6 +443,8 @@ export interface Message {
 	interaction_metadata?: InteractionMetadata;
 	/** A call notice's call; no other message has one. */
 	call?: CallNotice;
+	/** On a forward, the message it's a copy of (#375). */
+	forwarded_from?: ForwardOrigin;
 	/** A conversation's encrypted message this device doesn't hold, past what its engine applied: it shows as waiting for
 	 * it (WaitingMessage). */
 	waiting?: boolean;
@@ -1581,6 +1595,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 		components: msg.components ?? null,
 		interaction_metadata: msg.interaction_metadata,
 		call: msg.call,
+		forwarded_from: msg.forwarded_from,
 	};
 }
 

@@ -169,6 +169,7 @@ const KNOWN: Record<string, MessageKey> = {
 	"message not found": "error_message_not_found",
 	"cannot edit someone else's message": "error_edit_not_yours",
 	"referenced message not found": "error_reply_target_not_found",
+	"forwarded message not found": "error_message_not_found",
 	"this message is still being sent with this nonce: try again": "error_message_still_sending",
 	"the message sent with this nonce has been deleted": "error_message_sent_then_deleted",
 	"a value is longer than its field allows": "error_value_too_long",
@@ -264,6 +265,8 @@ const UPLOAD_CAUSES: Record<string, MessageKey> = {
  * and the message that says the whole sentence in the app's words. */
 const PERMISSIONS: Record<string, MessageKey> = {
 	"view this room": "error_no_permission_view_room",
+	// A forward's original, whose room the user lost: gone, as far as they can tell.
+	"view the forwarded message": "error_message_not_found",
 	"send messages in this room": "error_no_permission_send",
 	"pin messages in this room": "error_no_permission_pin",
 	"delete this message": "error_no_permission_delete_message",

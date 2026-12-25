@@ -558,6 +558,23 @@ test("the quick reactions lead with the emoji used lately, and adding one counts
 	expect(list.match(chips)).toHaveLength(2);
 });
 
+// #375: Forward, in the hover bar and in the message's menu, on what canForward takes (lib/forward.test.ts) alone.
+test("Forward is in a message's hover bar and its menu, after Reply, and opens the app's one dialog", () => {
+	const list = source("MessageList.svelte").replaceAll("\r\n", "\n");
+	const snippet = (name: string) => {
+		const start = list.indexOf(`{#snippet ${name}(`);
+		return list.slice(start, list.indexOf("\n{/snippet}", start));
+	};
+	expect(snippet("hoverBar")).toMatch(
+		/<ReplyIcon size=\{15\} \/>\s*<\/IconButton>\s*\{#if canForward\(message\)\}\s*<IconButton label=\{t\("chat_forward"\)\}[^\n]*onclick=\{\(\) => forward\(message\)\}>/,
+	);
+	expect(snippet("messageItems")).toMatch(
+		/t\("chat_reply"\)\}<\/MenuItem>\s*\{#if canForward\(message\)\}\s*<MenuItem icon=\{ForwardIcon\} onSelect=\{\(\) => forward\(message\)\}>\{t\("chat_forward"\)\}<\/MenuItem>/,
+	);
+	expect(list).toContain("const forward = (message: Message) => forwardRequest.set({ message, spaceId, channelId });");
+	expect(source("../../routes/app/+page.svelte")).toContain("<ForwardDialog />");
+});
+
 // A message is edited where it is (#357): its own text becomes a box, with Save and Discard, instead of the chat's
 // message box taking the text away from it.
 describe("editing a message", () => {
@@ -570,6 +587,16 @@ describe("editing a message", () => {
 		expect(list).toContain("onSave={(text) => onSaveEdit?.(message.id, text)}");
 		expect(list).toContain("onCancel={() => (editingMessageId = null)}");
 		expect(list).toMatch(/editable\(message, mine\)[\s\S]*?<IconButton\s+label=\{t\("chat_edit_message"\)\}/);
+	});
+
+	// #375: the API refuses an edit of a forward, whose words are another's. Up in an empty box and Ctrl+Shift+Up pass
+	// over one too (Chat's getOwnMessages), and so does keyboard navigation's edit.
+	test("a forward's isn't", () => {
+		const body = (text: string, start: string) =>
+			text.slice(text.indexOf(start), text.indexOf("\n\t}", text.indexOf(start)));
+		expect(body(list.replaceAll("\r\n", "\n"), "function editable(")).toContain("!message.forwarded_from &&");
+		const chat = source("Chat.svelte").replaceAll("\r\n", "\n");
+		expect(body(chat, "function getOwnMessages(")).toContain("!m.forwarded_from &&");
 	});
 
 	test("the box saves or discards, and Esc, Enter or Ctrl/⌘ Enter leave it", () => {

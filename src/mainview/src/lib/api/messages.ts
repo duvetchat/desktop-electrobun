@@ -2,7 +2,7 @@ import { stickerFields } from "$lib/default-stickers";
 import api, { formBytes, MAX_REQUEST_BYTES, TooLargeError, type UploadOptions } from "$lib/api/api";
 import { sealedSize } from "$lib/e2e/engine/files";
 import { createAckThrottle } from "$lib/api/ack";
-import type { AllowedMentions, GatewayMessage, MessageReference } from "$lib/types";
+import type { AllowedMentions, ForwardOrigin, GatewayMessage, MessageReference } from "$lib/types";
 
 export async function getMessages(roomId: string, before?: string, signal?: AbortSignal): Promise<GatewayMessage[]> {
 	const res = await api.get(`/api/rooms/${roomId}/messages`, {
@@ -163,6 +163,17 @@ export async function sendMessage(
 		...(msgEmbeds && msgEmbeds.length > 0 ? { embeds: msgEmbeds } : {}),
 		...stickerFields(sticker),
 	});
+	return res.data;
+}
+
+/** Posts a copy of another room's message in a room, which the API makes of what it has: its text, embeds, sticker and
+ * files. Nothing else goes with it: what the user adds is a message of its own (api#317). */
+export async function forwardMessage(
+	roomId: string,
+	forward: Pick<ForwardOrigin, "room_id" | "message_id">,
+	nonce: string,
+): Promise<GatewayMessage> {
+	const res = await api.post(`/api/rooms/${roomId}/messages`, { forward, nonce });
 	return res.data;
 }
 

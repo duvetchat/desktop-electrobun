@@ -45,6 +45,9 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 		"You don't have permission to create invite links for this Space",
 	],
 	["you don't have permission to pin messages in this room", "You don't have permission to pin messages in this room"],
+	// A forward's original (#375), deleted, or in a room the user lost: they're told the same.
+	["forwarded message not found", "Message not found"],
+	["you don't have permission to view the forwarded message", "Message not found"],
 	["you don't have permission to manage roles", "You don't have permission to manage roles"],
 	["user not found", "That person wasn't found"],
 	["you are already friends with this user", "You're already friends with this person"],

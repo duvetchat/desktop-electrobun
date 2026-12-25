@@ -7,7 +7,14 @@ export const GROUP_WINDOW_MS = 5 * 60_000;
 
 type Grouped = Pick<
 	Message,
-	"author_id" | "author_name" | "created_at" | "type" | "flags" | "referenced_message" | "interaction_metadata"
+	| "author_id"
+	| "author_name"
+	| "created_at"
+	| "type"
+	| "flags"
+	| "referenced_message"
+	| "interaction_metadata"
+	| "forwarded_from"
 >;
 
 /** Whether two moments are on one calendar day, by this device's clock. */
@@ -26,7 +33,7 @@ function momentOf(iso: string): Moment {
 
 function joins(previous: Grouped, was: Moment, message: Grouped, is: Moment): boolean {
 	if (isNotice(previous) || isNotice(message)) return false;
-	if (message.referenced_message || message.interaction_metadata) return false;
+	if (message.referenced_message || message.interaction_metadata || message.forwarded_from) return false;
 	if (previous.author_id !== message.author_id || previous.author_name !== message.author_name) return false;
 	if (isEphemeral(previous) !== isEphemeral(message)) return false;
 	return is.at - was.at <= GROUP_WINDOW_MS && is.day === was.day;
@@ -35,8 +42,8 @@ function joins(previous: Grouped, was: Moment, message: Grouped, is: Moment): bo
 /**
  * Whether a message continues the group of the one before it (previous, the older one): the same author, no more than
  * five minutes later, on the same day. A notice on either side, a switch between a bot's ephemeral messages and the
- * room's, a reply and a bot's answer to an interaction each start a new group, and so does the first unread message
- * (dividerBetween: the "new messages" line sits between the two).
+ * room's, a reply, a forward and a bot's answer to an interaction each start a new group, and so does the first unread
+ * message (dividerBetween: the "new messages" line sits between the two).
  */
 export function joinsPrevious(previous: Grouped | undefined, message: Grouped, dividerBetween = false): boolean {
 	if (!previous || dividerBetween) return false;

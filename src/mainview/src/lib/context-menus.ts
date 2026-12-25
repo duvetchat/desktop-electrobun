@@ -113,14 +113,21 @@ export function stickerOf(
 }
 
 /**
- * The message a reply's quote or a command's line jumps to, as its click does, for Jump to message and Copy message
- * link: the quoted message while it's there (a deleted one's quote has no date), or the message whose component was
- * used, in the room. Null for neither.
+ * The message a reply's quote, a forward's label or a command's line jumps to, as its click does, for Jump to message
+ * and Copy message link: the quoted message while it's there (a deleted one's quote has no date), the message a forward
+ * was copied from while the user can view its room (viewable, by room ID, as the roomNames store has them), or the
+ * message whose component was used, in the room. Null for none of them.
  */
 export function referenceLink(
-	message: Pick<Message, "referenced_message" | "interaction_metadata">,
+	message: Pick<Message, "referenced_message" | "interaction_metadata" | "forwarded_from">,
 	list: { spaceId: string; channelId: string },
+	viewable: Record<string, string> = {},
 ): MessageLink | null {
+	const from = message.forwarded_from;
+	if (from) {
+		if (!Object.hasOwn(viewable, from.room_id)) return null;
+		return { spaceId: from.space_id, roomId: from.room_id, messageId: from.message_id };
+	}
 	const ref = message.referenced_message;
 	if (ref) return ref.created_at ? quoteJump(ref, list) : null;
 	const used = message.interaction_metadata?.interacted_message_id;

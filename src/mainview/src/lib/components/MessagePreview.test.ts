@@ -25,6 +25,8 @@ mock.module("$lib/stores.svelte", () => ({
 		{ id: SPACE, name: "Alpha", rooms: [{ id: ROOM, name: "general" }], users: [], members: [] },
 	]),
 	conversations: readable([]),
+	channelMessages: readable({}),
+	friends: readable([]),
 	jumpToMessageRequest: writable(null),
 	botInviteRequest: writable(null),
 	spaceInviteRequest: writable(null),
@@ -294,6 +296,31 @@ test("a preview of a message with text beside its sticker shows the text, then t
 	const drawnHtml = html(message({ content: said, default_sticker_id: "ghost/headphones" }));
 	expect(drawnHtml).toContain(said);
 	expect(drawnHtml.search(/<div[^>]*role="img"[^>]*aria-label="Sticker"/)).toBeGreaterThan(drawnHtml.indexOf(said));
+});
+
+// #375: a forward says so over its text, in the list and the previews alike (MessageReference.svelte): from whom when the
+// app knows them, and as a button to the original only while the reader can view its room.
+describe("a forward's label", () => {
+	const from = { message_id: QUOTED, room_id: ROOM, space_id: SPACE, author_id: ME };
+	const label = (fields: Partial<Message>) => {
+		const shown = html(message({ content: "the forwarded words", ...fields }));
+		const [, tag, inside] =
+			/<(button|span)[^>]*title="[^"]*"[^>]*>((?:(?!<\/\1>).)*Forwarded.*?)<\/\1>/s.exec(shown) ?? [];
+		return { shown, tag, words: inside?.replace(/<[^>]*>/g, "").trim() };
+	};
+
+	test("names whom it's from, and opens the original where the reader can view it", () => {
+		expect(label({ forwarded_from: from })).toMatchObject({ tag: "button", words: "Forwarded from me" });
+		const stranger = { ...from, author_id: "0190a3b2-0000-7000-8000-0000000000ff" };
+		expect(label({ forwarded_from: stranger })).toMatchObject({ tag: "button", words: "Forwarded" });
+	});
+
+	test("is only words where the reader can't view the original's room, and no message else has one", () => {
+		const { shown, tag } = label({ forwarded_from: { ...from, room_id: "0190a3b2-0000-7000-8000-0000000005ff" } });
+		expect(tag).toBeUndefined();
+		expect(shown.replace(/<[^>]*>/g, "")).toContain("Forwarded from me");
+		expect(label({}).shown).not.toContain("Forwarded");
+	});
 });
 
 // #845: an author's custom status's emoji goes after their name and tag in a preview too (a thread's messages, the pins,
