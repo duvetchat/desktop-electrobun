@@ -12,7 +12,7 @@ export type Grammars = Awaited<ReturnType<typeof grammarsOf>>;
 export type CodeLine = [text: string, style: string][];
 
 /** Past this many characters a line shows plain: a minified file's one line would be tens of thousands of stretches. */
-export const LINE_LIMIT = 5_000;
+const LINE_LIMIT = 5_000;
 
 export const loadGrammars = ({ langs, dark, light }: Grammars): Promise<HighlighterCore> =>
 	createHighlighterCore({ langs, themes: [dark, light], engine: createOnigurumaEngine(import("shiki/wasm")) });
@@ -28,7 +28,6 @@ export function codeReader(
 	h: HighlighterCore,
 	{ dark, light }: Grammars,
 	lang: CodeLang,
-	lineLimit = LINE_LIMIT,
 ): (part: string[]) => CodeLine[] {
 	let grammarState: GrammarState | undefined;
 	return (part) => {
@@ -36,7 +35,7 @@ export function codeReader(
 			lang,
 			themes: { dark: dark.name, light: light.name },
 			defaultColor: false,
-			tokenizeMaxLineLength: lineLimit,
+			tokenizeMaxLineLength: LINE_LIMIT,
 			grammarState,
 		});
 		grammarState = read.grammarState;

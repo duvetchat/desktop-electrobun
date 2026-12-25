@@ -1,6 +1,5 @@
-// Highlights a file's code off the page's thread, for its preview alone, which ends it as it closes (code-highlight.ts):
-// one regular expression of a grammar can take minutes over a line written for it, and nothing stops one but its thread's
-// end. It says so once it can start, then answers each part as it's read.
+// Highlights a file's code off the page's thread, for its preview alone, which ends it as it closes, or when a part takes
+// longer than it may (code-highlight.ts). It says so once it can start, then answers each part as it's read.
 import { codeReader, loadGrammars, type CodeLine, type Grammars } from "./code-tokens";
 import type { CodeLang } from "./markdown";
 

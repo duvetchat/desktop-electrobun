@@ -86,10 +86,10 @@ describe("what's too much to draw (#695)", () => {
 });
 
 describe("a file's code highlighted (#695)", () => {
-	const read = async (lang: CodeLang, parts: string[][], lineLimit?: number) => {
+	const read = async (lang: CodeLang, parts: string[][]) => {
 		const grammars = await grammarsOf([lang]);
 		const h = await loadGrammars(grammars);
-		const reader = codeReader(h, grammars, lang, lineLimit);
+		const reader = codeReader(h, grammars, lang);
 		const lines = parts.flatMap((part) => reader(part));
 		h.dispose();
 		return lines;
@@ -242,15 +242,22 @@ describe("where a file's code is highlighted (#695)", () => {
 		expect(made[0]!.ended).toBe(true);
 	});
 
-	test("where a worker can't start, the page highlights it itself, but for a long line", async () => {
-		const long = `const b = [${"1, ".repeat(200)}];`;
-		const { rows, root } = page("typescript", [["const a = 1;", long]]);
-		highlightCodes(root);
-		await waitFor(() => made[0]?.asked != null);
-		made[0]!.onerror?.();
-		await waitFor(() => rows[0]![1]!.drawn !== null);
-		expect(rows[0]![0]!.drawn!.length).toBeGreaterThan(1);
-		expect(rows[0]![1]!.drawn).toHaveLength(1);
+	// #695: never on the page's thread.
+	test("where a worker can't load, or can't start, the code stays plain", async () => {
+		for (const fail of [(worker: FakeWorker) => worker.onerror?.(), (worker: FakeWorker) => worker.answer("failed")]) {
+			made.length = 0;
+			const { rows, root } = page("typescript", [["const a = 1;"]]);
+			highlightCodes(root);
+			await waitFor(() => made[0]?.asked != null);
+			fail(made[0]!);
+			await Bun.sleep(20);
+			expect(made[0]!.ended).toBe(true);
+			expect(rows[0]![0]!.drawn).toBeNull();
+			expect(made).toHaveLength(1);
+		}
+		// Only the worker reads code: the page takes the reader's types alone.
+		expect(sourceOf("code-highlight.ts")).toMatch(/import type \{ CodeLine \} from "\$lib\/code-tokens"/);
+		expect(sourceOf("code-highlight.ts").match(/code-tokens/g)).toHaveLength(1);
 	});
 
 	test("nothing it draws is read as HTML", () => {

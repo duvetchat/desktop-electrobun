@@ -1,7 +1,6 @@
 // The code of a text file's preview (#695): numbered lines as the chat's code blocks draw them, plain at once and coloured
-// as a worker highlights them, part after part. A file is anyone's, and a line written for it can hold one of a grammar's
-// regular expressions for minutes: so nothing is highlighted on the page's thread but where a worker can't start, and one
-// that stops answering is ended, the rest left plain.
+// as a worker highlights them, part after part. Nothing is highlighted on the page's thread: one that takes too long over
+// a part is ended, and where none can start, the code stays plain.
 import { codeLang, escapeHtml, grammarsOf, type CodeLang } from "$lib/markdown";
 import type { CodeLine } from "$lib/code-tokens";
 import type { HighlightAnswer, HighlightRequest } from "$lib/code-highlight-worker";
@@ -17,12 +16,6 @@ export const PART = "block [content-visibility:auto] [contain-intrinsic-height:a
 const CODE = "min-w-[calc((var(--columns)+var(--digits))*1ch+6rem)]";
 /** How long the worker may take over a part before it's ended. */
 const STALL_MS = 3_000;
-/** On the page's thread: the longest line that's read, a turn's time, and how much longer than PAGE_HELD_MS all the turns
- * may take together before the rest stays plain. */
-const PAGE_LINE_LIMIT = 300;
-const PAGE_TURN_MS = 12;
-const PAGE_HELD_MS = 50;
-const PAGE_HELD_MOST = 400;
 
 /**
  * The most of a file that's drawn as code or as a document: its characters, and the elements they make, as a few of them
@@ -140,24 +133,11 @@ export function highlightCodes(root: Element): () => void {
 				parts: rows.map((part) => part.map((row) => row.textContent ?? "")),
 			})),
 		};
-		let ready = false;
-		// Without its worker (one that can't load), in the page, once.
-		const failed = () => {
-			worker?.terminate();
-			worker = null;
-			if (!ready && !stopped) inPage(request, drawPart, () => stopped).catch(notHighlighted);
-			ready = true;
-		};
-		try {
-			worker = new Worker(new URL("./code-highlight-worker.ts", import.meta.url), { type: "module" });
-		} catch {
-			failed();
-			return;
-		}
-		worker.onerror = failed;
+		worker = new Worker(new URL("./code-highlight-worker.ts", import.meta.url), { type: "module" });
+		// One that can't load, or start.
+		worker.onerror = stop;
 		worker.onmessage = ({ data }: MessageEvent<HighlightAnswer>) => {
-			if (data === "failed") return failed();
-			ready = true;
+			if (data === "failed") return stop();
 			clearTimeout(stall);
 			stall = setTimeout(() => worker?.terminate(), STALL_MS);
 			if (data !== "ready") drawPart(data.block, data.part, data.lines);
@@ -170,28 +150,3 @@ export function highlightCodes(root: Element): () => void {
 
 // The code stays plain, as a chat's block whose language didn't load.
 const notHighlighted = (err: unknown) => console.error("[Shiki] Couldn't highlight a file:", err);
-
-// On the page's thread, giving the page its turn between parts: no long line, and nothing more once it held the page up.
-async function inPage(
-	{ grammars, blocks }: HighlightRequest,
-	drawPart: (block: number, part: number, lines: CodeLine[]) => void,
-	stopped: () => boolean,
-) {
-	const { codeReader, loadGrammars } = await import("$lib/code-tokens");
-	const h = await loadGrammars(grammars);
-	let turn = performance.now();
-	let held = 0;
-	for (const [block, { lang, parts }] of blocks.entries()) {
-		const read = codeReader(h, grammars, lang, PAGE_LINE_LIMIT);
-		for (const [part, lines] of parts.entries()) {
-			drawPart(block, part, read(lines));
-			const took = performance.now() - turn;
-			if (took < PAGE_TURN_MS) continue;
-			held += Math.max(0, took - PAGE_HELD_MS);
-			if (held > PAGE_HELD_MOST) return;
-			await new Promise((resolve) => setTimeout(resolve));
-			if (stopped()) return;
-			turn = performance.now();
-		}
-	}
-}
