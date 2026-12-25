@@ -2,14 +2,18 @@
 	import { FileText as FileIcon, Download as DownloadIcon, Play as PlayIcon, ShieldAlert } from "@lucide/svelte";
 	import { untrack } from "svelte";
 	import AudioFilePlayer from "$lib/components/AudioFilePlayer.svelte";
+	import TextFileCard from "$lib/components/TextFileCard.svelte";
+	import IconButton from "$lib/components/ui/IconButton.svelte";
 	import VoiceNotePlayer from "$lib/components/VoiceNotePlayer.svelte";
 	import { base64Bytes } from "$lib/activity-thumbnail";
+	import { isTextAttachment } from "$lib/attachment-preview";
 	import { SNIFF_PREFIX, sniffType, thumbnailDrawn } from "$lib/e2e/conventions";
 	import { decryptedFiles, saveFile } from "$lib/e2e/decrypted-files.svelte";
 	import { drawnBy } from "$lib/e2e/engine/files";
 	import { t } from "$lib/i18n";
 	import { formatFileSize, formatNumber } from "$lib/i18n/format";
 	import { MESSAGE_CARD, MESSAGE_CARD_ACTION } from "$lib/message-styles";
+	import { textFileRequest } from "$lib/stores.svelte";
 	import type { Attachment } from "$lib/types";
 	import type { MessageLink } from "$lib/urls";
 	import { typeMayMove } from "$lib/still-images";
@@ -20,7 +24,7 @@
 	// players. Anything else, a file whose sender calls it what it isn't among them, is saved as bytes: nothing decrypted
 	// ever opens, in a tab, a frame or a window (Review Focus 6). A picture, an audio file and a voice note come by
 	// themselves as they near the screen; a video and a file to save on a click. A picture or a video is drawn inside
-	// its message's box.
+	// its message's box. A text file's card opens the app's preview (#695), which shows its bytes as text, never as a page.
 	let {
 		att,
 		kind,
@@ -71,6 +75,7 @@
 	);
 	// A download that failed, which a click asks for again: only what its bytes are is final.
 	const again = $derived(opened?.status === "failed" && opened.reason === "download");
+	const text = $derived(kind === "file" && isTextAttachment(att.content_type, file.name));
 	// What a screen reader hears of its card: what shows on it.
 	const cardLabel = $derived(
 		!listed
@@ -79,7 +84,13 @@
 				? t("e2e_file_named", { name: file.name, status: failure })
 				: opened?.status === "loading"
 					? t("e2e_file_named", { name: file.name, status: t("e2e_file_progress", { percent: formatNumber(percent) }) })
-					: t("e2e_file_save_named", { name: file.name }),
+					: t(text ? "settings_attachment_preview_named" : "e2e_file_save_named", { name: file.name }),
+	);
+	const cardDetail = $derived(
+		failure ??
+			(opened?.status === "loading"
+				? t("e2e_file_progress", { percent: formatNumber(percent) })
+				: formatFileSize(file.size)),
 	);
 	// A video its browser couldn't play, or a picture it couldn't draw, is offered to save.
 	let unplayable = $state(false);
@@ -261,6 +272,28 @@
 			{/if}
 		</div>
 	</div>
+{:else if text}
+	<TextFileCard
+		name={file.name}
+		detail={cardDetail}
+		label={cardLabel}
+		onOpen={() => textFileRequest.set({ sealed: file, messageId, name: file.name, contentType: att.content_type })}
+		disabled={(!!failure && !again) || !listed}
+		failed={!!failure}
+		percent={opened?.status === "loading" ? percent : null}
+	>
+		{#snippet download()}
+			{#if !failure && listed}
+				<IconButton
+					label={t("e2e_file_save_named", { name: file.name })}
+					title={t("e2e_file_save")}
+					onclick={ready ? save : fetchFile}
+				>
+					<DownloadIcon size={16} />
+				</IconButton>
+			{/if}
+		{/snippet}
+	</TextFileCard>
 {:else}
 	<!-- A file to save, a voice note or an audio file on its way, or one whose bytes aren't what it says -->
 	<button
@@ -278,12 +311,7 @@
 		</span>
 		<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 			<span class="truncate text-[13.5px] leading-tight font-semibold">{file.name}</span>
-			<span class="text-duvet-ink2 text-[11.5px] leading-tight tabular-nums">
-				{failure ??
-					(opened?.status === "loading"
-						? t("e2e_file_progress", { percent: formatNumber(percent) })
-						: formatFileSize(file.size))}
-			</span>
+			<span class="text-duvet-ink2 text-[11.5px] leading-tight tabular-nums">{cardDetail}</span>
 		</span>
 		{#if !failure && listed}<DownloadIcon size={16} class="text-duvet-ink2 mr-1 shrink-0" />{/if}
 		{#if opened?.status === "loading"}
