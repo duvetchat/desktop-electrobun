@@ -8,6 +8,7 @@
 		Hash as HashIcon,
 		Link as LinkIcon,
 	} from "@lucide/svelte";
+	import FavouriteItem from "$lib/components/FavouriteItem.svelte";
 	import MemberMenu from "$lib/components/MemberMenu.svelte";
 	import type MentionProfile from "$lib/components/MentionProfile.svelte";
 	import NotificationSubmenu from "$lib/components/NotificationSubmenu.svelte";
@@ -25,8 +26,8 @@
 
 	// The menu of a part of a message's text (#445), which what shows the messages picks under the right-click
 	// (lib/context-menus.ts: menuPart) and draws inside its own menu: a member's mention, their member menu; a room's, the
-	// room's menu as the spaces column has it; one of Duvet's own links, Open and Copy link; a custom emoji, Copy and its
-	// Space; a code block, Copy code.
+	// room's menu as the spaces column has it; one of Duvet's own links, Open and Copy link; a custom emoji, Copy, Add
+	// to favourites or Remove from favourites (#749) and its Space; a code block, Copy code.
 	let {
 		part,
 		members,
@@ -102,6 +103,9 @@
 	{@const emoji = emojiOf(part, $spaceEmojis)}
 	{@const from = emoji.spaceId ? $gatewaySpaces.find((s) => s.id === emoji.spaceId) : undefined}
 	<MenuItem icon={CopyIcon} onSelect={() => copy(emoji.text)}>{t("shell_menu_copy")}</MenuItem>
+	{#if emoji.id}
+		<FavouriteItem favourite={{ kind: 1, target: emoji.id }} usable={emoji.spaceId !== null} />
+	{/if}
 	{#if from}
 		<MenuItem icon={SpaceIcon} onSelect={() => open(from.id, "here")}>
 			{t("shell_menu_open_space", { name: from.name })}

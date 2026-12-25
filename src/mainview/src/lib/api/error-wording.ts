@@ -184,6 +184,8 @@ const KNOWN: Record<string, MessageKey> = {
 	"search for some text or with a filter": "error_search_empty",
 	"the search took too long, narrow it down": "error_search_timeout",
 	"there are 250 pinned messages here already, unpin one first": "error_pin_limit",
+	"you have 200 favourite emojis already, remove one first": "error_favourite_emoji_limit",
+	"you have 100 favourite stickers already, remove one first": "error_favourite_sticker_limit",
 	"a pin or call notice can't be pinned": "error_notice_not_pinnable",
 	"a pin or call notice can't be edited": "error_notice_not_editable",
 

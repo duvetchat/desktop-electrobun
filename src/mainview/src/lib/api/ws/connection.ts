@@ -53,6 +53,7 @@ import { getMyBuckets, me as fetchMe } from "$lib/api/user";
 import { getMentionCounts, getMessageById } from "$lib/api/messages";
 import { getNotificationSettings } from "$lib/api/notifications";
 import { applyNotificationUpdate, notificationLevels } from "$lib/notification-levels";
+import { askForFavourites, favouriteAdded, favouriteRemoved, keepFavourites } from "$lib/favourites";
 import { conversationLevelNow, roomLevelNow } from "$lib/notification-marks";
 import { notificationKind } from "$lib/notifications";
 import { tabActs } from "$lib/tab-notifications";
@@ -233,6 +234,7 @@ function askForLists() {
 		// Spaces would make past the API's limit.
 		emojis: listMyEmojis(),
 		stickers: listMyStickers(),
+		favourites: askForFavourites(),
 	};
 	for (const list of Object.values(lists)) void list.catch(() => {});
 	return lists;
@@ -956,6 +958,9 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 			void store(lists.buckets, "buckets", (bucketList) => myBuckets.set(bucketList));
 			void store(lists.emojis, "emojis", (all) => spaceEmojis.set(bySpace(all)));
 			void store(lists.stickers, "stickers", (all) => spaceStickers.set(bySpace(all)));
+			// The user's favourite emojis and stickers, which FAVOURITE_ADD and FAVOURITE_REMOVE keep current. A fetch that
+			// fails keeps the ones the app had, and an app that never had them (an API without them) shows none.
+			void store(lists.favourites, "favourites", keepFavourites);
 			getMentionCounts()
 				.then((counts) => mentionCounts.set(counts))
 				.catch(() => {});
@@ -1472,6 +1477,12 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 			notificationLevels.update((levels) => applyNotificationUpdate(levels, update));
 			break;
 		}
+		case "FAVOURITE_ADD":
+			favouriteAdded(payload.data);
+			break;
+		case "FAVOURITE_REMOVE":
+			favouriteRemoved(payload.data);
+			break;
 		case "USER_ACTIVITY_UPDATE": {
 			const { user_id, activities } = payload.data;
 			userActivities.update((all) => ({ ...all, [user_id]: activities ?? [] }));

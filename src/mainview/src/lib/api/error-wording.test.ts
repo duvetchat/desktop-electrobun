@@ -38,6 +38,11 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 		"That room doesn't exist, or you're not a member of its Space",
 	],
 	["no access to this room", "You don't have access to this room"],
+	["you have 200 favourite emojis already, remove one first", "You have 200 favorite emojis already, remove one first"],
+	[
+		"you have 100 favourite stickers already, remove one first",
+		"You have 100 favorite stickers already, remove one first",
+	],
 	["you don't have permission to manage this space", "You don't have permission to manage this Space"],
 	["you don't have permission to manage space emojis", "You don't have permission to manage Space emojis"],
 	[
