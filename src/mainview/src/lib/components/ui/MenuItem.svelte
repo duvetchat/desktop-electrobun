@@ -54,7 +54,15 @@
 		{@render body()}
 	</DropdownMenu.Item>
 {:else}
-	<DropdownMenu.CheckboxItem {checked} {disabled} {closeOnSelect} {onSelect} class={menuItemClass(danger)}>
+	<!-- Bound to the caller's state, and never set: bits-ui turns its own over after onSelect has turned the caller's, and
+	     an item that stays open after it (closeOnSelect off) told a screen reader the opposite of its check. -->
+	<DropdownMenu.CheckboxItem
+		bind:checked={() => checked ?? false, () => {}}
+		{disabled}
+		{closeOnSelect}
+		{onSelect}
+		class={menuItemClass(danger)}
+	>
 		{@render body()}
 	</DropdownMenu.CheckboxItem>
 {/if}

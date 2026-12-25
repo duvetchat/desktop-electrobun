@@ -428,6 +428,14 @@ describe("the floating panels' recipes", () => {
 		}
 	});
 
+	// An item that stays open after it told a screen reader the opposite of its check: bits-ui turned its own state over
+	// after onSelect had turned the caller's, which it had just taken (#696).
+	test("a menu's checkbox item has its caller's state, and keeps none of its own", () => {
+		expect(source("MenuItem")).toMatch(
+			/<DropdownMenu\.CheckboxItem\s+bind:checked=\{\(\) => checked \?\? false, \(\) => \{\}\}/,
+		);
+	});
+
 	test("the sheet and the dialog are the floating card over the scrim, on the sheets' layer, with a Fraunces title", () => {
 		for (const name of ["Sheet", "Dialog"]) {
 			const panel = source(name);
