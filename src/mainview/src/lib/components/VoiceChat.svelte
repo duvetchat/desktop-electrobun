@@ -10,11 +10,13 @@
 		wantFreshSession,
 	} from "$lib/api/ws/connection";
 	import { REJOIN_WINDOW_MS, sendAgain } from "$lib/resend";
+	import { playPerson } from "$lib/audio/person-audio";
 	import { audioStore } from "$lib/stores/audio.svelte";
 	import { t } from "$lib/i18n";
 	import { toast } from "$lib/stores/toast.svelte";
 	import { hasPermission, Permission } from "$lib/permissions";
 	import { askForMicWith, sendVoiceSync, serverVoice, takeVideoCall } from "$lib/voice";
+	import { personSound, personSounds } from "$lib/voice-volume";
 	import {
 		CAMERA_MAX_BITRATE,
 		CAMERA_MAX_FRAMERATE,
@@ -1101,49 +1103,20 @@
 		localCameraStream = stream;
 		stopTracks(current);
 	}
-
-	function srcObject(node: HTMLMediaElement, stream: MediaStream) {
-		node.srcObject = stream;
-		return {
-			update(newStream: MediaStream) {
-				if (node.srcObject !== newStream) {
-					node.srcObject = newStream;
-				}
-			},
-		};
-	}
-
-	// Use an action to imperatively set the muted property on <audio> elements.
-	// Svelte's muted={expr} binding may only set the HTML attribute (initial state)
-	// and not the runtime DOM property on already-playing elements.
-	function applyMuted(node: HTMLAudioElement, muted: boolean) {
-		node.muted = muted;
-		return {
-			update(newMuted: boolean) {
-				node.muted = newMuted;
-			},
-		};
-	}
-
-	// The same for the volume others play at: an element that is already playing takes it as it changes.
-	function applyVolume(node: HTMLAudioElement, volume: number) {
-		node.volume = volume;
-		return {
-			update(newVolume: number) {
-				node.volume = newVolume;
-			},
-		};
-	}
 </script>
 
 <!-- Everyone's voice, and the sound of the screens they share: that stream also carries the screen, whose
-     <video> in VoiceChannelView is muted so the voice doesn't play twice. Only deafening silences it: someone
-     muted sends no voice, but a tab they share keeps its sound. -->
+     <video> in VoiceChannelView is muted so the voice doesn't play twice. Only deafening silences it, and the user's
+     own mute for them: someone muted sends no voice, but a tab they share keeps its sound. -->
 {#each Object.entries(remoteAudioStreams) as [id, stream] (id)}
 	<audio
-		use:srcObject={stream}
-		use:applyMuted={$isDeafened}
-		use:applyVolume={$voiceOutputVolume}
+		use:playPerson={{
+			stream,
+			sound: personSound($personSounds, id),
+			output: $voiceOutputVolume,
+			deafened: $isDeafened,
+			context: ensureAudioContext,
+		}}
 		autoplay
 		aria-label={t("call_audio_stream_label", { id })}
 	></audio>

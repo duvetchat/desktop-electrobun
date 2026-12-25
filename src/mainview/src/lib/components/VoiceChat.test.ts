@@ -93,3 +93,16 @@ test("a user's level changes the stores only when what they show changes", () =>
 	expect(showLevel).toMatch(/if \(get\(speakingUsers\)\.has\(userId\) !== speaking\)/);
 	expect(showLevel).toMatch(/if \(get\(userAmplitudes\)\[userId\] !== amplitude\)/);
 });
+
+// #696: a volume and a mute of the user's own for each person, over the output volume and deafen (lib/audio/person-audio.ts
+// has how). Their ring and face go on while they're muted for the user, as the meter reads their track, not the player.
+test("each person plays by the user's sound for them, the output volume and deafen, and is metered from their track", () => {
+	const player = /\{#each Object\.entries\(remoteAudioStreams\)[\s\S]*?\{\/each\}/.exec(voiceChat)?.[0] ?? "";
+	expect(player).toMatch(
+		/<audio\s+use:playPerson=\{\{\s*stream,\s*sound: personSound\(\$personSounds, id\),\s*output: \$voiceOutputVolume,\s*deafened: \$isDeafened,\s*context: ensureAudioContext,\s*\}\}\s+autoplay/,
+	);
+	// Nothing else sets what the element plays at: the action would undo it, or it the action's.
+	expect(player.match(/use:/g)).toHaveLength(1);
+	expect(player).not.toMatch(/\b(muted|volume)=/);
+	expect(voiceChat).toContain("ctx.createMediaStreamSource(new MediaStream([track]))");
+});

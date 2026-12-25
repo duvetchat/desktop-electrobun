@@ -20,3 +20,17 @@ test("a voice tile's menu opens their profile beside the tile, and mentions them
 	expect(room).toContain("spaceId=");
 	expect(room).not.toContain("onMention");
 });
+
+// #696: someone the user muted for themselves alone, whose sound of a shared screen went with their voice.
+test("a tile shows its person is muted for the user, on their screen's too, never on the user's own", () => {
+	const view = source("VoiceChannelView.svelte");
+	expect(view).toContain(
+		"{@const mutedForMe = user.id !== $currentUser?.id && personSound($personSounds, user.id).muted}",
+	);
+	// Before the label's two kinds, a screen's and a person's.
+	expect(view).toMatch(
+		/\{#if mutedForMe\}\s*<span\s+id="\{uid\}-muted-\{tile\.key\}"[^>]*role="img"\s+aria-label=\{t\("call_muted_for_me"\)\}[\s\S]*?<\/span>\s*\{\/if\}\s*\{#if tile\.kind === "screen"\}/,
+	);
+	// The tile is a button, whose contents a screen reader doesn't read: the mark describes it.
+	expect(view).toContain("aria-describedby={mutedForMe ? `${uid}-muted-${tile.key}` : undefined}");
+});

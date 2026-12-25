@@ -34,6 +34,7 @@
 	} from "$lib/stores.svelte";
 	import { serverVoice, stopScreenShare, toggleDeafen, toggleMute as toggleMic } from "$lib/voice";
 	import type { VoicePerson } from "$lib/voice-place";
+	import { personSound, personSounds } from "$lib/voice-volume";
 	import type { MemberOnSidebar } from "$lib/types";
 	import { startWatching, stopWatching, viewersOf } from "$lib/watching";
 	import { getAvatarURL } from "$lib/common/common";
@@ -58,6 +59,7 @@
 		Video,
 		VideoOff,
 		Volume2,
+		VolumeX,
 	} from "@lucide/svelte";
 	import { mergeProps } from "bits-ui";
 	import FaceStack from "$lib/components/FaceStack.svelte";
@@ -113,6 +115,8 @@
 		/** Off in a pane, whose bar names the room in its tab and says whether it's connected. */
 		showHeader?: boolean;
 	} = $props();
+
+	const uid = $props.id();
 
 	const isConnected = $derived(callMode || $activeVoiceRoomId === channelId);
 	// The space room this is; a call has none, and asks for no permission.
@@ -456,6 +460,8 @@
 	<!-- This client's own tiles show its own capture; another session of the same user's is remote. -->
 	{@const isLocal = isConnected && user.id === $currentUser?.id}
 	{@const isSpeaking = $speakingUsers.has(user.id) && !user.muted}
+	<!-- Not the user's own, whom another account may have muted on this device. -->
+	{@const mutedForMe = user.id !== $currentUser?.id && personSound($personSounds, user.id).muted}
 	{@const small = size === "strip"}
 	{@const face = size === "strip" ? 44 : size === "call" ? 64 : size === "stage" ? 96 : 84}
 	<div
@@ -474,6 +480,7 @@
 		role="button"
 		tabindex="0"
 		aria-label={tile.kind === "screen" ? t("call_stream_of", { name: user.username }) : user.username}
+		aria-describedby={mutedForMe ? `${uid}-muted-${tile.key}` : undefined}
 		aria-pressed={staged === tile.key}
 		onclick={() => toggleFocus(tile.key)}
 		onkeydown={(e) => {
@@ -629,6 +636,19 @@
 				? 'bottom-1.5 left-1.5 max-w-[calc(100%-12px)] gap-1 rounded-lg px-[7px] py-1 text-[11.5px]'
 				: 'bottom-2.5 left-2.5 max-w-[calc(100%-20px)] gap-1.5 rounded-[10px] px-2.5 py-[5px] text-[12.5px]'} leading-[1.2]"
 		>
+			<!-- Muted for the user alone, which takes the sound of their screen too (lib/voice-volume.ts). It describes the
+			     tile, a button, whose contents a screen reader doesn't read. -->
+			{#if mutedForMe}
+				<span
+					id="{uid}-muted-{tile.key}"
+					class="text-duvet-call-red-ink shrink-0"
+					role="img"
+					aria-label={t("call_muted_for_me")}
+					title={t("call_muted_for_me")}
+				>
+					<VolumeX size={small ? 12 : 13} aria-hidden="true" />
+				</span>
+			{/if}
 			{#if tile.kind === "screen"}
 				<ScreenShare class="shrink-0" size={small ? 12 : 13} />
 				<span class="truncate">{t("call_stream_of", { name: user.username })}</span>
