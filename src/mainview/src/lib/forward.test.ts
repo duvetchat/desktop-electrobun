@@ -6,6 +6,7 @@ import {
 	deliveryTo,
 	forwardedFiles,
 	forwardTargets,
+	NotForwarded,
 	originalAuthor,
 	refusedPlaces,
 	searchTargets,
@@ -281,6 +282,7 @@ describe("a forward to several chats", () => {
 			forward: async ({ target, nonce }) => say(`forward ${target.id}`, nonce),
 			note: withNote ? async ({ target, noteNonce }) => say(`note ${target.id}`, noteNonce) : null,
 			words: (error) => (error instanceof Error ? error.message : ""),
+			letGo: async () => false,
 		};
 		return { went, nonces, sender };
 	}
@@ -332,6 +334,7 @@ describe("a forward to several chats", () => {
 			forward: () => new Promise<void>((resolve) => going.push(resolve)),
 			note: null,
 			words: () => "stopped",
+			letGo: async () => false,
 		};
 		const deliveries = ["a", "b", "c", "d", "e"].map((id) => deliveryTo(chat(id)));
 		const all = deliverAll(deliveries, sender, stop.signal);
@@ -350,6 +353,29 @@ describe("a forward to several chats", () => {
 			["d", "sent", ""],
 			["e", "failed", "stopped"],
 		]);
+		// The user's Cancel is no failure to log.
+		expect(quiet).not.toHaveBeenCalled();
 		quiet.mockRestore();
+	});
+
+	test("what's logged of a failure is its cause, never the words on it, which can name a decrypted file", async () => {
+		const logged = spyOn(console, "error").mockImplementation(() => {});
+		const cause = new Error("404");
+		const errors: unknown[] = [new NotForwarded("“secret.txt” couldn't be downloaded", { cause }), new Error("500")];
+		const sender: ForwardSender = {
+			forward: () => Promise.reject(errors.shift()),
+			note: null,
+			words: (error) => (error instanceof Error ? error.message : ""),
+			letGo: async () => false,
+		};
+		const [named, plain] = [deliveryTo(chat("a")), deliveryTo(chat("b"))];
+		await deliverAll([named, plain], sender, never);
+		expect(named.error).toBe("“secret.txt” couldn't be downloaded");
+		const line = "[forward] A message wasn't forwarded:";
+		expect(logged.mock.calls).toEqual([
+			[line, cause],
+			[line, new Error("500")],
+		]);
+		logged.mockRestore();
 	});
 });

@@ -1,5 +1,6 @@
 // Forwarding a message (#375): what can be forwarded and where, who an original's author is, and the forwards of one
-// message to several chats, each with its own way on. What each forward sends is forward-send.ts's.
+// message to several chats, each with its own way on. What each forward sends is forward-send.ts's, and the dialog's
+// sends, retries and close are forwarding.svelte.ts's.
 import { writable } from "svelte/store";
 import type { Conversation } from "$lib/api/conversations";
 import type { Friend } from "$lib/api/friends";
@@ -171,6 +172,12 @@ export function deliveryTo(target: ForwardTarget): Delivery {
 	};
 }
 
+/**
+ * What stopped a forward, its message the app's words on it, which can name a file this device decrypted: they're the
+ * dialog's alone, and what's logged is the error's cause.
+ */
+export class NotForwarded extends Error {}
+
 /** What sends a forward to a chat (forward-send.ts). `signal` is the user's Cancel. */
 export interface ForwardSender {
 	forward(delivery: Delivery, signal: AbortSignal): Promise<void>;
@@ -178,6 +185,9 @@ export interface ForwardSender {
 	note: ((delivery: Delivery, signal: AbortSignal) => Promise<void>) | null;
 	/** Why one failed, in the app's words. */
 	words(error: unknown, delivery: Delivery, signal: AbortSignal): string;
+	/** Lets go of what one that didn't end left on this device, which only a retry would send. Whether it had gone after
+	 * all, its answer lost. */
+	letGo(delivery: Delivery): Promise<boolean>;
 }
 
 /** How many chats a message goes to at once. */
@@ -214,7 +224,8 @@ async function deliver(delivery: Delivery, sender: ForwardSender, signal: AbortS
 		}
 		delivery.status = "sent";
 	} catch (error) {
-		console.error("[forward] A message wasn't forwarded:", error);
+		const cause = error instanceof NotForwarded ? error.cause : error;
+		if (cause !== undefined && !signal.aborted) console.error("[forward] A message wasn't forwarded:", cause);
 		delivery.error = sender.words(error, delivery, signal);
 		delivery.status = "failed";
 	}

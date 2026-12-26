@@ -9,8 +9,9 @@ const body = (name: string) => {
 	return dialog.slice(start, dialog.indexOf("\n\t}", start));
 };
 
-// Forward's dialog (#375). What it lists and what it sends are lib/forward.ts's and lib/forward-send.ts's, with tests of
-// their own: what holds here is how it's used, which a server render of a sheet, drawn at the body's end, never has.
+// Forward's dialog (#375). What it lists is lib/forward.ts's, and what it sends, tries again and ends
+// lib/forwarding.svelte.ts's and lib/forward-send.ts's, each run by tests of its own: what holds here is how the dialog
+// uses them, which a server render of a sheet, drawn at the body's end, never has.
 test("the chats are searched and picked with the keyboard alone, several of them", () => {
 	const search = body("searchKey");
 	// Not while an IME composes, whose Enter takes its word.
@@ -32,18 +33,19 @@ test("where the message can't go is said beside the chats it can go to", () => {
 	);
 });
 
-test("the message goes once to each chat: a retry sends the same forwards, and only a new one makes any", () => {
+test("the picked chats' forwards are made once, which Try again sends again", () => {
 	expect(body("start")).toMatch(
-		/if \(!request \|\| picked\.length === 0 \|\| sending\) return;[\s\S]*picked\.map\(deliveryTo\)/,
+		/if \(!request \|\| picked\.length === 0 \|\| forwarding\) return;\s*forwarding = new Forwarding\(/,
 	);
-	expect(dialog.match(/deliveryTo\)/g)).toHaveLength(1);
-	expect(body("send")).toContain("if (!sender || sending) return;");
-	expect(body("send")).toContain("await deliverAll(deliveries, sender, stop.signal);");
-	expect(dialog).toMatch(/onclick=\{\(\) => void send\(\)\}/);
+	expect(dialog.match(/new Forwarding\(/g)).toHaveLength(1);
+	expect(dialog).toContain("onclick={() => forwarding && void send(forwarding)}");
 });
 
-test("it stays open while they're on their way, and lets go of what didn't reach a conversation as it closes", () => {
-	expect(body("close")).toMatch(/if \(sending\) return;\s*open = false;[\s\S]*letGoOfForwards\(/);
-	expect(dialog).toContain('escapeKeydownBehavior={sending ? "ignore" : "close"}');
-	expect(dialog).toContain("onclick={() => (sending ? sending.abort() : close())}");
+test("Cancel, Close, Escape and the X end them alike, the dialog gone at once", () => {
+	expect(body("close")).toMatch(
+		/if \(!open\) return;\s*open = false;\s*const went = \(await forwarding\?\.close\(\)\)/,
+	);
+	expect(dialog).toMatch(/bind:this=\{dismissEl\}[^>]*?onclick=\{\(\) => void close\(\)\}/);
+	expect(dialog).toContain("if (!next) void close();");
+	expect(dialog).not.toContain("escapeKeydownBehavior");
 });
