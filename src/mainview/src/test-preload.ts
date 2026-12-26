@@ -30,16 +30,24 @@ class MemoryStorage {
 
 // What the app gets from Vite (vite.config.ts's defines), from SvelteKit ($app/environment) and from the webview, as the
 // code reads them: the API at an address that never resolves, the app's own version, SvelteKit outside a browser, and
-// no session kept. And no Worker: a text with code in it would start one, so a test of what one does gives it its own.
+// no session kept.
 Object.assign(globalThis, {
 	VITE_API_URL: "https://api.test",
 	VITE_WS_URL: "",
 	VITE_DOMAIN_TARGET_ENV: "duvet",
 	VITE_APP_VERSION: version,
 	localStorage: new MemoryStorage(),
-	Worker: undefined,
 });
 mock.module("$app/environment", () => ({ browser: false }));
+
+// A text with code in it would start the worker that highlights it, and load Shiki: that one can't start here, so its
+// code stays plain. A test of what the worker does gives the page one of its own. Any other is Bun's.
+globalThis.Worker = class extends Worker {
+	constructor(url: string | URL, options?: WorkerOptions) {
+		if (String(url).includes("code-highlight-worker")) throw new Error("a test starts no highlighting worker");
+		super(url, options);
+	}
+};
 
 const realFetch = globalThis.fetch;
 // Without --isolate, Bun runs every file in the global object of the first, where this file ran once: by the end of
