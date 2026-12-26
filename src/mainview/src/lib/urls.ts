@@ -139,7 +139,10 @@ export function pathSegment(value: string): string {
  * "https://duvet.chat/invite?bot=<id>.". It's always the start of raw.
  */
 export function cardLink(raw: string): string {
-	return (/^[^\s<>()[\]"']*/u.exec(raw)?.[0] ?? "").replace(/[.,;:!?]+$/u, "");
+	const link = /^[^\s<>()[\]"']*/u.exec(raw)?.[0] ?? "";
+	let end = link.length;
+	while (end > 0 && ".,;:!?".includes(link[end - 1]!)) end--;
+	return link.slice(0, end);
 }
 
 /** The message a link names: its space, room and message, or its conversation and message (space and room empty). */
@@ -180,7 +183,11 @@ export function parseDuvetLink(url: string, ownOrigin: string): DuvetLink | null
 		return null; // not a URL, or a path with a bad escape, which the API's url.Parse refuses too
 	}
 	if (parsed.hostname !== DUVET_HOST && parsed.hostname !== webHost(ownOrigin)) return null;
-	const [page, ...rest] = path.replace(/^\/+|\/+$/g, "").split("/");
+	let from = 0;
+	let to = path.length;
+	while (path[from] === "/") from++;
+	while (to > from && path[to - 1] === "/") to--;
+	const [page, ...rest] = path.slice(from, to).split("/");
 	if (rest.length === 0 && (page === "invite" || page === "invite.html")) {
 		const bot = parsed.searchParams.get("bot");
 		if (isUuid(bot)) return { bot };

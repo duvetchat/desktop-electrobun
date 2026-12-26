@@ -25,6 +25,16 @@ const hrefOf = (html: string) => /href="([^"]*)"/.exec(html)?.[1];
 const LINK = (url: string) =>
 	`<a href="${url}" target="_blank" rel="noopener noreferrer" class="msg-bare-link text-duvet-ink hover:underline">${url}</a>`;
 
+// Numbers from 0 to 1, the same ones each run.
+const randomFrom = (seed: number) => () => {
+	seed ^= seed << 13;
+	seed >>>= 0;
+	seed ^= seed >>> 17;
+	seed ^= seed << 5;
+	seed >>>= 0;
+	return seed / 0x100000000;
+};
+
 describe("text stays text", () => {
 	test("a quote in a text is escaped", () => {
 		expect(renderEmoji('say "hi"')).toBe("say &quot;hi&quot;");
@@ -38,6 +48,35 @@ describe("text stays text", () => {
 
 	test("a URL with code in it isn't a link: the code is taken out first", () => {
 		expect(renderMarkdown("[x](https://a.example/`code`)")).not.toContain("href=");
+	});
+
+	// The renderer reads them in one pass over the text (replaceLinks).
+	test("a markdown link is what the rule says, wherever its brackets are", () => {
+		const rule = /\[([^\]\n]+)\]\((https?:\/\/[^)\n]+)\)/g;
+		const pieces = [
+			"[",
+			"]",
+			"(",
+			")",
+			"](",
+			"https://a.example/",
+			"http://",
+			"x",
+			" ",
+			"\n",
+			"[x](https://a.example/y)",
+		];
+		const random = randomFrom(7);
+		let found = 0;
+		for (let i = 0; i < 5000; i++) {
+			let text = "";
+			for (let n = 1 + Math.floor(random() * 20); n > 0; n--) text += pieces[Math.floor(random() * pieces.length)];
+			const urls = [...text.matchAll(rule)].map(([, , url]) => url);
+			const drawn = [...renderMarkdown(text).matchAll(/<a href="([^"]*)"[^>]*class="msg-link"/g)].map(([, url]) => url);
+			expect(drawn, JSON.stringify(text)).toEqual(urls);
+			found += urls.length;
+		}
+		expect(found).toBeGreaterThan(1000);
 	});
 
 	test("a plain link keeps its URL", () => {
@@ -1028,15 +1067,7 @@ describe("the HTML it makes", () => {
 	}
 
 	test("has only the tags and attributes it means to write, whatever the text", async () => {
-		let seed = 12345;
-		const random = () => {
-			seed ^= seed << 13;
-			seed >>>= 0;
-			seed ^= seed >>> 17;
-			seed ^= seed << 5;
-			seed >>>= 0;
-			return seed / 0x100000000;
-		};
+		const random = randomFrom(12345);
 		const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
 		const found: string[] = [];
 		for (let i = 0; i < 3000 && found.length < 5; i++) {
@@ -1061,6 +1092,57 @@ describe("the HTML it makes", () => {
 		}
 		expect(found).toEqual([]);
 	});
+});
+
+// What draws a text runs on the page's thread, so its time only grows as the text does: here a start, something that
+// repeats and an end, in texts longer than any message.
+describe("how long a text takes", () => {
+	const pieces = [
+		...["a", "_", "*", "**", "***", "__", "~~", "|", "||", "[", "]", "](", "(", ")", "<", "<@", "<#", "<:", ">", ":"],
+		...[".", "/", "&", " ", "\t", "\\", "\\\\", "|-", "😀", "\u200D", "\uFE0F", "http://a", "https://duvet.chat/"],
+		...["duvet://a", "[a](", "[a](http://a", "http://a* ", "http://a_ ", "http://a** ", "http://a*~|_*~|_ "],
+	];
+	const starts = ["", "`", "```", "**", "http://a", "https://duvet.chat/a", "[a](http://a"];
+	const ends = ["", "a", ")"];
+	// What makes the most HTML for its length, which nothing on its line changes.
+	const blocks = ["\n", "a\n\n", "\n- ", "\n1. ", "\n# ", "\n> ", "`", "```js\n"];
+
+	const own = "https://duvet.chat";
+	const DRAWS: Record<string, (text: string) => unknown> = {
+		"a message's text": (text) =>
+			renderMarkdown(text, false, {}, {}, {}, { duvet: { ownOrigin: own, spaceName: () => undefined } }),
+		"a line of it": (text) => renderMarkdownLine(text, {}, {}, {}),
+		"its links": parseTextSegments,
+		"its cards": (text) => duvetLinksIn(text, own),
+		"whom it mentions": (text) => mentionNamesIn(text, []),
+	};
+
+	for (const [what, draw] of Object.entries(DRAWS)) {
+		test(`grows with its length alone: ${what}`, () => {
+			// The fastest of a few tries: whatever else runs only adds time.
+			const time = (text: string, enough: number) => {
+				let ms = Infinity;
+				for (let i = 0; i < 4 && ms > enough; i++) {
+					const from = performance.now();
+					draw(text);
+					ms = Math.min(ms, performance.now() - from);
+				}
+				return ms;
+			};
+			const slow: string[] = [];
+			const check = (start: string, unit: string, end: string) => {
+				const text = (length: number) => start + unit.repeat(Math.ceil(length / unit.length)) + end;
+				// Four times as long takes four times as much, and sixteen when it's read again from each place in it.
+				const short = time(text(7_500), 25);
+				const long = short > 25 ? time(text(30_000), 400) : 0;
+				if (long > 400 && long > 8 * short) slow.push(`${long} ms: ${JSON.stringify([start, unit, end])}`);
+			};
+			for (const unit of blocks) for (const start of ["", "```"]) check(start, unit, "");
+			for (const unit of pieces)
+				for (const start of starts) for (const end of ends) if (slow.length < 3) check(start, unit, end);
+			expect(slow).toEqual([]);
+		}, 60_000);
+	}
 });
 
 // #324: a member's presence or voice change gave the lists a new mention map, with the same names, and every message's

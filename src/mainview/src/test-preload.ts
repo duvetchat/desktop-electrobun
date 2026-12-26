@@ -30,13 +30,14 @@ class MemoryStorage {
 
 // What the app gets from Vite (vite.config.ts's defines), from SvelteKit ($app/environment) and from the webview, as the
 // code reads them: the API at an address that never resolves, the app's own version, SvelteKit outside a browser, and
-// no session kept.
+// no session kept. And no Worker: a text with code in it would start one, so a test of what one does gives it its own.
 Object.assign(globalThis, {
 	VITE_API_URL: "https://api.test",
 	VITE_WS_URL: "",
 	VITE_DOMAIN_TARGET_ENV: "duvet",
 	VITE_APP_VERSION: version,
 	localStorage: new MemoryStorage(),
+	Worker: undefined,
 });
 mock.module("$app/environment", () => ({ browser: false }));
 
