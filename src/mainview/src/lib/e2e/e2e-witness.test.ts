@@ -32,14 +32,20 @@ const { setSystemNotifier } = await import("$lib/api/ws/connection");
 const { noticeText } = await import("$lib/system-notifications");
 const { searchConversation, searchEverywhere } = await import("$lib/search");
 const { e2eApi } = await import("$lib/api/e2e");
+const { forwardSender } = await import("$lib/forward-send");
+const { Forwarding } = await import("$lib/forwarding.svelte");
+const { directMessageToMessage } = await import("$lib/types");
 
 // Plain text stays in the core's database (PLAN-E2E-CLIENTES.md, Review Focus 1): two devices converse with a witness
-// string, one through the page's own engine and its content cache, sent, quoted, edited, deleted and left waiting after
-// a cut request, searched for on the device and notified with; then no localStorage item, no record the engine keeps,
+// string, one through the page's own engine and its content cache, sent, quoted, edited, deleted, forwarded and left
+// waiting after a cut request, searched for on the device and notified with; then no localStorage item, no record the engine keeps,
 // no request the API saw (its address or its body) and no line written to the console holds it. A notice shows it, and
 // the toast is handed it (task 20): in memory, never stored or logged.
 const SLOW = 180_000;
 const CONSOLE = ["log", "info", "warn", "error", "debug", "trace"] as const;
+/** An error as a console shows it, its causes with it. */
+const errorText = (error: unknown): string =>
+	error instanceof Error ? `${error.message} ${error.stack} ${errorText(error.cause)}` : String(error);
 
 describe.skipIf(!coreLibrary)("the witness", () => {
 	test(
@@ -50,9 +56,7 @@ describe.skipIf(!coreLibrary)("the witness", () => {
 			const written: string[] = [];
 			const spies = CONSOLE.map((method) =>
 				spyOn(console, method).mockImplementation((...args: unknown[]) => {
-					written.push(
-						args.map((arg) => (arg instanceof Error ? `${arg.message} ${arg.stack}` : String(arg))).join(" "),
-					);
+					written.push(args.map(errorText).join(" "));
 					// What else an argument holds, as a console would show it.
 					for (const arg of args) {
 						try {
@@ -168,6 +172,26 @@ describe.skipIf(!coreLibrary)("the witness", () => {
 			expect(await opened.blob.text()).toBe(await file.text());
 			const drawn = await decryptedFiles.open({ ...shown!, url }, withFile.id);
 			expect(drawn.status).toBe("ready");
+
+			// Forwarded, with a note, from this device's own copy (#375); and one whose file can't be had, which its row in the
+			// dialog names.
+			const target = { kind: "conversation", id: conversation, name: "Bo", conversation: conv } as const;
+			const forwardOf = (sentOne: typeof withFile) => {
+				const message = directMessageToMessage(sentOne, conv.members)!;
+				const sender = forwardSender({ message, spaceId: "", channelId: conversation }, `${witness}, noted`);
+				return new Forwarding([target], sender);
+			};
+			expect(await forwardOf(withFile).send()).toBe(true);
+			const lost = await page.sendEncrypted({
+				...{ conversation_id: conversation, nonce: crypto.randomUUID(), text: "a file that won't come" },
+				files: [{ file, name: `${witness}, lost.txt` }],
+			});
+			if (!lost) throw new Error("the second file wasn't sent");
+			await until(async () => (await page.pendingEncrypted(conversation)).length === 0);
+			fake.cutRequest({ method: "GET", path: /\/attachments\// });
+			const unforwarded = forwardOf(lost);
+			expect(await unforwarded.send()).toBe(false);
+			expect(unforwarded.deliveries[0]!.error).toContain(`${witness}, lost.txt`);
 			// The encrypted backup (Task 32): a day of it that ended goes up from Bo's device once its app is quiet, as bytes
 			// the API can't open, and its record (Bo's, in localStorage) holds IDs alone.
 			fake.sentAtOffset = -24 * 3600 * 1000;
@@ -180,7 +204,10 @@ describe.skipIf(!coreLibrary)("the witness", () => {
 			await until(async () => (await b.engine.messages(conversation, [backedUp.id]))[0]?.sent_at === backedUp.sent_at);
 			b.clock.advance(60_000);
 			await until(async () => (await b.api.segments()).length > 0);
-			// One whose request never reached the API waits on the device, with what goes with it in the clear.
+			// One whose request never reached the API waits on the device, with what goes with it in the clear; a forward too,
+			// for its dialog's Try again alone.
+			fake.cutRequest({ method: "POST", path: `/api/users/@me/conversations/${conversation}/messages` });
+			expect(await forwardOf(sent).send()).toBe(false);
 			fake.cutRequest({ method: "POST", path: `/api/users/@me/conversations/${conversation}/messages` });
 			await rejection(
 				page.sendEncrypted({
@@ -202,6 +229,7 @@ describe.skipIf(!coreLibrary)("the witness", () => {
 			}
 			// The engines' records are there, and hold none of it.
 			expect(kept.some((item) => item.startsWith(`duvet.e2e.${ana}.`))).toBe(true);
+			expect(kept.some((item) => item.includes("only_asked"))).toBe(true);
 			// The witness, or the start of it in base64, as a file's bytes or a name would carry it.
 			const found = (where: string[]) =>
 				where.filter((text) => text.includes(witness) || text.includes(btoa(witness).slice(0, 40)));

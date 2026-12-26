@@ -205,7 +205,7 @@ function shownRow(row: ShownMessage, conversations: Conversation[], reads: Devic
  * What a result draws of the device: these rows, and nothing still to come, so one it doesn't hold waits, or, numbered
  * before `joined`, where this device came into the group, isn't on this device (#643).
  */
-function holding(rows: ShownMessage[], joined: number | null = null): MessageContent {
+export function holding(rows: ShownMessage[], joined: number | null = null): MessageContent {
 	const byId = new Map(rows.map((row) => [row.message_id, row]));
 	return {
 		held: (id) => byId.get(id) ?? null,

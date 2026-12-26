@@ -332,7 +332,7 @@
 	});
 
 	// The messages Ctrl+Shift+Up and Up in an empty message box edit: the user's own, which a notice of theirs (a pin's,
-	// or a call's they placed) isn't, as nobody edits one.
+	// or a call's they placed) isn't, as nobody edits one, nor a forward of theirs (#375).
 	function getOwnMessages() {
 		const user = $currentUser;
 		if (!user) return [];
@@ -343,6 +343,7 @@
 					(m.content ?? "").trim() !== "" &&
 					m.type !== MessageType.Voice &&
 					!isSticker(m) &&
+					!m.forwarded_from &&
 					!isComponentsV2(m) &&
 					!isLoading(m) &&
 					!isNotice(m) &&
@@ -703,7 +704,7 @@
 			)
 				return;
 			if (request.kind === "reply") handleReply(message);
-			else if (message.author_id === $currentUser?.id) editMessage(message.id);
+			else if (message.author_id === $currentUser?.id && !message.forwarded_from) editMessage(message.id);
 		});
 	});
 

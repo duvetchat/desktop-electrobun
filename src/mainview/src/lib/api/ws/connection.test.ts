@@ -853,6 +853,18 @@ describe("a message's edit", () => {
 	});
 });
 
+// #375: MESSAGE_UPDATE has no forwarded_from, and an update of a forward (its previews' copies) took its label away.
+test("an update of a forward leaves it one", () => {
+	const room = conversation(68);
+	const origin = { message_id: message(1), room_id: conversation(1), space_id: conversation(2), author_id: ALICE };
+	stores.channelMessages.update((all) => ({ ...all, [room]: [roomMessage(message(63))] }));
+	deliver("MESSAGE_CREATE", { id: message(64), room_id: room, author_id: ME, content: "hi", forwarded_from: origin });
+	const embeds = [{ type: "rich", title: "A page" }];
+	deliver("MESSAGE_UPDATE", { id: message(64), room_id: room, author_id: ME, content: "hi", embeds });
+	const forward = get(stores.channelMessages)[room]!.find((m) => m.id === message(64))!;
+	expect(forward).toMatchObject({ content: "hi", embeds, forwarded_from: origin });
+});
+
 // #326: every room's and conversation's live messages went into a list, whether anyone had loaded the chat or not, and
 // nothing ever cut those lists back.
 describe("a live message of a chat nobody loaded", () => {

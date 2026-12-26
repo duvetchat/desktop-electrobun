@@ -163,6 +163,19 @@ describe("a reply's quote and a command's line", () => {
 		expect(referenceLink({ interaction_metadata: COMMAND }, room)).toBeNull();
 		expect(referenceLink({}, room)).toBeNull();
 	});
+
+	// #375
+	test("jump to the message a forward was copied from, in its own room, while the user can view it", () => {
+		const other = "0190a3b2-0000-7000-8000-0000000000b2";
+		const from = { message_id: MESSAGE, room_id: other, space_id: "another space", author_id: USER };
+		expect(referenceLink({ forwarded_from: from }, room, { [other]: "news" })).toEqual({
+			spaceId: "another space",
+			roomId: other,
+			messageId: MESSAGE,
+		});
+		expect(referenceLink({ forwarded_from: from }, room, { [ROOM]: "general" })).toBeNull();
+		expect(referenceLink({ forwarded_from: from }, room)).toBeNull();
+	});
 });
 
 // An element as partAt reads it: what each selector finds around it, and its attributes. A real element's closest()

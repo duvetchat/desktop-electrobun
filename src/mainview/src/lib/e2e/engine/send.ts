@@ -41,6 +41,12 @@ export interface Outgoing {
 	/** Its sticker: a Space's sticker's attachment ID, or a default sticker's ID (lib/default-stickers.ts's stickerFields
 	 * sends it as one or the other). */
 	sticker_attachment_id?: string;
+	/** Whether it mentions nobody, whoever its text names: a copy of another message (a forward, #375), as the API's own
+	 * forwards mention nobody. */
+	mentions_nobody?: true;
+	/** Whether it goes only as it's asked for (a forward, #375, whose dialog says how it went): by its own send, a retry's
+	 * too, never with what else waits there, and not once the app closed. The conversation doesn't list it as waiting. */
+	only_asked?: true;
 	/** Its files, sealed as it's first made: neither they nor their bytes go in the record. */
 	files?: OutgoingFile[];
 	/**
@@ -238,6 +244,9 @@ export class Sends {
 	 * beside the record, which a full storage may not keep.
 	 */
 	readonly #carried = new Map<string, Writer>();
+	/** The messages waiting here that go only when asked (Outgoing's `only_asked`) and were asked for since this start, by
+	 * the nonce the person sent each with: beside the record, as #carried. */
+	readonly #onlyAsked = new Set<string>();
 
 	constructor(
 		parts: EngineParts,
@@ -273,6 +282,7 @@ export class Sends {
 			// What no longer waits is let go of first: one made again that went is then known by the person's nonce.
 			await this.#prune(id, [...rows, ...older]);
 			if (this.#nonceNow(rows, nonce)) {
+				if (clear.only_asked) this.#onlyAsked.add(nonce);
 				this.#carried.set(nonce, writer);
 				this.#written(nonce, writer);
 				return null;
@@ -288,6 +298,7 @@ export class Sends {
 				throw new CoreError("too_many_waiting", `${WAITING_MOST} messages wait to be sent in this conversation`);
 			}
 			const sealed = files?.length ? await SealedFiles.of(this.#parts.host, files) : null;
+			if (clear.only_asked) this.#onlyAsked.add(nonce);
 			this.#carried.set(nonce, writer);
 			this.#keep(nonce, { conversation_id: id, ...clear, ...writer });
 			try {
@@ -317,15 +328,17 @@ export class Sends {
 		}
 	}
 
-	/** What waits in the conversation, in its order, each by the nonce the person sent it with and with its clear parts. */
+	/** What waits in the conversation, in its order, each by the nonce the person sent it with and with its clear parts:
+	 * the conversation's own, whose Retry and Dismiss it shows (none that goes only when asked). */
 	async pending(id: string): Promise<Pending[]> {
 		const record = this.#record();
-		return (await this.#waiting(id)).rows.map((row) => {
+		return (await this.#waiting(id)).rows.flatMap((row) => {
 			const kept: Partial<Kept> = (row.nonce ? record[row.nonce] : undefined) ?? {};
-			const { first, place: _place, drawn: _drawn, here: _here, ...clear } = kept;
+			const { first, place: _place, drawn: _drawn, here: _here, only_asked, ...clear } = kept;
 			const nonce = first ?? row.nonce;
+			if (only_asked || (nonce && this.#onlyAsked.has(nonce))) return [];
 			const gone = row.attachments.length > 0 && !(nonce && this.#files.has(nonce));
-			return { ...row, ...clear, nonce, ...(gone ? { files_gone: true as const } : {}) };
+			return [{ ...row, ...clear, nonce, ...(gone ? { files_gone: true as const } : {}) }];
 		});
 	}
 
@@ -390,10 +403,13 @@ export class Sends {
 
 	/**
 	 * At the start and at each READY, the queues applied: what waits, in each conversation, and the changes. Those of an
-	 * earlier start the record keeps are made again first; a change waiting for the pause's end waits on.
+	 * earlier start the record keeps are made again first; a change waiting for the pause's end waits on. A message that
+	 * goes only when asked, of an earlier start's, is let go of: nothing is left to ask for it.
 	 */
 	async resendAll(): Promise<void> {
 		const log = (error: unknown) => console.error("[e2e] What waits to be sent waits again:", error);
+		const left = Object.entries(this.#record()).filter((entry) => this.#leftUnasked(...entry));
+		for (const id of new Set(left.map(([, kept]) => kept.conversation_id))) await this.#dropUnasked(id).catch(log);
 		const conversations = new Set(Object.values(this.#record()).map((kept) => kept.conversation_id));
 		// Each in its conversation's lane: this runs in the engine's turn, which their requests don't wait in. A paused one
 		// waits for its pause's end, as its changes do (#510).
@@ -453,14 +469,16 @@ export class Sends {
 		this.#uploads.clear();
 		this.#dismissing.clear();
 		this.#carried.clear();
+		this.#onlyAsked.clear();
 	}
 
 	/**
 	 * What waits in the conversation, in its order (`wanted`: the nonce the person sent theirs with, whose message this
 	 * gives). An older one the API refused stays, for the person's Retry or Dismiss, and
 	 * the rest go on; one without an answer stops them all. Once one's bytes no member can open any more, it and each one
-	 * after it are made again. One with files whose sealed bytes this page no longer has waits for its Dismiss, and one
-	 * with files the API refused for the person's Retry. It runs in its conversation's lane, each core call in the turn.
+	 * after it are made again. One with files whose sealed bytes this page no longer has waits for its Dismiss, one with
+	 * files the API refused for the person's Retry, and one that goes only when asked for its own send. It runs in its
+	 * conversation's lane, each core call in the turn.
 	 */
 	async #flush(id: string, wanted?: string): Promise<DirectMessage | null> {
 		let rows = await this.#turn(async () => {
@@ -480,6 +498,7 @@ export class Sends {
 			const first = kept?.first ?? nonce;
 			// A message with nothing in it, and nothing kept of what went with it, waits for the person's Dismiss.
 			if (first !== wanted && !kept && !text) continue;
+			if (first !== wanted && (kept?.only_asked || this.#onlyAsked.has(first))) continue;
 			if (first !== wanted && this.#refused.has(first)) continue;
 			const files = row.attachments.length ? this.#files.get(first) : undefined;
 			if (row.attachments.length && !files) {
@@ -579,7 +598,7 @@ export class Sends {
 		own?.signal?.throwIfAborted();
 		const sent = {
 			...{ ciphertext, nonce },
-			...(text && mentionsIn(text).length ? { mentions: mentionsIn(text) } : {}),
+			...(text && !kept.mentions_nobody && mentionsIn(text).length ? { mentions: mentionsIn(text) } : {}),
 			...(kept.message_reference ? { message_reference: kept.message_reference } : {}),
 			...(kept.allowed_mentions ? { allowed_mentions: kept.allowed_mentions } : {}),
 			// Its sticker in the clear, a Space's or a default one, by what the record keeps (lib/default-stickers.ts).
@@ -698,6 +717,26 @@ export class Sends {
 			if (!(error instanceof CoreError && error.code === "not_found")) throw error;
 		});
 		this.#forget(nonce);
+	}
+
+	/** Whether a message the record keeps goes only when asked, and nothing asked for it since this start: whoever would
+	 * have went with the app. */
+	#leftUnasked(nonce: string, kept: Kept): boolean {
+		return !!kept.only_asked && !this.#onlyAsked.has(kept.first ?? nonce);
+	}
+
+	/** Lets go of the conversation's messages no one is left to ask for, once its queue is read: one the API took, its
+	 * answer lost as the app closed, is bound by its copy there and stays. A queue that can't be read keeps them all. */
+	async #dropUnasked(id: string) {
+		await this.#groups.sync(id, true);
+		const { rows, older } = await this.#waiting(id);
+		const record = this.#record();
+		const waiting = [...rows, ...older];
+		for (const { nonce } of waiting) {
+			const kept = nonce ? record[nonce] : undefined;
+			if (nonce && kept && this.#leftUnasked(nonce, kept)) await this.#drop(nonce);
+		}
+		await this.#prune(id, waiting);
 	}
 
 	/** The nonce the message the person sent under `first` waits under now: null when it doesn't wait. */
@@ -970,7 +1009,9 @@ export class Sends {
 		this.#parts.store.write(PENDING_SENDS, Object.keys(rest).length ? rest : null);
 		// What another tab drew goes with the message's last bytes, never while a remake of it still waits.
 		const first = gone?.first ?? nonce;
-		if (!(first in rest) && !Object.values(rest).some((kept) => kept.first === first)) this.#carried.delete(first);
+		if (first in rest || Object.values(rest).some((kept) => kept.first === first)) return;
+		this.#carried.delete(first);
+		this.#onlyAsked.delete(first);
 	}
 
 	/**

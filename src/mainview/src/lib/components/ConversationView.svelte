@@ -86,13 +86,14 @@
 	import { toast } from "$lib/stores/toast.svelte";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import { promptDialog } from "$lib/stores/prompt.svelte";
-	import { FetchError, getApiError, PausedError } from "$lib/api/api";
+	import { getApiError } from "$lib/api/api";
 	import { CoreError } from "$lib/e2e/errors";
 	import { confirmRestart, refusalWords } from "$lib/e2e/member-changes";
 	import { drawnRows, pageRows } from "$lib/e2e/engine/content";
-	import { FilesGone, gifFile, sealedSize, shownFile } from "$lib/e2e/engine/files";
+	import { gifFile, sealedSize, shownFile } from "$lib/e2e/engine/files";
 	import { gifBytes, outgoingFiles } from "$lib/e2e/thumbnails";
 	import { decryptedFiles } from "$lib/e2e/decrypted-files.svelte";
+	import { askBeforeSending, memberNameIn, unsentWords } from "$lib/e2e/sending";
 	import { voiceNoteFacts } from "$lib/audio/waveform";
 	import { putBack, withoutDeletedReply, type SentDraft } from "$lib/drafts";
 	import { CANCELLED, sendFollowed, sentBeforeCancel, withoutSending } from "$lib/uploads";
@@ -153,12 +154,11 @@
 	import SharedHistoryOffer from "$lib/components/e2e/SharedHistoryOffer.svelte";
 	import VerifiedMark from "$lib/components/e2e/VerifiedMark.svelte";
 	import { safetyNumberRequest } from "$lib/e2e/encryption.svelte";
-	import { changedIn, waitingForYes, type KeyChange } from "$lib/e2e/engine/contacts";
+	import { changedIn, type KeyChange } from "$lib/e2e/engine/contacts";
 	import {
 		acceptMembers,
 		addMember,
 		closeKeyChange,
-		confirmKeyChanges,
 		keyChangesIn,
 		deleteEncrypted,
 		discardEncrypted,
@@ -239,10 +239,7 @@
 	// messages can't load and its box can't send: the conversation says why in their place.
 	const unavailable = $derived(unavailableHere(encryption.state));
 	/** A member's name as the app shows it, by their user ID. */
-	function memberName(userId: string): string {
-		const member = conversation.members.find((m) => m.user_id === userId)?.user;
-		return member?.alias ?? member?.username ?? userId;
-	}
+	const memberName = (userId: string) => memberNameIn(conversation, userId);
 	// The other person of a DM, whose mark shows among its actions once the person verified them (Task 28): as the
 	// engine observes them when the conversation opens.
 	const dmPartner = $derived(
@@ -261,21 +258,8 @@
 		});
 	});
 
-	// A verified contact's changed key (Task 28, decision 25): before what goes here next, the person is asked, naming
-	// them; their yes, to the changes they were shown, lets it go, and what waited with it. True when nothing waits.
-	async function askBeforeSend(): Promise<boolean> {
-		const changes = await keyChangesIn(conversation.id);
-		const waiting = waitingForYes(changes, Object.keys(changes));
-		if (!waiting.length) return true;
-		let yes = false;
-		await confirmAction(heldFor(waiting), t("e2e_send_anyway"), async () => {
-			await confirmKeyChanges(waiting.map((user) => ({ user, change: changes[user]?.change ?? "" })));
-			yes = true;
-		});
-		return yes;
-	}
-	/** What waits for the person's yes says, naming whom it waits for. */
-	const heldFor = (users: string[]) => t("e2e_key_changed_verified", { name: formatList(users.map(memberName)) });
+	// A verified contact's changed key (Task 28, decision 25): the person is asked before what goes here next.
+	const askBeforeSend = () => askBeforeSending(conversation);
 	const ownerName = $derived.by(() => {
 		const owner = conversation.members.find((member) => member.user_id === conversation.owner_id)?.user;
 		return owner?.alias ?? owner?.username ?? "";
@@ -848,19 +832,6 @@
 		};
 	}
 
-	// What the person reads of a message that didn't send: the pause's and the size's own words, else the API's.
-	function unsentNote(err: unknown): string {
-		if (err instanceof PausedError) return t("e2e_paused");
-		if (err instanceof FilesGone) return t("e2e_files_gone");
-		if (err instanceof CoreError && err.code === "not_ready") return t("e2e_not_ready");
-		if (err instanceof CoreError && err.code === "too_many_waiting") return t("e2e_too_many_waiting");
-		if (err instanceof CoreError && err.code === "too_large") return t("e2e_too_long");
-		if (err instanceof CoreError && err.code === "key_changed") return heldFor(err.users ?? []);
-		if (err instanceof CoreError && err.code === "other_members") return t("e2e_members_changed");
-		if (err instanceof CoreError && err.code === "other_tab") return t("e2e_other_tab");
-		return err instanceof FetchError ? getApiError(err, t("people_dm_send_failed")) : t("people_dm_send_failed");
-	}
-
 	// A message of the person's, through the encryption engine (PLAN-E2E-CLIENTES.md, «Enviar»): encrypted, sent after
 	// what waits here, and the API's copy in its pending row's place; one that went already leaves it. One that didn't
 	// go stays on the device and in the list, with Retry and Dismiss (what this rejects with says why). Its files go
@@ -887,7 +858,7 @@
 				);
 			});
 		} catch (err) {
-			throw new Error(unsentNote(err), { cause: err });
+			throw new Error(unsentWords(err, conversation), { cause: err });
 		}
 		if (real === CANCELLED) return dmCancelled(convId, nonce, fromDraft, saved?.draft);
 		if (real) showSent(convId, nonce, real);

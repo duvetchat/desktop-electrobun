@@ -1289,6 +1289,7 @@ function takeEvent(payload: GatewayEventPayload, event: GatewayEvent) {
 							reactions: updatedMessage.reactions ?? m.reactions,
 							referenced_message: updatedMessage.referenced_message ?? m.referenced_message,
 							interaction_metadata: updatedMessage.interaction_metadata ?? m.interaction_metadata,
+							forwarded_from: updatedMessage.forwarded_from ?? m.forwarded_from,
 							pinned_at: m.pinned_at,
 						};
 					}
