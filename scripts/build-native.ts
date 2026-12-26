@@ -7,10 +7,11 @@
 //   - libPasteboard.dylib, the recovery key's Copy, for this Mac alone and concealed (pasteboard.mm,
 //     src/bun/secret-clipboard.ts, PLAN-E2E-PLATAFORMAS.md's Task 6).
 // Beside them it leaves a copy of the end-to-end encryption core's library, the release's (src/bun/e2e/library.ts,
-// Task 8), which it signs as it signs them.
+// Task 8), which it signs as it signs them, and the app's Liquid Glass icon, compiled (#373, scripts/app-icon.ts).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { coreLibraryCopy, coreLibraryFile } from "../src/bun/e2e/library";
+import { compileIcon } from "./app-icon";
 
 const OUT_DIR = "native/macos/build";
 const LIBRARIES = [
@@ -76,3 +77,7 @@ if (core && copy) {
 	signLibrary(copy);
 	console.log(`[native] copied ${core} to ${copy}`);
 }
+
+// The postBuild hook puts it in the app (scripts/localize-bundle.ts), as no copy rule can: its file is missing where the
+// Mac's Xcode can't compile it, and a rule's source must be there.
+compileIcon();
