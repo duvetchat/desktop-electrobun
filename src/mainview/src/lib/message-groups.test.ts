@@ -68,6 +68,13 @@ describe("a group of messages", () => {
 		expect(joinsPrevious(from("ana", at(10, 9, 0)), from("ana", at(10, 9, 1), { type: MessageType.Call }))).toBe(false);
 	});
 
+	test("a forward starts one, as its label says whose the words are, and the author's next message goes on (#375)", () => {
+		const origin = { message_id: "m", room_id: "r", space_id: "s", author_id: "bob" };
+		const forward = from("ana", at(10, 9, 1), { forwarded_from: origin });
+		expect(joinsPrevious(from("ana", at(10, 9, 0)), forward)).toBe(false);
+		expect(joinsPrevious(forward, from("ana", at(10, 9, 2)))).toBe(true);
+	});
+
 	test("a reply and a bot's answer to an interaction each start one", () => {
 		const reply = from("ana", at(10, 9, 1), { referenced_message: quoted });
 		expect(joinsPrevious(from("ana", at(10, 9, 0)), reply)).toBe(false);
