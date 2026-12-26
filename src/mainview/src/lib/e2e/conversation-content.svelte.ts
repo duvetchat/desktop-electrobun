@@ -90,6 +90,12 @@ export function contentOf(conversationId: string, user: string | undefined): Req
 	};
 }
 
+/** What this device's database holds of these messages of the conversation, read now and kept nowhere: a forward's, as
+ * it's sent (lib/forward-send.ts). */
+export async function deviceRows(conversationId: string, ids: string[]): Promise<ShownMessage[]> {
+	return reader ? (await reader(conversationId, ids)).rows : [];
+}
+
 /** How long a message's notice waits for its text (PLAN-E2E-CLIENTES.md, task 20). */
 export const NOTICE_WAIT_MS = 2_000;
 

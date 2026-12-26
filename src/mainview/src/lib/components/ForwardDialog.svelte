@@ -9,24 +9,21 @@
 	import { buttonClass, FOCUS_RING_INSET } from "$lib/components/ui/recipes";
 	import { listStep } from "$lib/focus-wrap";
 	import {
-		deliverAll,
-		deliveryTo,
 		forwardRequest,
 		forwardTargets,
 		refusedPlaces,
 		searchTargets,
-		type Delivery,
 		type ForwardRequest,
-		type ForwardSender,
 		type ForwardTarget,
 	} from "$lib/forward";
-	import { forwardSender, letGoOfForwards } from "$lib/forward-send";
+	import { forwardSender } from "$lib/forward-send";
+	import { Forwarding } from "$lib/forwarding.svelte";
 	import { t } from "$lib/i18n";
+	import { formatList } from "$lib/i18n/format";
 	import { ERROR_NOTE, FIELD_LABEL, fieldClass, spinnerClass } from "$lib/overlay-forms";
 	import { otherMember } from "$lib/pane";
 	import { conversations, currentUser, gatewaySpaces } from "$lib/stores.svelte";
 	import { toast } from "$lib/stores/toast.svelte";
-	import { sentBeforeCancel } from "$lib/uploads";
 
 	// Forward (forwardRequest, #375), one for the app: the chats to forward a message to, the latest first, searched by
 	// name, several at once, and a note that goes after it. Once sent, each chat's row says how it went: one that failed
@@ -43,16 +40,15 @@
 	let query = $state("");
 	let note = $state("");
 	// The forwards on their way, or how they went; none while the chats are picked.
-	let deliveries = $state<Delivery[]>([]);
-	let sender: ForwardSender | null = null;
-	// What Cancel stops, while they're on their way.
-	let sending = $state.raw<AbortController | null>(null);
+	let forwarding = $state.raw<Forwarding | null>(null);
 	let searchEl = $state<HTMLInputElement | null>(null);
 	let listEl = $state<HTMLElement | null>(null);
 	let dismissEl = $state<HTMLElement | null>(null);
 
 	const refused = $derived(request && refusedPlaces(request));
 	const shown = $derived(searchTargets(targets, query));
+	const deliveries = $derived(forwarding?.deliveries ?? []);
+	const sending = $derived(forwarding?.sending ?? false);
 	const failed = $derived(deliveries.filter((delivery) => delivery.status === "failed").length);
 
 	$effect(() => {
@@ -64,7 +60,7 @@
 		picked = [];
 		query = "";
 		note = "";
-		deliveries = [];
+		forwarding = null;
 		open = true;
 	});
 
@@ -100,33 +96,29 @@
 	}
 
 	function start() {
-		if (!request || picked.length === 0 || sending) return;
-		sender = forwardSender(request, note);
-		deliveries = picked.map(deliveryTo);
-		void send();
+		if (!request || picked.length === 0 || forwarding) return;
+		forwarding = new Forwarding(picked, forwardSender(request, note));
+		void send(forwarding);
 	}
 
-	// Every chat it hasn't gone to yet: all of them at first, then those that failed.
-	async function send() {
-		if (!sender || sending) return;
-		const stop = new AbortController();
-		sending = stop;
+	// The first time, and by Try again: one that failed stays, its row saying why.
+	async function send(its: Forwarding) {
 		// The button that was pressed goes: the one beside it stays, and stops them.
 		dismissEl?.focus();
-		await deliverAll(deliveries, sender, stop.signal);
-		sending = null;
-		if (failed === 0) toast(t("chat_forward_done"), "success");
-		// One that went nowhere, stopped by the user, has nothing to say.
-		if (failed === 0 || (stop.signal.aborted && !deliveries.some((delivery) => delivery.forwarded))) close();
+		if (!(await its.send())) return;
+		toast(t("chat_forward_done"), "success");
+		if (forwarding === its) void close();
 	}
 
-	function close() {
-		if (sending) return;
+	// Cancel, Close, Escape and the X alike, at once: what's still on its way ends behind, and a chat it got to all the
+	// same is told of then. What didn't reach one goes no more: this device lets go of it.
+	async function close() {
+		if (!open) return;
 		open = false;
-		// What didn't reach a conversation isn't sent later, on its own.
-		void letGoOfForwards($state.snapshot(deliveries) as Delivery[]).then((went) => {
-			if (went > 0) toast(sentBeforeCancel(), "info");
-		});
+		const went = (await forwarding?.close()) ?? [];
+		if (went.length === 0) return;
+		const names = went.map(({ kind, name }) => (kind === "room" ? `#${name}` : name));
+		toast(t("chat_forward_went", { names: formatList(names) }), "info");
 	}
 </script>
 
@@ -161,18 +153,16 @@
 	</span>
 {/snippet}
 
-<!-- While they're on their way it doesn't close: each one's row says how it went. -->
 <Sheet
 	bind:open={
 		() => open,
 		(next) => {
-			if (!next) close();
+			if (!next) void close();
 		}
 	}
 	title={t("chat_forward_title")}
 	class="max-w-[440px]"
-	interactOutsideBehavior={sending || deliveries.length > 0 || note.trim() ? "ignore" : "close"}
-	escapeKeydownBehavior={sending ? "ignore" : "close"}
+	interactOutsideBehavior={deliveries.length > 0 || note.trim() ? "ignore" : "close"}
 	onOpenAutoFocus={(e) => {
 		e.preventDefault();
 		searchEl?.focus();
@@ -302,17 +292,13 @@
 	{/if}
 	{#snippet foot()}
 		<span></span>
-		<button
-			bind:this={dismissEl}
-			type="button"
-			class={buttonClass("quiet")}
-			onclick={() => (sending ? sending.abort() : close())}
+		<button bind:this={dismissEl} type="button" class={buttonClass("quiet")} onclick={() => void close()}
 			>{deliveries.length > 0 && !sending ? t("shell_close") : t("dialog_cancel")}</button
 		>
 		{#if deliveries.length === 0}
 			<Button class="min-w-20" disabled={picked.length === 0} onclick={start}>{t("chat_forward")}</Button>
 		{:else}
-			<Button class="min-w-20" disabled={!!sending} onclick={() => void send()}>
+			<Button class="min-w-20" disabled={sending} onclick={() => forwarding && void send(forwarding)}>
 				{#if sending}
 					<span class={spinnerClass()} aria-hidden="true"></span>
 					{t("chat_forward_sending")}

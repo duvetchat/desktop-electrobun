@@ -2,18 +2,23 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import type { Conversation } from "$lib/api/conversations";
 import type { Outgoing } from "$lib/e2e/engine/engine";
 import type { ShownChange } from "$lib/e2e/engine/contacts";
+import type { ShownMessage } from "$lib/e2e/engine/content";
 import type { SealedFile } from "$lib/e2e/engine/files";
 import { CoreError } from "$lib/e2e/errors";
 import { MessageType, type Attachment, type Message } from "$lib/types";
 
 // What a forward sends to each chat (#375), with the encryption engine and its decrypted files standing aside: what's
-// asked of them is kept, and the engine's own tests (lib/e2e) send for real, a forward from a DM to a group among them
-// (e2e/forwards.test.ts). The API answers fetch as it does a room's message.
+// asked of them is kept, and e2e/forwards.test.ts sends for real, with the engine itself. The API answers fetch, a
+// message's own route with the message as it is now (`now`).
+// $state is Svelte's compiler's alone: here it's the value itself, set before the modules that read it load.
+Object.assign(globalThis, { $state: <T>(value: T) => value });
 const encrypted: { message: Outgoing; signal?: AbortSignal }[] = [];
 let engine: (message: Outgoing, signal?: AbortSignal) => Promise<unknown> = async () => ({ id: "sent" });
+// As the engine's discardMessage: the API's ID of one it finds took it, its answer lost; null of one it lets go of.
 const discarded: string[] = [];
 let wentAfterAll: Record<string, string> = {};
 let changed: Record<string, { verified: boolean; change: string }> = {};
+let looksAtKeys = async () => changed;
 const confirmed: ShownChange[][] = [];
 mock.module("$lib/e2e/engine.svelte", () => ({
 	sendEncrypted: (message: Outgoing, upload?: { signal?: AbortSignal }) => {
@@ -24,7 +29,7 @@ mock.module("$lib/e2e/engine.svelte", () => ({
 		discarded.push(nonce);
 		return wentAfterAll[nonce] ?? null;
 	},
-	keyChangesIn: async () => changed,
+	keyChangesIn: () => looksAtKeys(),
 	confirmKeyChanges: async (changes: ShownChange[]) => void confirmed.push(changes),
 }));
 const opened: string[] = [];
@@ -48,7 +53,9 @@ mock.module("$lib/stores/confirm.svelte", () => ({
 		if (answersYes) await go();
 	},
 }));
-const { forwardSender, letGoOfForwards } = await import("$lib/forward-send");
+const { useReader } = await import("$lib/e2e/conversation-content.svelte");
+const { PausedError } = await import("$lib/api/api");
+const { forwardSender } = await import("$lib/forward-send");
 const { deliverAll, deliveryTo } = await import("$lib/forward");
 
 const ME = "0190a3b2-0000-7000-8000-000000000001";
@@ -94,15 +101,48 @@ const conversation = (id: string): Conversation => ({
 const toRoom = (id = OTHER_ROOM) => deliveryTo({ kind: "room", id, name: "news", spaceName: "Alpha" });
 const toChat = (id = DM) => deliveryTo({ kind: "conversation", id, name: "Ana", conversation: conversation(id) });
 const never = () => new AbortController().signal;
-const inRoom = (m: Message) => ({ message: m, spaceId: "space", channelId: ROOM });
+/** Its message as its chat has it now, which its route gives: none once it's deleted. */
+let now: Message | null = null;
+/** The dialog open on a room's message, which is as it was since. */
+const inRoom = (m: Message) => ({ message: (now = m), spaceId: "space", channelId: ROOM });
+/** The dialog open on a conversation's message, the DM's, which this device holds as it is. */
+const inChat = (m: Message) => ({ ...inRoom(m), spaceId: "", channelId: DM });
+const own = (path: string) => path.endsWith(`/messages/${ORIGINAL}`);
+/** What a message's own route answers: a room's whole, a conversation's with nothing this device can read elsewhere. */
+function ownRoute(path: string): Response {
+	const room = path.startsWith("/api/rooms/");
+	if (!now) return Response.json({ error: `${room ? "" : "direct "}message not found` }, { status: 404 });
+	if (room) return Response.json({ ...now, room_id: ROOM });
+	const { id, author_id, created_at, updated_at, attachments } = now;
+	const files = attachments?.map((file) => ({ id: file.id, url: `/attachments/${file.id}?sig=now` }));
+	const row = { id, author_id, created_at, updated_at, conversation_id: DM, type: 0, seq: 3, attachments: files };
+	return Response.json({ ...row, content: "never the API's words" });
+}
+/** The message's row on this device. */
+const held = (): ShownMessage[] =>
+	!now
+		? []
+		: [
+				{
+					...{ conversation_id: DM, message_id: now.id, seq: 3, user_id: now.author_id, device_id: "d", sent_at: 0 },
+					...{ edited_at: null, status: "ok", text: now.content ?? null, shared_by: null, reply_to: null },
+					attachments: (now.attachments ?? []).map(({ sealed }) => ({
+						...{ id: sealed!.id, key: sealed!.key, sha256: sealed!.sha256, name: sealed!.name },
+						...{ type: sealed!.said, size: sealed!.size },
+					})),
+				},
+			];
 
-/** The requests the client made: method, path and JSON body. */
+/** The requests the client made: method, path and JSON body; the message's own route's in `reads`. */
 const requests: { method: string; path: string; body: unknown }[] = [];
+const reads: string[] = [];
 let answer: (path: string) => Response = () => Response.json({ id: "m" }, { status: 201 });
 let fetched: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
 let logged: ReturnType<typeof spyOn<typeof console, "error">>;
 beforeEach(() => {
-	for (const kept of [encrypted, discarded, confirmed, opened, asked, requests]) kept.length = 0;
+	for (const kept of [encrypted, discarded, confirmed, opened, asked, requests, reads]) kept.length = 0;
+	useReader(async () => ({ rows: held() }));
+	looksAtKeys = async () => changed;
 	engine = async () => ({ id: "sent" });
 	[wentAfterAll, changed, answersYes] = [{}, {}, true];
 	answer = (path) =>
@@ -114,6 +154,10 @@ beforeEach(() => {
 	) => {
 		const request = new Request(input, init);
 		const [path, text] = [new URL(request.url).pathname, await request.text()];
+		if (own(path)) {
+			reads.push(path);
+			return ownRoute(path);
+		}
 		requests.push({ method: request.method, path, body: text ? JSON.parse(text) : null });
 		return answer(path);
 	}) as typeof fetch);
@@ -121,6 +165,7 @@ beforeEach(() => {
 afterEach(() => {
 	fetched.mockRestore();
 	logged.mockRestore();
+	useReader(null);
 });
 
 describe("a forward to a room", () => {
@@ -180,12 +225,12 @@ describe("a forward to a conversation", () => {
 		for (const { target, nonce, noteNonce } of [dm, group]) {
 			const [copy, note] = to(target.id).map((sent) => sent.message);
 			expect(copy).toEqual({
-				...{ conversation_id: target.id, nonce, text: `look, <@${ANA}>`, mentions_nobody: true },
+				...{ conversation_id: target.id, nonce, text: `look, <@${ANA}>`, mentions_nobody: true, only_asked: true },
 				files: [{ file: expect.any(File), name: "notes.txt" }],
 			});
 			expect(await copy!.files![0]!.file.text()).toBe("hello, file");
 			// The note is the user's own words: whom it names is told.
-			expect(note).toEqual({ conversation_id: target.id, nonce: noteNonce, text: "see this" });
+			expect(note).toEqual({ conversation_id: target.id, nonce: noteNonce, text: "see this", only_asked: true });
 		}
 	});
 
@@ -194,13 +239,73 @@ describe("a forward to a conversation", () => {
 		opens = () => ({ status: "ready", blob: new Blob([HELLO]), type: "text/plain" });
 		const forwarded = message({ attachments: [attachment({ sealed, url: undefined })] });
 		const delivery = toChat(GROUP);
-		await deliverAll([delivery], forwardSender({ message: forwarded, spaceId: "", channelId: DM }, ""), never());
-		expect(delivery.status).toBe("sent");
+		await deliverAll([delivery], forwardSender(inChat(forwarded), ""), never());
+		expect([delivery.status, delivery.error]).toEqual(["sent", ""]);
 		expect(opened).toEqual([`${ORIGINAL} ${FILE}`]);
 		expect(requests).toEqual([]);
-		// Neither its key nor its ID go on: the engine draws the copy's own.
+		// Neither its key nor its ID go on: the engine draws the copy's own. Its text is this device's, not the API's.
+		expect(encrypted[0]!.message.text).toBe(`look, <@${ANA}>`);
 		expect(JSON.stringify(encrypted[0]!.message)).not.toContain('"k"');
 		expect(await encrypted[0]!.message.files![0]!.file.text()).toBe("hello, file");
+	});
+
+	for (const [where, open] of [
+		["a room", inRoom],
+		["a conversation", inChat],
+	] as const) {
+		test(`${where}'s message goes as it is as it's sent: edited since the dialog opened, as edited`, async () => {
+			const sender = forwardSender(open(message()), "");
+			now = message({ content: "look again", updated_at: "2026-11-01T11:00:00Z" });
+			const [first, second] = [toChat(), toChat(GROUP)];
+			await deliverAll([first], sender, never());
+			now = message({ content: "once more", updated_at: "2026-11-01T12:00:00Z" });
+			await deliverAll([second], sender, never());
+			expect(encrypted.map((sent) => sent.message.text)).toEqual(["look again", "once more"]);
+		});
+
+		test(`${where}'s message deleted since doesn't go, and its row says what a room's does`, async () => {
+			const sender = forwardSender(open(message()), "a note");
+			now = null;
+			const delivery = toChat(GROUP);
+			await deliverAll([delivery], sender, never());
+			expect([delivery.status, delivery.error]).toEqual(["failed", "Message not found"]);
+			expect(encrypted).toEqual([]);
+			expect(reads).toHaveLength(1);
+		});
+	}
+
+	test("a message edited down to an embed alone goes to no conversation, and says why", async () => {
+		const sender = forwardSender(inRoom(message()), "");
+		now = message({ content: null, embeds: [{ type: "rich", title: "a card" }] as Message["embeds"] });
+		const delivery = toChat();
+		await deliverAll([delivery], sender, never());
+		expect(delivery.error).toStartWith("This message is only an embed");
+		expect(encrypted).toEqual([]);
+	});
+
+	test("one that failed is made anew if it was edited since, unless it had gone as it was", async () => {
+		const retried = async (went: boolean) => {
+			[encrypted.length, discarded.length] = [0, 0];
+			engine = async () => Promise.reject(new TypeError("fetch failed"));
+			const [delivery, sender] = [toChat(), forwardSender(inRoom(message()), "")];
+			await deliverAll([delivery], sender, never());
+			engine = async () => ({ id: "sent" });
+			if (went) wentAfterAll = { [delivery.nonce]: "id" };
+			// As it was: the engine sends the bytes it kept, which the API answers with the message it posted, if it did.
+			now = message({ content: "look again" });
+			await deliverAll([delivery], sender, never());
+			expect([delivery.status, discarded]).toEqual(["sent", [delivery.nonce]]);
+			return encrypted.map((sent) => sent.message.text);
+		};
+		expect(await retried(false)).toEqual([`look, <@${ANA}>`, "look again"]);
+		expect(await retried(true)).toEqual([`look, <@${ANA}>`]);
+		// Unchanged, nothing is let go of.
+		[encrypted.length, discarded.length] = [0, 0];
+		engine = async () => Promise.reject(new TypeError("fetch failed"));
+		const [delivery, sender] = [toChat(), forwardSender(inRoom(message()), "")];
+		await deliverAll([delivery], sender, never());
+		await deliverAll([delivery], sender, never());
+		expect([encrypted.length, discarded.length]).toEqual([2, 0]);
 	});
 
 	test("a sticker's goes as its sticker, which beside a text stays out: no reader is shown one there", async () => {
@@ -267,34 +372,57 @@ describe("a forward to a conversation", () => {
 		expect([delivery.status, encrypted.length]).toEqual(["sent", 1]);
 	});
 
-	test("a Cancel stops it, and one whose bytes were all up by then counts as sent", async () => {
-		const stops = async (went: boolean) => {
-			const stop = new AbortController();
-			engine = (_message, signal) =>
-				new Promise((_resolve, reject) => signal!.addEventListener("abort", () => reject(signal!.reason)));
-			const delivery = toChat();
-			if (went) wentAfterAll = { [delivery.nonce]: "id" };
-			const all = deliverAll([delivery], forwardSender(inRoom(message()), ""), stop.signal);
-			while (encrypted.length === 0) await Bun.sleep(1);
-			stop.abort();
-			await all;
-			expect(discarded).toEqual([delivery.nonce]);
+	test("the pause says to try again, as nothing sends it later by itself", async () => {
+		const response = { status: 503, statusText: "", data: {}, headers: new Headers() };
+		engine = async () => Promise.reject(new PausedError("503", {}, response));
+		const delivery = toChat();
+		await deliverAll([delivery], forwardSender(inRoom(message()), ""), never());
+		expect(delivery.error).toBe("Encrypted conversations are paused. Try again when they're back.");
+	});
+
+	test("a Cancel is answered at once, whatever the engine is at", async () => {
+		const busy = () => new Promise<never>(() => {});
+		/** What's stuck as the Cancel comes, none of which hears it: this device's look at its rows, at the members' keys,
+		 * or the send. */
+		const stuck = async (at: "rows" | "keys" | "send") => {
 			[encrypted.length, discarded.length] = [0, 0];
-			return delivery.status;
+			let looks = 0;
+			const look = () => (looks++, busy());
+			useReader(async () => (at === "rows" ? look() : { rows: held() }));
+			looksAtKeys = async () => (at === "keys" ? look() : changed);
+			engine = busy;
+			const stop = new AbortController();
+			const sender = forwardSender(inChat(message()), "");
+			const deliveries = [toChat(), toChat(GROUP)];
+			const all = deliverAll(deliveries, sender, stop.signal);
+			while (at === "send" ? encrypted.length < 2 : looks === 0) await Bun.sleep(1);
+			stop.abort();
+			await Promise.race([all, Bun.sleep(1000).then(() => Promise.reject(new Error("still waiting for the engine")))]);
+			expect(deliveries.map(({ status, error }) => [status, error])).toEqual(Array(2).fill(["failed", "Not sent"]));
+			// Then what the engine was asked for is let go of: nothing of one it was never asked for.
+			for (const delivery of deliveries) await sender.letGo(delivery);
+			return discarded.length;
 		};
-		expect(await stops(false)).toBe("failed");
-		expect(await stops(true)).toBe("sent");
+		expect(await stuck("rows")).toBe(0);
+		expect(await stuck("keys")).toBe(0);
+		expect(await stuck("send")).toBe(2);
 	});
 });
 
-test("what didn't reach a conversation is let go of, so it doesn't go later on its own", async () => {
+test("what a conversation didn't get is let go of, which says whether it had gone after all", async () => {
+	const sender = forwardSender(inRoom(message()), "a note");
 	const [sent, unsent, noted, room] = [toChat(), toChat(), toChat(), toRoom()];
-	Object.assign(sent, { status: "sent", forwarded: true });
-	Object.assign(unsent, { status: "failed" });
-	Object.assign(noted, { status: "failed", forwarded: true });
-	Object.assign(room, { status: "failed" });
+	engine = async (out) => {
+		if (out.nonce === unsent.nonce || out.nonce === noted.noteNonce) throw new TypeError("fetch failed");
+		return { id: "sent" };
+	};
+	answer = (path) => new Response("", { status: path.includes(OTHER_ROOM) ? 500 : 201 });
+	await deliverAll([sent, unsent, noted, room], sender, never());
+	expect([sent, unsent, noted, room].map(({ status }) => status)).toEqual(["sent", "failed", "failed", "failed"]);
+	// The note's answer was lost, and it went.
 	wentAfterAll = { [noted.noteNonce]: "id" };
-	// The note's answer was lost, and it went: said to the user.
-	expect(await letGoOfForwards([sent, unsent, noted, room])).toBe(1);
+	const went: boolean[] = [];
+	for (const delivery of [sent, unsent, noted, room]) went.push(await sender.letGo(delivery));
+	expect(went).toEqual([false, false, true, false]);
 	expect(discarded).toEqual([unsent.nonce, noted.noteNonce]);
 });
