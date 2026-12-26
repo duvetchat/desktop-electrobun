@@ -48,6 +48,8 @@ export default {
 			plugins: [noUnusedEngines],
 		},
 		mac: {
+			// The icon of a build on a Mac that can't compile AppIcon.icon, the Liquid Glass one (#373), which the hooks
+			// below compile and put into each bundle beside this one (scripts/app-icon.ts).
 			icon: "icon.iconset",
 			// A stable or canary build signs every binary with the Developer ID given (ELECTROBUN_DEVELOPER_ID) and the
 			// hardened runtime, then Apple notarizes it, its self-extracting bundle and its .dmg when its account is given
@@ -129,11 +131,13 @@ export default {
 		watchIgnore: ["dist/**", "native/macos/build/**"],
 	},
 	scripts: {
-		// Builds the sources in native/macos for the build's target (scripts/build-native.ts), before the copy step.
+		// Builds the sources in native/macos for the build's target, and the Liquid Glass icon (scripts/build-native.ts),
+		// before the copy step.
 		preBuild: "scripts/build-native.ts",
 		// macOS's permission prompts in each language the app ships (#464): its InfoPlist.strings and the Info.plist's
 		// CFBundleLocalizations, written into the app's bundle, then into the self-extracting one a release is opened
-		// from, each after Electrobun writes its Info.plist and before it signs it (scripts/localize-bundle.ts).
+		// from, each after Electrobun writes its Info.plist and before it signs it (scripts/localize-bundle.ts). The Liquid
+		// Glass icon goes into each with them (#373, scripts/app-icon.ts).
 		postBuild: "scripts/localize-bundle.ts",
 		postWrap: "scripts/localize-bundle.ts",
 	},

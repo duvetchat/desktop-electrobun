@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import config from "../../electrobun.config";
+import { COMPILED_ICON, withIconName } from "../../scripts/app-icon";
 import {
 	bundleOf,
 	DESKTOP_COMMENT,
@@ -254,6 +255,14 @@ describe("the hook", () => {
 		writeFileSync(join(app, "Contents", "Info.plist"), plist);
 		return app;
 	}
+	/** An Info.plist after the hook, with its icon's name when this checkout has the icon compiled (#373,
+	 * scripts/app-icon.ts): a Mac's does, once scripts/build-native.ts has run, as in CI. */
+	const compiled = existsSync(join(ROOT, COMPILED_ICON));
+	const hooked = (plist: string) => {
+		const localized = withLocalizations(plist, SHIPPED);
+		return compiled ? withIconName(localized) : localized;
+	};
+	const hasIcon = (app: string) => existsSync(join(app, "Contents", "Resources", "Assets.car"));
 	const lprojs = (app: string) =>
 		readdirSync(join(app, "Contents", "Resources")).filter((name) => name.endsWith(".lproj"));
 
@@ -280,9 +289,8 @@ describe("the hook", () => {
 			const run = hook({ ELECTROBUN_OS: "macos", ELECTROBUN_BUILD_DIR: dir });
 			expect([run.status, run.stderr]).toEqual([0, ""]);
 			expect(lprojs(app).sort()).toEqual(SHIPPED.map(lprojOf).sort());
-			expect(readFileSync(join(app, "Contents", "Info.plist"), "utf8")).toBe(
-				withLocalizations(ELECTROBUN_PLIST, SHIPPED),
-			);
+			expect(readFileSync(join(app, "Contents", "Info.plist"), "utf8")).toBe(hooked(ELECTROBUN_PLIST));
+			expect(hasIcon(app)).toBe(compiled);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -296,8 +304,10 @@ describe("the hook", () => {
 			const run = hook({ ELECTROBUN_OS: "macos", ELECTROBUN_BUILD_DIR: dir, ELECTROBUN_WRAPPER_BUNDLE_PATH: wrapper });
 			expect([run.status, run.stderr]).toEqual([0, ""]);
 			expect(lprojs(wrapper).sort()).toEqual(SHIPPED.map(lprojOf).sort());
-			expect(readFileSync(join(wrapper, "Contents", "Info.plist"), "utf8")).toContain("CFBundleLocalizations");
+			expect(readFileSync(join(wrapper, "Contents", "Info.plist"), "utf8")).toBe(hooked(ELECTROBUN_PLIST));
+			expect(hasIcon(wrapper)).toBe(compiled);
 			expect(lprojs(app)).toEqual([]);
+			expect(hasIcon(app)).toBe(false);
 			expect(readFileSync(join(app, "Contents", "Info.plist"), "utf8")).toBe(ELECTROBUN_PLIST);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
