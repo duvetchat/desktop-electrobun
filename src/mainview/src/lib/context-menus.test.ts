@@ -117,6 +117,7 @@ describe("a custom emoji in a message", () => {
 	test("copies its :name: and opens the Space of the user's it comes from", () => {
 		expect(emojiOf({ src: `https://api.test/attachments/${ATTACHMENT}`, title: ":party:" }, emojis)).toEqual({
 			text: ":party:",
+			id: EMOJI,
 			spaceId: SPACE,
 		});
 		// Its retried picture (?r=), and an emoji the user's Spaces don't have, drawn from /emojis.
@@ -129,16 +130,22 @@ describe("a custom emoji in a message", () => {
 	test("has no Space to open when the user isn't in it", () => {
 		expect(emojiOf({ src: `https://api.test/emojis/${MESSAGE}`, title: ":emoji:" }, emojis)).toEqual({
 			text: ":emoji:",
+			id: MESSAGE,
 			spaceId: null,
 		});
 		expect(emojiOf({ src: "", title: ":x:" }, emojis).spaceId).toBeNull();
 	});
+
+	// #749: a favourite is an emoji by its own ID, which the picture of one the app doesn't know as an emoji doesn't say.
+	test("has no ID when its picture is an attachment none of the user's Spaces' emojis has", () => {
+		expect(emojiOf({ src: `https://api.test/attachments/${MESSAGE}`, title: ":party:" }, emojis).id).toBeNull();
+	});
 });
 
 describe("a sticker in a message", () => {
-	test("is named, with its Space, when it's one of the user's Spaces'", () => {
-		const stickers = { [SPACE]: [{ name: "wave", attachment_id: ATTACHMENT, space_id: SPACE }] };
-		expect(stickerOf(ATTACHMENT, stickers)).toEqual({ name: "wave", spaceId: SPACE });
+	test("is named, with its own ID and its Space, when it's one of the user's Spaces'", () => {
+		const stickers = { [SPACE]: [{ id: EMOJI, name: "wave", attachment_id: ATTACHMENT, space_id: SPACE }] };
+		expect(stickerOf(ATTACHMENT, stickers)).toEqual({ id: EMOJI, name: "wave", spaceId: SPACE });
 		expect(stickerOf(MESSAGE, stickers)).toBeNull();
 	});
 });
@@ -470,5 +477,12 @@ describe("an emoji of the emoji picker", () => {
 			text: ":party:",
 			spaceId: SPACE,
 		});
+	});
+
+	// #749: a favourite stays in the picker once its Space is left, or its emoji deleted.
+	test("a favourite of a Space the user left copies its name, and a deleted one has nothing to copy", () => {
+		const gone = `<:${EMOJI}:>`;
+		expect(pickerEmojiMenu(gone, undefined, "party")).toEqual({ custom: true, text: ":party:", spaceId: null });
+		expect(pickerEmojiMenu(gone, undefined, null)).toEqual({ custom: true, text: null, spaceId: null });
 	});
 });

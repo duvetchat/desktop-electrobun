@@ -14,6 +14,9 @@ const QUOTED = "0190a3b2-0000-7000-8000-00000000a0a0";
 
 // The page Duvet's own links are read against (window.location), and the app's host, which no embed frames.
 Object.assign(globalThis, { window: globalThis, location: new URL("http://localhost:5173/app") });
+// A sticker's place among the favourites (#749) brings the toasts' module, whose $state only Svelte's compiler knows:
+// here it's the value itself.
+Object.assign(globalThis, { $state: <T>(value: T) => value });
 
 // UserAvatar draws with facehash-sv, whose package names its entry for the "svelte" condition alone, which Bun doesn't read.
 const facehash = await import(join(import.meta.dir, "../../../node_modules/facehash-sv/dist/index.js"));

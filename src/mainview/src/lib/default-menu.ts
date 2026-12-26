@@ -11,6 +11,7 @@ import { resolveExternalHref } from "$lib/external-links";
 import { t } from "$lib/i18n";
 import { rawOf } from "$lib/message-box";
 import { pictureOf } from "$lib/still-images";
+import type { Favourite } from "$lib/types";
 
 /** What a right-click is on, as the page reads it from the element under the pointer and the selection. */
 export interface MenuTarget {
@@ -31,10 +32,17 @@ export interface MenuTarget {
 	lead?: "view" | "send" | null;
 	/** The sticker it's on: its name, and the Space it comes from when the user is in it (data-menu-sticker). */
 	sticker?: { name: string; spaceId: string | null } | null;
+	/** The sticker as a favourite (data-menu-favourite), and whether the user can send it: a default one, or one of a
+	 * Space they're in. */
+	favourite?: { kind: 2 | 3; target: string; usable: boolean } | null;
 }
+
+type StickerRef = Pick<Favourite, "kind" | "target">;
 
 /** What the menu's items can do where it opens. */
 export interface MenuAbilities {
+	/** What there is to do with a sticker as a favourite (lib/favourites.ts: favouriteAction). */
+	favourite: (sticker: StickerRef, usable: boolean) => "add" | "remove" | null;
 	/** Whether a chat's message list takes a quote of this message into its box, as a reply. */
 	quote: (messageId: string) => boolean;
 	/** Whether there's a search for Search Duvet: the friends view's search everywhere. */
@@ -49,6 +57,7 @@ export type DefaultItem =
 	| { id: "view" }
 	| { id: "send" }
 	| { id: "copy-name"; text: string }
+	| { id: "add-favourite" | "remove-favourite"; sticker: StickerRef }
 	| { id: "open-space"; spaceId: string }
 	| { id: "copy-selection" }
 	| { id: "quote"; messageId: string; text: string }
@@ -62,20 +71,24 @@ export type DefaultItem =
 
 /**
  * The menu a right-click on `target` opens, in groups: what the picture's click does (View, Send), a sticker's own
- * (Copy its name, Open its Space), the selected text's (Copy, Quote in reply, Search Duvet), the link's, the picture's or
- * the video's, then DevTools in a development build. "native" over a text field, which keeps the webview's menu; null
- * where there's nothing to act on, which shows no menu at all.
+ * (Copy its name, Add to favourites or Remove from favourites, Open its Space), the selected text's (Copy, Quote in
+ * reply, Search Duvet), the link's, the picture's or the video's, then DevTools in a development build. "native" over a
+ * text field, which keeps the webview's menu; null where there's nothing to act on, which shows no menu at all.
  */
 export function defaultMenuOf(target: MenuTarget, can: MenuAbilities): "native" | DefaultItem[][] | null {
 	if (target.textField) return "native";
 	const groups: DefaultItem[][] = [];
 	if (target.lead && target.media) groups.push([{ id: target.lead }]);
-	const sticker = target.sticker;
-	if (sticker) {
-		const group: DefaultItem[] = [{ id: "copy-name", text: sticker.name }];
-		if (sticker.spaceId) group.push({ id: "open-space", spaceId: sticker.spaceId });
-		groups.push(group);
+	const { sticker, favourite } = target;
+	const own: DefaultItem[] = [];
+	if (sticker) own.push({ id: "copy-name", text: sticker.name });
+	if (favourite) {
+		const { kind, target: id, usable } = favourite;
+		const action = can.favourite({ kind, target: id }, usable);
+		if (action) own.push({ id: `${action}-favourite`, sticker: { kind, target: id } });
 	}
+	if (sticker?.spaceId) own.push({ id: "open-space", spaceId: sticker.spaceId });
+	if (own.length > 0) groups.push(own);
 	const text = target.selection;
 	if (text) {
 		const group: DefaultItem[] = [{ id: "copy-selection" }];
@@ -149,7 +162,17 @@ export function readTarget(pointed: Pointed | null, picked: PickedSelection | nu
 		media: mediaOf(el.closest(MEDIA)),
 		lead: lead === "view" || lead === "send" ? lead : null,
 		sticker: stickerName ? { name: stickerName, spaceId: sticker?.getAttribute("data-menu-space") || null } : null,
+		favourite: favouriteOf(el.closest("[data-menu-favourite]")),
 	};
+}
+
+// A sticker as a favourite, as its element names it (favouriteKey): its kind, 2 for a Space's and 3 for a default one,
+// then its target. A Space's can be sent while the user is in its Space, which the element names then.
+function favouriteOf(el: Pointed | null): MenuTarget["favourite"] {
+	const [, kind, target] = /^([23]):(.+)$/.exec(el?.getAttribute("data-menu-favourite") ?? "") ?? [];
+	if (!el || !kind || !target) return null;
+	if (kind === "3") return { kind: 3, target, usable: true };
+	return { kind: 2, target, usable: !!el.getAttribute("data-menu-space") };
 }
 
 // A picture or a video loaded from the network, or a conversation's file this device decrypted, which it marks

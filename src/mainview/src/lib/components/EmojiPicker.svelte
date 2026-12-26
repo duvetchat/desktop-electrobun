@@ -1,12 +1,16 @@
 <script lang="ts">
-	import { ArrowUpRight, Clock as ClockIcon, Copy as CopyIcon } from "@lucide/svelte";
+	import { ArrowUpRight, Clock as ClockIcon, Copy as CopyIcon, Star as StarIcon } from "@lucide/svelte";
 	import { pickerEmojiMenu } from "$lib/context-menus";
 	import { withoutLongPress } from "$lib/default-menu";
 	import { gridKeys } from "$lib/grid-keys";
 	import { emojiDataNow, loadEmojiData, toTwemojiUrl, type EmojiEntry } from "$lib/emoji";
+	import { CUSTOM_EMOJI_CLASS } from "$lib/emoji-retry";
+	import { emojiFavourite, favouriteEmojis, favourites, type FavouriteEmoji } from "$lib/favourites";
+	import { emojiImageUrl } from "$lib/markdown";
 	import type { SpaceEmoji } from "$lib/types";
 	import { getAvatarURL, getHostURL } from "$lib/common/common";
 	import { t } from "$lib/i18n";
+	import FavouriteItem from "$lib/components/FavouriteItem.svelte";
 	import PickerSearch from "$lib/components/PickerSearch.svelte";
 	import ContextMenu from "$lib/components/ui/ContextMenu.svelte";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
@@ -36,12 +40,24 @@
 	const recent = $derived(recentToShow(ranked, (id) => customById.has(id)));
 	const unicodeNames = $derived(new Map((emojiData?.allEmojis ?? []).map((e) => [e.emoji, e.name])));
 
+	// The user's favourites (lib/favourites.ts), in the order they added them.
+	const favouriteCells = $derived(favouriteEmojis($favourites, customById));
+
 	// Recently used comes first while it has something to show, then the Spaces' tabs, then the dataset's categories.
 	const recentTabs = $derived(recent.length > 0 ? 1 : 0);
 	const categoryOffset = $derived(recentTabs + groups.length);
 
 	let searchQuery = $state("");
-	let activeCategory = $state(0);
+	// The tab chosen, counted without the favourites', which comes before them all while there are some and is the one the
+	// picker opens on. A favourite added or removed in an open picker makes that tab come or go, and moves no other.
+	let chosen = $state(0);
+	let onFavourites = $state(true);
+	const showingFavourites = $derived(onFavourites && favouriteCells.length > 0);
+	const activeCategory = $derived(showingFavourites ? -1 : chosen);
+	function show(tab: number) {
+		chosen = tab;
+		onFavourites = false;
+	}
 	const showingRecent = $derived(recentTabs > 0 && activeCategory === 0);
 	// The Space whose tab is chosen, if one is.
 	const shownGroup = $derived(groups[activeCategory - recentTabs]);
@@ -72,19 +88,93 @@
 		onSelect(emoji);
 	}
 
-	// The emoji a right-click is on, for its menu (#753): Copy it, as a reaction's Copy does, and Open the Space a custom
-	// one comes from, one of the groups' (lib/context-menus.ts: pickerEmojiMenu).
-	let menuFor = $state.raw<ReturnType<typeof pickerEmojiMenu> | null>(null);
+	// The emoji a right-click is on, for its menu (#753): Copy it, as a reaction's Copy does, add it to the favourites or
+	// remove it from them, and Open the Space a custom one comes from, one of the groups' (lib/context-menus.ts:
+	// pickerEmojiMenu).
+	let menuFor = $state.raw<(ReturnType<typeof pickerEmojiMenu> & { code: string; usable: boolean }) | null>(null);
 	function pickEmoji(e: MouseEvent): boolean {
 		const code =
 			e.target instanceof Element ? e.target.closest<HTMLElement>("[data-emoji-pick]")?.dataset.emojiPick : null;
 		if (!code) return false;
 		const id = customEmojiId(code);
-		menuFor = pickerEmojiMenu(code, id === null ? undefined : customById.get(id));
+		const custom = id === null ? undefined : customById.get(id);
+		const left = favouriteCells.find((f) => f.code === code)?.name;
+		menuFor = { ...pickerEmojiMenu(code, custom, left), code, usable: id === null || !!custom };
 		return true;
 	}
 	const menuSpace = $derived(groups.find((g) => g.space.id === menuFor?.spaceId)?.space);
 </script>
+
+<!-- An emoji a favourite or a use names: a custom one of the groups', or a Unicode one by its name in the dataset. -->
+{#snippet cell(code: string)}
+	{@const id = customEmojiId(code)}
+	{@const ce = id === null ? undefined : customById.get(id)}
+	{@const label = ce ? `:${ce.name}:` : (unicodeNames.get(code) ?? code)}
+	<button
+		class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
+		data-emoji-pick={code}
+		onclick={() => pick(code)}
+		title={label}
+		aria-label={label}
+	>
+		{#if ce}
+			<img
+				src="{ceHost}/attachments/{ce.attachment_id}"
+				alt=":{ce.name}:"
+				class="pointer-events-none block size-[22px] object-contain select-none"
+				loading="lazy"
+			/>
+		{:else}
+			<img
+				src={toTwemojiUrl(code)}
+				alt={code}
+				class="pointer-events-none block size-[22px] select-none"
+				loading="lazy"
+			/>
+		{/if}
+	</button>
+{/snippet}
+
+<!-- A favourite the user can't use any more, its emoji deleted or of a Space they left: drawn as a message draws such an
+     emoji, its picture from the API's /emojis/{id}, or its name once that's gone (lib/emoji-retry.ts). It takes no pick,
+     and its menu removes it. -->
+{#snippet goneCell({ code, name }: FavouriteEmoji)}
+	{@const text = `:${name ?? t("chat_emoji_unknown")}:`}
+	{@const label = t("media_favourite_unusable", { name: text })}
+	<button
+		class="focus-visible:bg-duvet-hover rounded-tile text-duvet-ink2 grid h-9 cursor-default place-items-center text-[10px]"
+		data-emoji-pick={code}
+		aria-disabled="true"
+		title={label}
+		aria-label={label}
+	>
+		<span class="pointer-events-none max-w-full truncate" aria-hidden="true">
+			<img
+				src={emojiImageUrl(customEmojiId(code) ?? "")}
+				alt={text}
+				title={text}
+				class="block size-[22px] object-contain opacity-50 grayscale select-none {CUSTOM_EMOJI_CLASS}"
+				loading="lazy"
+			/>
+		</span>
+	</button>
+{/snippet}
+
+<!-- What was used lately, then the current Space's emojis: the second tab, and what the first shows under the
+     favourites, as the picker opens there. -->
+{#snippet recentlyUsed()}
+	{#if recent.length > 0}
+		<div class="{OVERLINE} px-1 pt-3 pb-1.5">
+			{t("media_emoji_recent")}
+		</div>
+		<div class="grid grid-cols-8 gap-0.5">
+			{#each recent as code (code)}
+				{@render cell(code)}
+			{/each}
+		</div>
+	{/if}
+	{#if hereGroup}{@render spaceEmojis(hereGroup)}{/if}
+{/snippet}
 
 <!-- A Space's emojis under its name: its tab's grid, and the current Space's section under Recently used. -->
 {#snippet spaceEmojis(group: PickerGroup<SpaceEmoji>)}
@@ -120,13 +210,27 @@
 	<PickerSearch bind:value={searchQuery} placeholder={t("media_emoji_search")} label={t("media_emoji_search")} />
 
 	{#if !isSearching}
-		<!-- Category tabs: Recently used, each Space's, then the dataset's -->
+		<!-- Category tabs: the favourites', Recently used, each Space's, then the dataset's -->
 		<div
 			class="border-duvet-line flex shrink-0 items-center gap-0.5 overflow-x-auto border-b px-[9px] pb-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 			role="tablist"
 			aria-label={t("media_emoji_categories")}
 			onwheel={(e) => scrollSideways(e, e.currentTarget)}
 		>
+			{#if favouriteCells.length > 0}
+				<button
+					role="tab"
+					aria-selected={showingFavourites}
+					aria-label={t("media_favourites")}
+					class="grid h-7 w-[30px] shrink-0 cursor-pointer place-items-center rounded-lg transition-[opacity,background-color,filter] duration-[120ms] motion-reduce:transition-none {showingFavourites
+						? 'bg-duvet-accent-tint opacity-100'
+						: 'hover:bg-duvet-hover opacity-70 grayscale hover:opacity-100 hover:grayscale-0'}"
+					onclick={() => (onFavourites = true)}
+					title={t("media_favourites")}
+				>
+					<StarIcon size={17} />
+				</button>
+			{/if}
 			{#if recentTabs > 0}
 				<button
 					role="tab"
@@ -135,7 +239,7 @@
 					class="grid h-7 w-[30px] shrink-0 cursor-pointer place-items-center rounded-lg transition-[opacity,background-color,filter] duration-[120ms] motion-reduce:transition-none {showingRecent
 						? 'bg-duvet-accent-tint opacity-100'
 						: 'hover:bg-duvet-hover opacity-70 grayscale hover:opacity-100 hover:grayscale-0'}"
-					onclick={() => (activeCategory = 0)}
+					onclick={() => show(0)}
 					title={t("media_emoji_recent")}
 				>
 					<ClockIcon size={17} />
@@ -150,7 +254,7 @@
 					i + recentTabs
 						? 'bg-duvet-accent-tint opacity-100'
 						: 'hover:bg-duvet-hover opacity-70 grayscale hover:opacity-100 hover:grayscale-0'}"
-					onclick={() => (activeCategory = i + recentTabs)}
+					onclick={() => show(i + recentTabs)}
 					title={group.space.name}
 				>
 					<span class="contents" aria-hidden="true">
@@ -171,7 +275,7 @@
 					i + categoryOffset
 						? 'bg-duvet-accent-tint opacity-100'
 						: 'hover:bg-duvet-hover opacity-70 grayscale hover:opacity-100 hover:grayscale-0'}"
-					onclick={() => (activeCategory = i + categoryOffset)}
+					onclick={() => show(i + categoryOffset)}
 					title={t(cat.label)}
 				>
 					<img src={toTwemojiUrl(cat.icon)} alt={t(cat.label)} class="block size-[18px]" loading="lazy" />
@@ -231,41 +335,18 @@
 							{/each}
 						</div>
 					{/if}
-				{:else if showingRecent}
+				{:else if showingFavourites}
 					<div class="{OVERLINE} px-1 pt-3 pb-1.5">
-						{t("media_emoji_recent")}
+						{t("media_favourites")}
 					</div>
 					<div class="grid grid-cols-8 gap-0.5">
-						{#each recent as code (code)}
-							{@const id = customEmojiId(code)}
-							{@const ce = id === null ? undefined : customById.get(id)}
-							{@const label = ce ? `:${ce.name}:` : (unicodeNames.get(code) ?? code)}
-							<button
-								class="hover:bg-duvet-hover focus-visible:bg-duvet-hover rounded-tile grid h-9 cursor-pointer place-items-center transition-[background-color,transform] duration-100 hover:scale-[1.12] active:scale-100 motion-reduce:transition-none motion-reduce:hover:scale-100"
-								data-emoji-pick={code}
-								onclick={() => pick(code)}
-								title={label}
-								aria-label={label}
-							>
-								{#if ce}
-									<img
-										src="{ceHost}/attachments/{ce.attachment_id}"
-										alt=":{ce.name}:"
-										class="pointer-events-none block size-[22px] object-contain select-none"
-										loading="lazy"
-									/>
-								{:else}
-									<img
-										src={toTwemojiUrl(code)}
-										alt={code}
-										class="pointer-events-none block size-[22px] select-none"
-										loading="lazy"
-									/>
-								{/if}
-							</button>
+						{#each favouriteCells as favourite (favourite.code)}
+							{#if favourite.usable}{@render cell(favourite.code)}{:else}{@render goneCell(favourite)}{/if}
 						{/each}
 					</div>
-					{#if hereGroup}{@render spaceEmojis(hereGroup)}{/if}
+					{@render recentlyUsed()}
+				{:else if showingRecent}
+					{@render recentlyUsed()}
 				{:else if shownGroup}
 					{@render spaceEmojis(shownGroup)}
 				{:else if shownCategory}
@@ -294,10 +375,13 @@
 			</div>
 		{/snippet}
 		{#if menuFor}
-			{@const { custom, text } = menuFor}
-			<MenuItem icon={CopyIcon} onSelect={() => void navigator.clipboard.writeText(text).catch(console.error)}>
-				{custom ? t("media_reaction_copy_name") : t("media_reaction_copy")}
-			</MenuItem>
+			{@const { code, usable, custom, text } = menuFor}
+			{#if text !== null}
+				<MenuItem icon={CopyIcon} onSelect={() => void navigator.clipboard.writeText(text).catch(console.error)}>
+					{custom ? t("media_reaction_copy_name") : t("media_reaction_copy")}
+				</MenuItem>
+			{/if}
+			<FavouriteItem favourite={emojiFavourite(code)} {usable} />
 			{#if menuSpace}
 				{@const space = menuSpace}
 				<MenuItem

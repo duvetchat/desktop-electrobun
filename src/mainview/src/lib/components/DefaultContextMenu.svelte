@@ -11,6 +11,8 @@
 		Search,
 		SendHorizontal,
 		SquareTerminal,
+		Star,
+		StarOff,
 		TextQuote,
 	} from "@lucide/svelte";
 	import { base64Bytes, pngBlob } from "$lib/activity-thumbnail";
@@ -30,6 +32,7 @@
 	} from "$lib/default-menu";
 	import { getElectrobunRpc, isElectrobunWindow } from "$lib/electrobun-rpc";
 	import { openInBrowser } from "$lib/external-links";
+	import { favouriteActionNow, setFavourite } from "$lib/favourites";
 	import { t } from "$lib/i18n";
 	import { rawOf } from "$lib/message-box";
 	import { canQuote, quoteIn } from "$lib/quotes";
@@ -44,7 +47,7 @@
 	// field keeps the webview's menu, whose spelling suggestions and Paste the page can't give. Shift+F10 and the
 	// context-menu key open, for what has the focus, the menu a right-click there would. A picture's menu starts with
 	// what its click does, View or Send, which the menu does by clicking it, and a sticker's has its name and Space
-	// (#445).
+	// (#445), and adds it to the favourites or removes it from them (#749).
 	let {
 		main,
 		dev,
@@ -78,6 +81,7 @@
 		const picked = el && !el.closest(TEXT_FIELD) ? menuSelection(e) : null;
 		const app = main && isElectrobunWindow();
 		const menu = defaultMenuOf(readTarget(el, picked ? pickSelection(picked) : null, location.origin), {
+			favourite: favouriteActionNow,
 			quote: (messageId) => !!el && canQuote(el, messageId),
 			search: get(friendsReady),
 			app,
@@ -197,6 +201,10 @@
 			case "copy-name":
 				void copyText(item.text);
 				return;
+			case "add-favourite":
+			case "remove-favourite":
+				void setFavourite(item.sticker, item.id === "add-favourite");
+				return;
 			case "open-space":
 				keepFocus = true;
 				openPlaceRequest.set({ id: crypto.randomUUID(), spaceId: item.spaceId, how: "here" });
@@ -238,6 +246,8 @@
 		view: Maximize2,
 		send: SendHorizontal,
 		"copy-name": Copy,
+		"add-favourite": Star,
+		"remove-favourite": StarOff,
 		"open-space": ArrowUpRight,
 		"copy-selection": Copy,
 		quote: TextQuote,
@@ -258,6 +268,10 @@
 				return t("chat_send");
 			case "copy-name":
 				return t("shell_menu_copy");
+			case "add-favourite":
+				return t("media_favourite_add");
+			case "remove-favourite":
+				return t("media_favourite_remove");
 			case "open-space":
 				return t("shell_menu_open_space", {
 					name: $gatewaySpaces.find((s) => s.id === item.spaceId)?.name ?? t("chat_search_space_unknown"),

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolveDefaultSticker, stickerFile, stickerPicture } from "$lib/default-stickers";
+	import { favouriteKey } from "$lib/favourites";
 	import { t } from "$lib/i18n";
 	import { reducedMotion, systemReducesMotion } from "$lib/motion";
 	import type { DefaultSticker } from "$lib/types";
@@ -76,13 +77,14 @@
 		{t("chat_sticker_alt")}
 	</div>
 {:else if light && dark}
-	<!-- Its name is what its right-click menu copies (#445, the default menu's). It keeps still by its own files, not as
-	     the other pictures do (lib/still-images.ts). -->
+	<!-- Its name is what its right-click menu copies (#445, the default menu's), which also adds it to the favourites or
+	     removes it from them (#749). It keeps still by its own files, not as the other pictures do (lib/still-images.ts). -->
 	<img
 		src={light}
 		alt={name}
 		title={name}
 		data-menu-sticker={found?.name || undefined}
+		data-menu-favourite={favouriteKey({ kind: 3, target: id })}
 		data-own-motion
 		class="hidden object-contain in-[.duvet-light]:block {className}"
 		draggable="false"
@@ -94,6 +96,7 @@
 		alt={name}
 		title={name}
 		data-menu-sticker={found?.name || undefined}
+		data-menu-favourite={favouriteKey({ kind: 3, target: id })}
 		data-own-motion
 		class="object-contain in-[.duvet-light]:hidden {className}"
 		draggable="false"

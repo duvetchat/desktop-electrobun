@@ -17,7 +17,13 @@ import {
 } from "./default-menu";
 
 const NOTHING: MenuTarget = { textField: false, selection: "", messageId: null, link: null, media: null };
-const EVERYTHING: MenuAbilities = { quote: () => true, search: true, app: true, devTools: false };
+const EVERYTHING: MenuAbilities = {
+	favourite: () => null,
+	quote: () => true,
+	search: true,
+	app: true,
+	devTools: false,
+};
 const ids = (menu: ReturnType<typeof defaultMenuOf>) =>
 	menu === null || menu === "native" ? menu : menu.map((group) => group.map((item) => item.id));
 
@@ -232,6 +238,28 @@ describe("reading what a right-click is on", () => {
 		expect(sticker({ "data-menu-sticker": "" })).toBeNull();
 		expect(readTarget(new Fake(), null, APP).sticker).toBeNull();
 	});
+
+	// #749: the same element says which favourite the sticker is. A Space's can be added while the user is in the Space.
+	test("the favourite a sticker is, and whether the user can send it", () => {
+		const favourite = (attrs: Record<string, string>) =>
+			readTarget(new Fake({}, { "[data-menu-favourite]": new Fake(attrs) }), null, APP).favourite;
+		expect(favourite({ "data-menu-favourite": "3:ghost/wave" })).toEqual({
+			kind: 3,
+			target: "ghost/wave",
+			usable: true,
+		});
+		expect(favourite({ "data-menu-favourite": "2:s1", "data-menu-space": "a" })).toEqual({
+			kind: 2,
+			target: "s1",
+			usable: true,
+		});
+		expect(favourite({ "data-menu-favourite": "2:s1" })).toEqual({ kind: 2, target: "s1", usable: false });
+		// An emoji's favourites aren't this menu's, and nothing else names one.
+		for (const other of ["0:x", "1:e1", "2:", "", "party"]) {
+			expect(favourite({ "data-menu-favourite": other }), other).toBeNull();
+		}
+		expect(readTarget(new Fake(), null, APP).favourite).toBeNull();
+	});
 });
 
 describe("a picture's own items (#445)", () => {
@@ -267,6 +295,34 @@ describe("a picture's own items (#445)", () => {
 		expect(ids(defaultMenuOf({ ...NOTHING, sticker: { name: "ghost", spaceId: null } }, EVERYTHING))).toEqual([
 			["copy-name"],
 		]);
+	});
+
+	// #749: between its name and its Space, for the menu's own favouriteAction to say which, if any.
+	test("a sticker to add to the favourites, or to remove from them", () => {
+		const favourite = { kind: 2 as const, target: "st1", usable: true };
+		const sticker = { ...image, lead: "view" as const, sticker: { name: "party", spaceId: "s1" }, favourite };
+		const asked: unknown[] = [];
+		const having = (action: "add" | "remove" | null): MenuAbilities => ({
+			...EVERYTHING,
+			favourite: (...args) => {
+				asked.push(args);
+				return action;
+			},
+		});
+		const add = defaultMenuOf(sticker, having("add"));
+		expect(ids(add)?.[1]).toEqual(["copy-name", "add-favourite", "open-space"]);
+		expect(add !== null && add !== "native" ? add[1]?.[1] : null).toEqual({
+			id: "add-favourite",
+			sticker: { kind: 2, target: "st1" },
+		});
+		expect(ids(defaultMenuOf(sticker, having("remove")))?.[1]).toEqual(["copy-name", "remove-favourite", "open-space"]);
+		expect(ids(defaultMenuOf(sticker, having(null)))?.[1]).toEqual(["copy-name", "open-space"]);
+		expect(asked[0]).toEqual([{ kind: 2, target: "st1" }, true]);
+
+		// One of a Space the user left has no name nor Space here, and can still be removed.
+		const left = { ...image, sticker: null, favourite: { ...favourite, usable: false } };
+		expect(ids(defaultMenuOf(left, having("remove")))?.[0]).toEqual(["remove-favourite"]);
+		expect(asked.at(-1)).toEqual([{ kind: 2, target: "st1" }, false]);
 	});
 });
 

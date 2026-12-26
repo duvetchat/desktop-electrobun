@@ -696,6 +696,25 @@ export interface SpaceSticker {
 	updated_at: string;
 }
 
+/** What a favourite is: 0 a Unicode emoji, 1 a custom emoji, 2 a Space's sticker, 3 a default sticker. */
+export type FavouriteKind = 0 | 1 | 2 | 3;
+
+/** One of the user's favourite emojis and stickers (GET /api/users/@me/favourites), in the order they added them. */
+export interface Favourite {
+	kind: FavouriteKind;
+	/** The emoji itself, a custom emoji's or a Space's sticker's own ID (not its attachment's), or a default sticker's
+	 * <pack>/<sticker>. */
+	target: string;
+	created_at: string;
+	/** A custom emoji as it is now: null once it's deleted, and for the other kinds. */
+	emoji: SpaceEmoji | null;
+	/** A Space's sticker as it is now: null once it's deleted, and for the other kinds. */
+	sticker: SpaceSticker | null;
+}
+
+/** FAVOURITE_REMOVE: the user removed a favourite, from any of their devices. */
+export type FavouriteRemoveEvent = Pick<Favourite, "kind" | "target">;
+
 /** One format's file of a default sticker, for a light and a dark background: its path on the API, with its ?v=. */
 export interface DefaultStickerThemeFiles {
 	light: string;
@@ -1288,6 +1307,8 @@ export type GatewayEventPayload =
 	| { type: "USER_UPDATE"; data: UserUpdateEvent }
 	| { type: "USER_STATUS_UPDATE"; data: GatewayUserStatusUpdate }
 	| { type: "NOTIFICATION_SETTINGS_UPDATE"; data: NotificationSettingsUpdateEvent }
+	| { type: "FAVOURITE_ADD"; data: Favourite }
+	| { type: "FAVOURITE_REMOVE"; data: FavouriteRemoveEvent }
 	| { type: "USER_ACTIVITY_UPDATE"; data: UserActivityUpdateEvent }
 	| { type: "VOICE_STATE_UPDATE"; data: VoiceStateUpdateEvent }
 	| { type: "VOICE_SESSION_REPLACED"; data: VoiceSessionReplacedEvent }

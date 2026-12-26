@@ -4,6 +4,7 @@
 // same name. Each component draws its menu from ui/ContextMenu.svelte and these rules.
 
 import { quoteJump } from "$lib/jumps";
+import { customEmojiId } from "$lib/recent-emoji";
 import { canViewRoom, hasPermission, hasSpacePermission, Permission } from "$lib/permissions";
 import {
 	isEphemeral,
@@ -84,13 +85,14 @@ export function reactionMenu(
 
 /**
  * A custom emoji in a message, as the page draws it (renderMarkdown): what Copy puts on the clipboard, its :name: as its
- * title says it, and the Space it comes from, when it's one of the user's Spaces' emojis. Its picture is its attachment
- * at /attachments/<id>, or, for an emoji the user's Spaces don't have, the API's /emojis/<id>.
+ * title says it, its ID, for the favourites, and the Space it comes from, when it's one of the user's Spaces' emojis.
+ * Its picture is its attachment at /attachments/<id>, or, for an emoji the user's Spaces don't have, the API's
+ * /emojis/<id>.
  */
 export function emojiOf(
 	img: { src: string; title: string },
 	emojis: Record<string, Pick<SpaceEmoji, "id" | "attachment_id" | "space_id">[]>,
-): { text: string; spaceId: string | null } {
+): { text: string; id: string | null; spaceId: string | null } {
 	const [, kind, id] = /\/(attachments|emojis)\/([0-9a-f-]{36})(?:[?#]|$)/i.exec(img.src) ?? [];
 	const found =
 		id === undefined
@@ -98,18 +100,23 @@ export function emojiOf(
 			: Object.values(emojis)
 					.flat()
 					.find((e) => (kind === "emojis" ? e.id : e.attachment_id) === id);
-	return { text: img.title, spaceId: found?.space_id ?? null };
+	return {
+		text: img.title,
+		id: found?.id ?? (kind === "emojis" && id ? id.toLowerCase() : null),
+		spaceId: found?.space_id ?? null,
+	};
 }
 
-/** A Space's sticker a message shows, by its attachment: its name and its Space, when it's one of the user's Spaces'. */
+/** A Space's sticker a message shows, by its attachment: its ID, its name and its Space, when it's one of the user's
+ * Spaces'. */
 export function stickerOf(
 	attachmentId: string,
-	stickers: Record<string, Pick<SpaceSticker, "name" | "attachment_id" | "space_id">[]>,
-): { name: string; spaceId: string } | null {
+	stickers: Record<string, Pick<SpaceSticker, "id" | "name" | "attachment_id" | "space_id">[]>,
+): { id: string; name: string; spaceId: string } | null {
 	const found = Object.values(stickers)
 		.flat()
 		.find((s) => s.attachment_id === attachmentId);
-	return found ? { name: found.name, spaceId: found.space_id } : null;
+	return found ? { id: found.id, name: found.name, spaceId: found.space_id } : null;
 }
 
 /**
@@ -286,14 +293,16 @@ export function roomMenu(
 
 /**
  * An emoji of the emoji picker, by what a pick of it gives (a Unicode emoji, or <:id:> for a custom one) and the custom
- * emoji that is, when it's one: what Copy puts on the clipboard, a Unicode emoji itself or a custom one's :name:, as a
- * reaction's Copy does, and the Space a custom one comes from.
+ * emoji that is, when it's one of the user's Spaces': what Copy puts on the clipboard, a Unicode emoji itself or a
+ * custom one's :name:, as a reaction's Copy does, and the Space a custom one comes from. A favourite of a Space the user
+ * left goes by its name alone (`left`), and a deleted one, which has none, leaves nothing to copy.
  */
 export function pickerEmojiMenu(
 	code: string,
 	custom: Pick<SpaceEmoji, "name" | "space_id"> | undefined,
-): { custom: boolean; text: string; spaceId: string | null } {
-	return custom
-		? { custom: true, text: `:${custom.name}:`, spaceId: custom.space_id }
-		: { custom: false, text: code, spaceId: null };
+	left: string | null = null,
+): { custom: boolean; text: string | null; spaceId: string | null } {
+	if (custom) return { custom: true, text: `:${custom.name}:`, spaceId: custom.space_id };
+	if (customEmojiId(code) === null) return { custom: false, text: code, spaceId: null };
+	return { custom: true, text: left && `:${left}:`, spaceId: null };
 }
