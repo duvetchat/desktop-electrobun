@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { HTMLInputAttributes } from "svelte/elements";
+
 	// A slider (#357, DESIGN-MAP.md S-47): a 4 px track, the accent up to its value, under an 18 px white thumb in a
 	// half-pixel border (a 19 px box, its fill inside the border). It is the browser's own range input, so the arrow
 	// keys, Home and End move it.
@@ -6,15 +8,21 @@
 		value,
 		min = 0,
 		max = 100,
+		step = 1,
 		label,
+		valueText = undefined,
 		oninput,
 		class: className = "",
-	}: {
+		...rest
+	}: Omit<HTMLInputAttributes, "value" | "min" | "max" | "step" | "oninput" | "class"> & {
 		value: number;
 		min?: number;
 		max?: number;
+		step?: number;
 		/** What it sets, for a screen reader. */
 		label: string;
+		/** Its value as a screen reader says it, where the number alone doesn't ("150%"). */
+		valueText?: string;
 		oninput: (value: number) => void;
 		class?: string;
 	} = $props();
@@ -26,12 +34,14 @@
 </script>
 
 <input
+	{...rest}
 	type="range"
 	{min}
 	{max}
-	step={1}
+	{step}
 	{value}
 	aria-label={label}
+	aria-valuetext={valueText}
 	oninput={(event) => oninput(Number(event.currentTarget.value))}
 	style="--fill: {fill}%;"
 	class="h-1 w-[150px] shrink-0 cursor-pointer appearance-none rounded-sm bg-[linear-gradient(to_right,var(--duvet-accent)_var(--fill),var(--duvet-toggle-off)_var(--fill))] {THUMB} {className}"

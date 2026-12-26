@@ -187,9 +187,9 @@ describe("the split of the user's panel", () => {
 	});
 
 	test("the output volume deafen's menu sets reaches everyone's sound", () => {
+		// Each person's sound plays by it (lib/audio/person-audio.ts).
 		const voice = readFileSync(join(import.meta.dir, "VoiceChat.svelte"), "utf8");
-		expect(voice).toContain("use:applyVolume={$voiceOutputVolume}");
-		expect(voice).toMatch(/function applyVolume\(node: HTMLAudioElement, volume: number\)/);
+		expect(voice).toMatch(/use:playPerson=\{\{[^}]*output: \$voiceOutputVolume,/);
 	});
 
 	test("the profile row has none of the microphone's picker, the voice's or the ping's logic", () => {

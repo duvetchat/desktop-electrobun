@@ -70,6 +70,7 @@ const input = (change: Partial<Input> = {}): Input => ({
 	space: space([]),
 	ties: STRANGER,
 	busy: false,
+	inMyVoice: false,
 	can: { profile: true, mention: true, removeFromGroup: false },
 	encrypted: false,
 	...change,
@@ -86,6 +87,7 @@ describe("a member's menu", () => {
 			roles: [],
 			displayName: false,
 			transfer: false,
+			sound: false,
 			voice: null,
 			moderation: null,
 			removeFromGroup: false,
@@ -157,6 +159,17 @@ describe("a member's menu", () => {
 		expect(
 			memberMenuItems(input({ space: null, can: { ...input().can, removeFromGroup: true } })).removeFromGroup,
 		).toBe(true);
+	});
+
+	// #696: how loud someone plays for the user alone, which nobody needs a permission, a friendship or a Space for.
+	test("their volume and Mute for me, on anyone else in the user's voice, in any list", () => {
+		expect(memberMenuItems(input({ inMyVoice: true })).sound).toBe(true);
+		expect(memberMenuItems(input({ inMyVoice: true, space: null })).sound).toBe(true);
+		expect(memberMenuItems(input({ inMyVoice: true, person: { ...carol, isBot: true } })).sound).toBe(true);
+		// Not someone who's elsewhere, nor the user, whose own voice doesn't play here.
+		expect(memberMenuItems(input()).sound).toBe(false);
+		expect(memberMenuItems(input({ inMyVoice: true, person: { ...carol, id: ME } })).sound).toBe(false);
+		expect(memberMenuItems(input({ inMyVoice: true, me: null })).sound).toBe(false);
 	});
 
 	// Task 30: an encrypted conversation's history, shared with another member who is a person, where the list shares it.

@@ -15,6 +15,7 @@
 		MicOff,
 		PhoneOff,
 		Volume2,
+		VolumeX,
 		Pencil,
 		Phone,
 		Shield,
@@ -52,9 +53,19 @@
 		sentFriendRequests,
 	} from "$lib/stores.svelte";
 	import { toast } from "$lib/stores/toast.svelte";
+	import { currentVoicePlace } from "$lib/voice-place";
+	import {
+		PERSON_VOLUME_MAX,
+		PERSON_VOLUME_STEP,
+		personSound,
+		personSounds,
+		setPersonMuted,
+		setPersonVolume,
+	} from "$lib/voice-volume";
 	import type { GatewayRole, GatewaySpace } from "$lib/types";
 	import MenuItem from "$lib/components/ui/MenuItem.svelte";
 	import MenuSeparator from "$lib/components/ui/MenuSeparator.svelte";
+	import MenuSlider from "$lib/components/ui/MenuSlider.svelte";
 	import MenuSub from "$lib/components/ui/MenuSub.svelte";
 	import { userFlagsRequest } from "$lib/components/UserFlagsSheet.svelte";
 
@@ -99,6 +110,7 @@
 					})
 				: STRANGER,
 			busy: $activeCall !== null,
+			inMyVoice: !!$currentVoicePlace?.states.some((state) => state.user_id === person.id),
 			can: {
 				...{ profile: !!onProfile, mention: !!onMention, removeFromGroup: !!onRemoveFromGroup },
 				// Of a member of the conversation: whether this device can share now, the dialog says (Space settings'
@@ -113,12 +125,14 @@
 
 	// Its groups, in order, and whether each has an item: who they are to the user (a profile, a mention, a chat, a
 	// call, their security number), the friendship, what's theirs in the Space or the user's own (roles, the display
-	// name), the owner's and the moderators' (handing the Space on, what removes them), their ID, and staff's editor. A
-	// line comes before each group shown after another.
+	// name), how loud they play for the user in voice, what a moderator does to them there, the owner's and the
+	// moderators' (handing the Space on, what removes them), their ID, and staff's editor. A line comes before each group
+	// shown after another.
 	const groups = $derived([
 		items.profile || items.mention || items.message || items.call || items.shareHistory || items.verify,
 		items.friend !== null,
 		items.roles.length > 0 || items.displayName,
+		items.sound,
 		!!items.voice,
 		items.transfer || !!items.moderation || items.removeFromGroup,
 		true,
@@ -222,6 +236,26 @@
 {/if}
 
 {#if lineBefore(3)}<MenuSeparator />{/if}
+{#if items.sound}
+	{@const sound = personSound($personSounds, person.id)}
+	<MenuSlider
+		label={t("people_menu_volume")}
+		value={sound.volume}
+		max={PERSON_VOLUME_MAX}
+		step={PERSON_VOLUME_STEP}
+		onChange={(volume) => setPersonVolume(person.id, volume)}
+	/>
+	<MenuItem
+		icon={VolumeX}
+		checked={sound.muted}
+		closeOnSelect={false}
+		onSelect={() => setPersonMuted(person.id, !sound.muted)}
+	>
+		{t("people_menu_mute_for_me")}
+	</MenuItem>
+{/if}
+
+{#if lineBefore(4)}<MenuSeparator />{/if}
 {#if items.voice}
 	{@const voice = items.voice}
 	{#if voice.mute}
@@ -249,7 +283,7 @@
 	{/if}
 {/if}
 
-{#if lineBefore(4)}<MenuSeparator />{/if}
+{#if lineBefore(5)}<MenuSeparator />{/if}
 {#if items.transfer && space}
 	{@const owned = space}
 	<MenuItem icon={Crown} onSelect={() => void transferSpace(owned, person)}>{t("space_transfer")}</MenuItem>
@@ -276,12 +310,12 @@
 	</MenuItem>
 {/if}
 
-{#if lineBefore(5)}<MenuSeparator />{/if}
+{#if lineBefore(6)}<MenuSeparator />{/if}
 <MenuItem icon={Copy} onSelect={() => void navigator.clipboard.writeText(person.id).catch(console.error)}>
 	{t("people_menu_copy_id")}
 </MenuItem>
 
-{#if lineBefore(6) && person.flags}
+{#if lineBefore(7) && person.flags}
 	{@const { flags, badges } = person.flags}
 	<MenuSeparator />
 	<MenuItem icon={BadgeCheck} onSelect={() => userFlagsRequest.set({ id: person.id, flags, badges })}>
