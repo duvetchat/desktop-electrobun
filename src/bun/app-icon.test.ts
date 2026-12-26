@@ -105,8 +105,8 @@ describe("the icon's document", () => {
 		}
 	});
 
-	test("places the ghost as the mobile app's icon does: 0.8 of the logo's size, every group alike", () => {
-		for (const group of icon.groups) expect(group.position).toEqual({ scale: 0.8, "translation-in-points": [0, 0] });
+	test("places the ghost as the iconset does: at the logo's full size, every group alike", () => {
+		for (const group of icon.groups) expect(group.position).toEqual({ scale: 1, "translation-in-points": [0, 0] });
 	});
 
 	test("is for macOS, and holds the files it names and no others", () => {
