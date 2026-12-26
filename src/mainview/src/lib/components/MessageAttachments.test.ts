@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SealedFile } from "$lib/e2e/engine/files";
 import { MessageType, type Attachment, type Message } from "$lib/types";
-import { tags } from "./server-render";
+import { tags, type Tag } from "./server-render";
 
 // The stores' module keeps the session token in a $state, which only Svelte's compiler knows: here it's the value itself.
 Object.assign(globalThis, { $state: <T>(value: T) => value });
@@ -28,13 +28,18 @@ function sealedFile(type: string, width: number, height: number): Attachment {
 	};
 }
 
-/** The box a message draws its one picture or video in, as its style sets it. */
-async function boxOf(attachment: Attachment): Promise<{ width: number; height: number }> {
+/** The elements a message draws its one file with. */
+function drawn(attachment: Attachment): Promise<Tag[]> {
 	const message: Message = {
 		...{ id: "m", content: null, type: MessageType.Text, author_id: "u", author_name: "Ana" },
 		...{ author_avatar_url: null, author_is_bot: false, created_at: NOW, updated_at: NOW, attachments: [attachment] },
 	};
-	const styles = (await tags(MessageAttachments, { message, channelName: "", onPreview: () => {} }))
+	return tags(MessageAttachments, { message, channelName: "", onPreview: () => {} });
+}
+
+/** The box a message draws its one picture or video in, as its style sets it. */
+async function boxOf(attachment: Attachment): Promise<{ width: number; height: number }> {
+	const styles = (await drawn(attachment))
 		.map((tag) => /width: (\d+)px; height: (\d+)px/.exec(tag.attributes.style ?? ""))
 		.filter((found) => found !== null);
 	expect(styles).toHaveLength(1);
@@ -54,4 +59,55 @@ test("a conversation's picture or video keeps a box to see and tap, whatever sid
 		// A picture of a plain shape keeps it.
 		expect(await boxOf(sealedFile(type, 640, 480))).toEqual({ width: 360, height: 270 });
 	}
+});
+
+/** A room's file, as the API gives it. */
+const file = (filename: string, content_type: string): Attachment => ({
+	...{ id: "f", message_id: "m", filename, content_type, size_bytes: 2048, width: null, height: null },
+	...{ created_at: NOW, url: "/attachments/f?exp=1&sig=a" },
+});
+const named = (all: Tag[], label: string) => all.find((tag) => tag.attributes["aria-label"] === label);
+
+// #695: a text file's card was a link to it, which a browser downloads: nothing in the chat showed what it says.
+test("a text file's card opens its preview, with its download beside it", async () => {
+	for (const [name, type] of [
+		["notes.txt", "text/plain"],
+		["README.md", "application/octet-stream"],
+		["index.ts", "text/plain"],
+		// As Chrome on Windows types it: it was drawn as a video that never played.
+		["index.ts", "video/vnd.dlna.mpeg-tts"],
+	] as const) {
+		const all = await drawn(file(name, type));
+		expect(named(all, `Preview ${name}`)?.name, name).toBe("button");
+		const download = named(all, `Download ${name}`);
+		expect(download?.name).toBe("a");
+		expect(download?.attributes.href).toEndWith("/attachments/f?exp=1&sig=a");
+		expect(download?.attributes.rel).toBe("noopener noreferrer");
+		expect(all.some((tag) => tag.name === "video")).toBe(false);
+	}
+});
+
+test("any other file's card is its download, and a video is one", async () => {
+	const zip = await drawn(file("a.zip", "application/zip"));
+	expect(zip.some((tag) => tag.name === "button")).toBe(false);
+	expect(zip.filter((tag) => tag.name === "a")).toHaveLength(1);
+	expect((await drawn(file("clip.mp4", "video/mp4"))).some((tag) => tag.name === "video")).toBe(true);
+});
+
+test("a spoiler's text file can't be opened until it's revealed", async () => {
+	const all = await drawn(file("SPOILER_ending.txt", "text/plain"));
+	const card = all.findIndex((tag) => tag.attributes["aria-label"] === "Preview ending.txt");
+	const covered = all.findIndex((tag) => "inert" in tag.attributes);
+	expect(covered).toBeGreaterThan(-1);
+	expect(card).toBeGreaterThan(covered);
+	expect(all[covered]!.attributes.class).toContain("blur-md");
+	expect((await drawn(file("ending.txt", "text/plain"))).some((tag) => "inert" in tag.attributes)).toBe(false);
+});
+
+test("a conversation's text file opens its preview too, and is saved, never linked", async () => {
+	const sealed = sealedFile("text/plain", 0, 0);
+	const all = await drawn({ ...sealed, filename: "a.txt", sealed: { ...sealed.sealed!, name: "a.txt" } });
+	expect(named(all, "Preview a.txt")?.name).toBe("button");
+	expect(named(all, "Save a.txt")?.name).toBe("button");
+	expect(all.some((tag) => tag.name === "a")).toBe(false);
 });

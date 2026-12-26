@@ -113,8 +113,9 @@ const LANGS = [
 	"dockerfile",
 	"graphql",
 ] as const;
-type Lang = (typeof LANGS)[number];
-const isHighlighted = (lang: string): lang is Lang => (LANGS as readonly string[]).includes(lang);
+/** A language code is highlighted in. */
+export type CodeLang = (typeof LANGS)[number];
+const isHighlighted = (lang: string): lang is CodeLang => (LANGS as readonly string[]).includes(lang);
 
 const DEFAULT_THEME = "github-dark-default";
 // The light theme's: code blocks carry both themes' colors, and app.css shows the one of the theme the app is in. A
@@ -141,7 +142,7 @@ function getHighlighter(): Promise<Highlighter> {
 }
 
 // Loads a language into the highlighter, making it first if need be, once; then what drew its blocks plain draws again.
-function loadLanguage(lang: Lang) {
+function loadLanguage(lang: CodeLang) {
 	if (languagesAsked.has(lang)) return;
 	languagesAsked.add(lang);
 	getHighlighter()
@@ -227,6 +228,20 @@ const LANG_ALIASES: Record<string, string> = {
 	kt: "kotlin",
 	rb: "ruby",
 };
+
+/** The language a code block's name for it (```ts) is highlighted in, or null for none Duvet highlights. */
+export function codeLang(name: string): CodeLang | null {
+	const lang = LANG_ALIASES[name] ?? name;
+	return isHighlighted(lang) ? lang : null;
+}
+
+/** What highlights code in those languages, as a file's preview hands it to its worker (lib/code-highlight.ts): their
+ * grammars, and the two themes a code block is drawn in, the dark one the reader's own where they chose one. */
+export async function grammarsOf(langs: CodeLang[]) {
+	const [{ bundledLanguages }, h] = await Promise.all([import("shiki"), getHighlighter()]);
+	const loaded = await Promise.all(langs.map(async (lang) => (await bundledLanguages[lang]()).default));
+	return { langs: loaded.flat(), dark: h.getTheme(currentThemeName), light: h.getTheme(LIGHT_THEME) };
+}
 
 export function escapeHtml(s: string): string {
 	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -376,9 +391,9 @@ function applyInline(
 }
 
 function highlightCode(code: string, lang: string): string {
-	const resolved = LANG_ALIASES[lang] ?? lang;
+	const resolved = codeLang(lang);
 	// A block without a language, or in one Duvet doesn't highlight, shows plain and loads nothing.
-	if (!isHighlighted(resolved)) return escapeHtml(code);
+	if (!resolved) return escapeHtml(code);
 	if (!highlighter?.getLoadedLanguages().includes(resolved)) {
 		drawsCode();
 		loadLanguage(resolved);

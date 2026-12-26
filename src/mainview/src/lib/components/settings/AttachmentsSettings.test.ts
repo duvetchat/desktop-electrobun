@@ -21,12 +21,13 @@ test("an image or a text file has a magnifier, to the left of its download", () 
 
 test("opens the chat's image viewer for a picture and the read-only dialog for a text file", () => {
 	expect(settings).toContain("<ImagePreview src={previewSrc} alt={previewAlt} bind:open={previewOpen} />");
+	expect(settings).toContain("<TextFilePreview bind:open={textPreviewOpen} file={textPreviewFile} />");
 	expect(settings).toContain(
-		"<TextFilePreview bind:open={textPreviewOpen} filename={textPreviewName} src={textPreviewSrc} />",
+		"textPreviewFile = { id: att.id, src, name: att.filename, contentType: att.content_type };",
 	);
 	// The magnifier and the file's own icon each open it.
 	expect(settings.match(/openPreview\(src, att\.filename\)/g)?.length).toBeGreaterThanOrEqual(2);
-	expect(settings.match(/openTextPreview\(src, att\.filename\)/g)?.length).toBeGreaterThanOrEqual(2);
+	expect(settings.match(/openTextPreview\(src, att\)/g)?.length).toBeGreaterThanOrEqual(2);
 	expect(
 		settings.match(/aria-label=\{t\("settings_attachment_preview_named", \{ name: att\.filename \}\)\}/g),
 	).toHaveLength(2);

@@ -13,13 +13,15 @@
 	import DefaultStickerImage from "$lib/components/DefaultStickerImage.svelte";
 	import SealedFile from "$lib/components/e2e/SealedFile.svelte";
 	import SpoilerCover from "$lib/components/SpoilerCover.svelte";
+	import TextFileCard from "$lib/components/TextFileCard.svelte";
 	import VoiceNotePlayer from "$lib/components/VoiceNotePlayer.svelte";
-	import { isImageAttachment } from "$lib/attachment-preview";
+	import { isImageAttachment, isTextAttachment, isVideoAttachment } from "$lib/attachment-preview";
+	import { iconButtonClass } from "$lib/components/ui/recipes";
 	import { getHostURL } from "$lib/common/common";
 	import { stickerOf } from "$lib/context-menus";
 	import { openLink } from "$lib/external-links";
 	import { t } from "$lib/i18n";
-	import { spaceStickers } from "$lib/stores.svelte";
+	import { spaceStickers, textFileRequest } from "$lib/stores.svelte";
 	import type { MessageLink } from "$lib/urls";
 	import { displayName, isSpoiler } from "$lib/spoilers";
 	import { MessageType, type Message } from "$lib/types";
@@ -42,7 +44,8 @@
 	// until a click reveals it, for as long as this view shows the message, and its name shows without the
 	// prefix. A conversation's file (its `sealed`) is drawn by SealedFile alone, from what this device decrypted of it.
 	// A right-click on a picture or a sticker offers View first (data-menu-lead, the default menu's), a sticker its name
-	// and Space, and a file its Open and Copy link (#445).
+	// and Space, and a file its Open and Copy link (#445). A text file's card opens its preview (#695), with its download
+	// at its end; any other file's card is its download.
 	let {
 		message,
 		channelName,
@@ -228,7 +231,7 @@
 							<span class="text-duvet-ink2 px-3 text-center text-xs">{t("chat_upload_file", { name })}</span>
 							{@render fileBar(share)}
 						</div>
-					{:else if att.content_type.startsWith("video/")}
+					{:else if isVideoAttachment(att.content_type, name)}
 						<div class="{MESSAGE_MEDIA_PENDING} flex h-44 w-80 max-w-full items-center justify-center {pulse}">
 							<span class="text-duvet-ink2 px-3 text-center text-xs">{t("chat_upload_file", { name })}</span>
 							{@render fileBar(share)}
@@ -258,7 +261,7 @@
 							<SpoilerCover onReveal={() => revealed.add(att.id)} />
 						{/if}
 					</div>
-				{:else if att.content_type.startsWith("video/")}
+				{:else if isVideoAttachment(att.content_type, name)}
 					{@const box = boxOf(att)}
 					<div class={MESSAGE_MEDIA_SUNK} style="width: {box.width}px; height: {box.height}px; max-width: 100%;">
 						{#if att.sealed}
@@ -311,6 +314,8 @@
 					</div>
 				{:else}
 					{@const kind = fileKind(name)}
+					{@const size = chatFileSize(att.size_bytes)}
+					{@const detail = kind ? t("chat_file_size_kind", { size, kind }) : size}
 					{@const url = `${attachmentHost}${att.url ?? `/attachments/${att.id}`}`}
 					<!-- Its menu opens it and copies its link, as its card's link does (#445); a conversation's file, saved as
 					     bytes and never opened (Review Focus 6), has none. -->
@@ -320,6 +325,28 @@
 								{#if att.sealed}
 									<div class={hidden ? "blur-md" : ""} inert={hidden}>
 										<SealedFile {preview} {att} kind="file" />
+									</div>
+								{:else if isTextAttachment(att.content_type, name)}
+									<div class={hidden ? "blur-md" : ""} inert={hidden}>
+										<TextFileCard
+											{name}
+											{detail}
+											label={t("settings_attachment_preview_named", { name })}
+											onOpen={() => textFileRequest.set({ id: att.id, src: url, name, contentType: att.content_type })}
+										>
+											{#snippet download()}
+												<a
+													href={url}
+													target="_blank"
+													rel="noopener noreferrer"
+													class={iconButtonClass()}
+													title={t("settings_attachment_download")}
+													aria-label={t("settings_attachment_download_named", { name })}
+												>
+													<DownloadIcon size={16} />
+												</a>
+											{/snippet}
+										</TextFileCard>
 									</div>
 								{:else}
 									<a
@@ -338,11 +365,7 @@
 										</span>
 										<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 											<span class="truncate text-[13.5px] leading-tight font-semibold">{name}</span>
-											<span class="text-duvet-ink2 text-[11.5px] leading-tight"
-												>{kind
-													? t("chat_file_size_kind", { size: chatFileSize(att.size_bytes), kind })
-													: chatFileSize(att.size_bytes)}</span
-											>
+											<span class="text-duvet-ink2 text-[11.5px] leading-tight">{detail}</span>
 										</span>
 										<DownloadIcon size={16} class="text-duvet-ink2 mr-1 shrink-0" />
 									</a>

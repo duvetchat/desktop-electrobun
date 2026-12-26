@@ -81,6 +81,7 @@
 	import BotInviteModal from "$lib/components/BotInviteModal.svelte";
 	import SpaceInviteModal from "$lib/components/SpaceInviteModal.svelte";
 	import ReactionsDialog from "$lib/components/ReactionsDialog.svelte";
+	import TextFileViewer from "$lib/components/TextFileViewer.svelte";
 	import BanDialog from "$lib/components/BanDialog.svelte";
 	import CustomStatusDialog from "$lib/components/CustomStatusDialog.svelte";
 	import ShareHistoryDialog from "$lib/components/e2e/ShareHistoryDialog.svelte";
@@ -1154,6 +1155,7 @@
 <BotInviteModal bind:open={botInviteOpen} bind:botUserId={botInviteId} />
 <SpaceInviteModal bind:open={spaceInviteOpen} bind:inviteCode={spaceInviteCode} />
 <ReactionsDialog />
+<TextFileViewer />
 <BanDialog />
 <CustomStatusDialog />
 <ShareHistoryDialog />

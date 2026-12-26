@@ -5,6 +5,7 @@ import { getHostURL, isUuid } from "$lib/common/common";
 import { renderEmoji, toTwemojiUrl } from "$lib/emoji";
 import {
 	clickedMention,
+	codeLang,
 	duvetLinksIn,
 	emojiImageUrl,
 	mentionNamesIn,
@@ -13,6 +14,7 @@ import {
 	renderMarkdownLine,
 	sameNames,
 } from "$lib/markdown";
+import { renderDocument } from "$lib/markdown-document";
 import { cardLink, parseDuvetLink } from "$lib/urls";
 
 // The tag markdown wraps text in for each marker of its emphasis.
@@ -1008,14 +1010,58 @@ describe("the HTML it makes", () => {
 		return null;
 	}
 
-	async function inspect(html: string): Promise<string | null> {
+	// What a file's preview draws as a document (#695): six levels of headings, and nothing that's a message's own, a
+	// custom emoji's image, a mention's chip or a button among them, nor any other image.
+	const DOCUMENT: Record<string, Set<string>> = {
+		...Object.fromEntries(
+			"h1 h2 h3 h4 h5 h6 p br hr strong em del blockquote ul li pre div table thead tbody tr"
+				.split(" ")
+				.map((tag) => [tag, new Set(["class"])]),
+		),
+		a: new Set(["href", "title", "target", "rel", "class"]),
+		// A line of code's number, its part's height, and where a link that leads nowhere from here goes.
+		span: new Set(["class", "title", "style", "aria-hidden"]),
+		code: new Set(["class", "style", "data-lang"]),
+		ol: new Set(["class", "start"]),
+		th: new Set(["style"]),
+		td: new Set(["style"]),
+	};
+
+	function documentViolation(tag: string, attributes: Iterable<[string, string]>): string | null {
+		const allowed = DOCUMENT[tag];
+		if (!allowed) return `<${tag}>`;
+		for (const [name, value] of attributes) {
+			if (!allowed.has(name)) return `${name} on <${tag}>`;
+			if (name === "href" && !/^(https?:\/\/|mailto:)/i.test(value)) return `href ${value}`;
+			if (name === "style" && !/^(text-align:(left|right|center)|--(lines|digits):\d+(;--columns:\d+)?)$/.test(value))
+				return `style ${value}`;
+			if (name === "start" && !/^\d+$/.test(value)) return `start ${value}`;
+			if (name === "data-lang" && codeLang(value) !== value) return `data-lang ${value}`;
+			if (name === "target" && value !== "_blank") return `target ${value}`;
+			if (name === "rel" && value !== "noopener noreferrer") return `rel ${value}`;
+		}
+		return null;
+	}
+
+	// The tag that closes another than the last one open, if any: a file's would end the preview around it.
+	function unbalanced(html: string): string | null {
+		const open: string[] = [];
+		for (const [, end, tag] of html.matchAll(/<(\/?)([a-z][a-z\d]*)[^>]*>/g)) {
+			if (tag === "br" || tag === "hr") continue;
+			if (!end) open.push(tag!);
+			else if (open.pop() !== tag) return `</${tag}> out of place`;
+		}
+		return open.length > 0 ? `<${open.at(-1)}> left open` : null;
+	}
+
+	async function inspect(html: string, check = violation): Promise<string | null> {
 		let found: string | null = null;
 		let outer = true;
 		const rewriter = new HTMLRewriter()
 			.on("*", {
 				element(el) {
 					if (outer) outer = false;
-					else found ??= violation(el.tagName, el.attributes);
+					else found ??= check(el.tagName, el.attributes);
 				},
 			})
 			.onDocument({
@@ -1027,16 +1073,18 @@ describe("the HTML it makes", () => {
 		return found;
 	}
 
+	// Numbers from 0 to 1, the same ones each run.
+	const randomFrom = (seed: number) => () => {
+		seed ^= seed << 13;
+		seed >>>= 0;
+		seed ^= seed >>> 17;
+		seed ^= seed << 5;
+		seed >>>= 0;
+		return seed / 0x100000000;
+	};
+
 	test("has only the tags and attributes it means to write, whatever the text", async () => {
-		let seed = 12345;
-		const random = () => {
-			seed ^= seed << 13;
-			seed >>>= 0;
-			seed ^= seed >>> 17;
-			seed ^= seed << 5;
-			seed >>>= 0;
-			return seed / 0x100000000;
-		};
+		const random = randomFrom(12345);
 		const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
 		const found: string[] = [];
 		for (let i = 0; i < 3000 && found.length < 5; i++) {
@@ -1058,6 +1106,67 @@ describe("the HTML it makes", () => {
 					(html.includes("undefined") && !text.includes("undefined") ? "undefined" : null);
 				if (problem) found.push(`${problem} from ${JSON.stringify(text)}`);
 			}
+		}
+		expect(found).toEqual([]);
+	});
+
+	// #695: a Markdown file is anyone's too, and its document has more to it than a message.
+	test("a file's document has only the tags and attributes it means to write, whatever the file", async () => {
+		const random = randomFrom(695);
+		const pieces = [
+			...PIECES,
+			"### ",
+			"#### ",
+			"##### ",
+			"###### ",
+			"####### ",
+			"\n",
+			"\n\n",
+			"\n---\n",
+			"\n===\n",
+			"***",
+			"    ",
+			"  \n",
+			"\\\n",
+			"~~~\n",
+			"```html\n",
+			"\n```\n",
+			'```"><img src=x>\n',
+			"- [ ] ",
+			"* ",
+			"+ ",
+			"7) ",
+			"99999999999. ",
+			"![",
+			"![x](",
+			"![](https://a.example/p.png)",
+			"[![x](https://a.example/p.png)](https://b.example/)",
+			"\n[x]: ",
+			"[x]",
+			"[x][",
+			"<https://",
+			'<https://a.example/"onmouseover="x>',
+			"<mailto:a@b.example>",
+			"mailto:",
+			"(<",
+			' "title")',
+			"&#x3c;",
+			"&#60;img src=x&#62;",
+			"&lt;script&gt;",
+			"<!--",
+			"-->",
+			"<![CDATA[",
+			"<style>",
+			"</div></pre>",
+		];
+		const pick = () => pieces[Math.floor(random() * pieces.length)];
+		const found: string[] = [];
+		for (let i = 0; i < 6000 && found.length < 5; i++) {
+			let text = "";
+			for (let n = 1 + Math.floor(random() * 26); n > 0; n--) text += pick();
+			const html = renderDocument(text);
+			const problem = (await inspect(html, documentViolation)) ?? unbalanced(html);
+			if (problem) found.push(`${problem} from ${JSON.stringify(text)}`);
 		}
 		expect(found).toEqual([]);
 	});
