@@ -33,7 +33,7 @@ test("each face keeps its presence in the corner, and its cloud is portalled out
 		"sideOffset={9}",
 		"collisionPadding={8}",
 		"z-[3000]",
-		"<Avatar {size} status={friend.status} mobileOnly={friend.mobileOnly} {ring}>",
+		"<Avatar {size} status={friend.status} mobileOnly={friend.mobileOnly}>",
 		"statusLabel(friend.status)",
 		"friend.activity",
 		"shell_now_message_friend_doing",

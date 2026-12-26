@@ -485,11 +485,14 @@
 							{:else if channel.type === "text"}
 								<HashIcon class="size-[15px]" />
 							{:else if channel.type === "voice"}
-								<SpeakerSimpleHighIcon class="size-[15px]" />
+								<!-- The lock's place, with a gap round it, is cut out of the speaker, as the row behind both changes (#843) -->
+								<SpeakerSimpleHighIcon
+									class="size-[15px] {canJoin
+										? ''
+										: '[mask:radial-gradient(circle_7px_at_16px_12px,transparent_6.5px,#000_7px)]'}"
+								/>
 								{#if !canJoin}
-									<LockSimpleIcon
-										class="bg-duvet-sb-ring text-duvet-danger absolute -right-2 -bottom-1 size-3.5 rounded-full"
-									/>
+									<LockSimpleIcon class="text-duvet-danger absolute -right-2 -bottom-1 size-3.5" />
 								{/if}
 							{/if}
 						</span>

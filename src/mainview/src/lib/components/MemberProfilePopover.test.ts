@@ -14,11 +14,11 @@ const theirDot = avatarDots[1] ?? "";
 
 // The popover's avatar dot is drawn as every status dot, online in the theme's colour, not in a grey of its own close
 // to offline's (desktop#152).
-test("the profile popover's status dot is a StatusDot of the member's status, sized and ringed for its avatar", async () => {
+test("the profile popover's status dot is a StatusDot of the member's status, sized for its avatar", async () => {
 	expect(avatarDots).toHaveLength(2);
 	for (const dot of avatarDots) {
 		expect(dot).toContain("status={member.status}");
-		// Sized and ringed as every dot on a 100 px avatar is: the frame's 26 px of colour in a 4 px ring (#844).
+		// Sized as every dot on a 100 px avatar is: the frame's 26 px of colour in a 4 px gap (#844).
 		expect(dot).toContain("avatar={100}");
 	}
 	expect(popover).not.toMatch(/member\.status === ["']online["']/);
@@ -29,13 +29,7 @@ test("the profile popover's status dot is a StatusDot of the member's status, si
 		class: /\sclass="([^"]*)"/.exec(theirDot)?.[1] ?? "",
 	});
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining([
-			"bg-duvet-alive",
-			"rounded-full",
-			"aspect-square",
-			"border-current",
-			"text-duvet-pop-ring",
-		]),
+		expect.arrayContaining(["bg-duvet-alive", "rounded-full", "aspect-square", "border-transparent"]),
 	);
 	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([34, 4, undefined]);
 });
@@ -47,7 +41,7 @@ test("a bot's card has no friend request action, and sending one is refused", ()
 	expect(popover).toMatch(/function handleSendFriendRequest\(userId: string\) \{\s*if \(member\.is_bot\) return;/);
 });
 
-// For a member connected only from the mobile app, a phone takes the dot's place, as wide and in the same ring (#82).
+// For a member connected only from the mobile app, a phone takes the dot's place, as wide and in the same gap (#82).
 test("the profile popover draws a phone for a member only on mobile", async () => {
 	for (const dot of avatarDots) expect(dot).toContain("mobileOnly={member.mobile_only}");
 	const [drawn] = await tags(StatusDot, {
@@ -56,9 +50,7 @@ test("the profile popover draws a phone for a member only on mobile", async () =
 		avatar: 100,
 		class: /\sclass="([^"]*)"/.exec(theirDot)?.[1] ?? "",
 	});
-	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining(["aspect-[2/3]", "border-current", "bg-current", "text-duvet-pop-ring"]),
-	);
+	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(expect.arrayContaining(["aspect-[2/3]", "border-transparent"]));
 	expect([drawnWidth(drawn), drawnBorder(drawn), drawn!.attributes.style]).toEqual([34, 4, undefined]);
 });
 
@@ -134,21 +126,17 @@ test("what's under the name leaves the rest of the card its room in the window",
 	expect(left - Math.ceil(around)).toBeLessThan(4);
 });
 
-// #773: the dot's ring is the card's colour, as the ring round the avatar is, not the page's darker one; and offline
-// is hollow, a ring of the second ink round a hole of that colour, as every offline dot is.
-test("the profile popover's dot is ringed in the card's colour, as its avatar is, and hollow while offline", async () => {
-	const ring = /\sclass="([^"]*)"/.exec(theirDot)?.[1] ?? "";
-	expect(ring.split(/\s+/)).toContain("text-duvet-pop-ring");
+// #773: the gap round the dot is the card's colour, as the ring round the avatar is: it's cut out of the avatar (#843),
+// which the card's colour is behind. Offline is hollow, a ring of the second ink, as every offline dot is.
+test("the gap round the profile popover's dot is cut out of its avatar, and it's hollow while offline", async () => {
+	// Its place, and what's cut out of the avatar there: 4 px in from its right edge, 7 px past its bottom.
+	expect(theirDot).toContain('class="absolute right-1 -bottom-[7px]"');
+	expect(popover).toMatch(/<button\s+class="absolute right-1 -bottom-\[7px\] rounded-full"/);
+	expect(popover).toContain("cut={presenceCut(100, { right: -4, bottom: 7 }, member.mobile_only)}");
 	expect(popover).toMatch(/class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-\[55px\] /);
-	const [drawn, ...rest] = await tags(StatusDot, { status: "offline", avatar: 100, class: ring });
+	const [drawn, ...rest] = await tags(StatusDot, { status: "offline", avatar: 100 });
 	expect(drawn!.attributes.class!.split(/\s+/)).toEqual(
-		expect.arrayContaining([
-			"rounded-full",
-			"border-current",
-			"bg-current",
-			PRESENCE_HOLLOW[100],
-			"text-duvet-pop-ring",
-		]),
+		expect.arrayContaining(["rounded-full", "border-transparent", PRESENCE_HOLLOW[100]]),
 	);
 	expect([drawnWidth(drawn), drawnBorder(drawn), rest]).toEqual([34, 4, []]);
 });
@@ -184,9 +172,7 @@ test("the user's own status dot opens the statuses to choose from", () => {
 	expect(pill).toContain("{#each STATUS_CHOICES as choice (choice.status)}");
 	expect(pill).toMatch(/role="radio"\s*aria-checked=\{choice\.status === chosen\}/);
 	expect(pill).toContain("onclick={() => pick(choice.status)}");
-	// Each dot alone, in what's behind it, the pill's colour: do not disturb's bar is the pill's, as the frame draws it.
-	expect(pill).toContain(
-		'<StatusDot status={userStatusToString(choice.status)} alone="pick" class="text-duvet-pill" />',
-	);
+	// Each dot alone: do not disturb's bar is cut out of it, so it's the pill's colour, as the frame draws it.
+	expect(pill).toContain('<StatusDot status={userStatusToString(choice.status)} alone="pick" />');
 	expect(popover).toMatch(/async function pick\(status: ChosenStatus\) \{[^]*?chooseMyStatus\(status\)/);
 });

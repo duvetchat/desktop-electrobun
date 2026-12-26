@@ -130,6 +130,7 @@ describe("text contrast", () => {
 					// A mention's violet in a bubble Prism lights: on the card, and on the light where it is strongest.
 					["mention-lit", ["card", "prism-gem>card", "prism-gem>bg"]],
 					["tip-ink", ["tip-bg"]],
+					["tip-dim", ["tip-bg"]],
 					["media-ink", ["stage", "media-scrim>black"]],
 					// A held mute's or deafen's glyph on the call stage, on its tint at rest and hovered (MediaButton.svelte).
 					["call-red-ink", ["call-red-tint>stage", "call-red/35>stage"]],

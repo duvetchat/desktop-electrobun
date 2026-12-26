@@ -1419,8 +1419,8 @@
 				{#if other.user?.username}<span>@{other.user.username}</span>{/if}
 				{#if status}
 					<span class="flex items-center gap-1.5">
-						<!-- Online's dot, or the phone for someone only on mobile: no ring, its screen the pane's colour -->
-						{#if status === "online"}<StatusDot {status} {mobileOnly} class="text-duvet-bg" />{/if}
+						<!-- Online's dot, or the phone for someone only on mobile -->
+						{#if status === "online"}<StatusDot {status} {mobileOnly} />{/if}
 						{t("people_conversation_status", { status })}
 					</span>
 				{/if}

@@ -74,7 +74,7 @@
 									data-jump
 									onclick={() => onFriend(friend.id)}
 								>
-									<Avatar {size} status={friend.status} mobileOnly={friend.mobileOnly} {ring}>
+									<Avatar {size} status={friend.status} mobileOnly={friend.mobileOnly}>
 										<UserAvatar src={friend.src} name={friend.name} {size} />
 									</Avatar>
 								</button>

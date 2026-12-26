@@ -2,6 +2,7 @@
 	import { FLOATING_CARD, OVERLINE } from "$lib/components/ui/recipes";
 	import type { MemberOnSidebar, Role } from "$lib/types";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import { presenceCut } from "$lib/components/ui/cut-outs";
 	import ProfileBio from "$lib/components/ProfileBio.svelte";
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
 	import { Camera as CameraIcon, Trash2 as TrashIcon } from "@lucide/svelte";
@@ -134,7 +135,10 @@
 		<div
 			class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-12 left-[15px] rounded-full border-4 transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none"
 		>
-			<div class="group/avatar relative overflow-hidden rounded-full">
+			<div
+				class="group/avatar relative overflow-hidden rounded-full"
+				style="clip-path: {presenceCut(80, { right: 0, bottom: 0 }, member.mobile_only)};"
+			>
 				<UserAvatar src={member.avatar_url} name={member.username} size={80} />
 				<div
 					class="absolute inset-0 flex items-center justify-center gap-1 rounded-full bg-black/0 transition-colors group-hover/avatar:bg-black/40 motion-reduce:transition-none"
@@ -161,14 +165,9 @@
 					{/if}
 				</div>
 			</div>
-			<!-- Coloured as every status dot (statusDotClass, lib/status.ts): online in the theme's colour. Ringed in the
-			     card's colour, as the avatar is (#773). -->
-			<StatusDot
-				status={member.status}
-				mobileOnly={member.mobile_only}
-				avatar={80}
-				class="text-duvet-pop-ring absolute right-0 bottom-0"
-			/>
+			<!-- Coloured as every status dot (statusDotClass, lib/status.ts): online in the theme's colour. The gap round it,
+			     cut out of the avatar, is the card's colour, as the ring round the avatar is (#773). -->
+			<StatusDot status={member.status} mobileOnly={member.mobile_only} avatar={80} class="absolute right-0 bottom-0" />
 		</div>
 
 		<div class="h-14"></div>

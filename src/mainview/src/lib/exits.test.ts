@@ -143,7 +143,7 @@ describe("every surface that opens with an animation", () => {
 		for (const file of [
 			"lib/components/ui/Dialog.svelte",
 			"lib/components/ui/Menu.svelte",
-			"lib/components/ui/Tooltip.svelte",
+			"lib/components/TooltipLayer.svelte",
 			"lib/components/Toast.svelte",
 			"lib/components/CallCard.svelte",
 		])

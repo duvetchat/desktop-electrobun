@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { inlineActivityImage, resolveActivityIcon } from "./activity-icons";
+import { inlineActivityImage } from "./activity-icons";
 
 const PNG =
 	"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const SVG = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>')}`;
-const fallback = resolveActivityIcon(undefined);
 
-describe("resolveActivityIcon", () => {
-	test("draws the inline images the gateway keeps, as they are", () => {
+describe("inlineActivityImage", () => {
+	test("gives the inline images the gateway keeps, as they are", () => {
 		for (const image of [
 			PNG,
 			SVG,
@@ -19,11 +18,11 @@ describe("resolveActivityIcon", () => {
 			// The gateway reads the type in any case.
 			"data:image/PNG;base64,iVBORw0KGgo=",
 		]) {
-			expect(resolveActivityIcon(image)).toBe(image);
+			expect(inlineActivityImage(image)).toBe(image);
 		}
 	});
 
-	test("draws a URL as the fallback, which loads nothing: a URL's host would learn the viewer's IP", () => {
+	test("gives nothing for a URL, whose host would learn the viewer's IP", () => {
 		for (const url of [
 			"https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/lol_icon.png",
 			"http://example.com/cover.jpg",
@@ -31,13 +30,13 @@ describe("resolveActivityIcon", () => {
 			"/attachments/0193a0b2-0000-7000-8000-000000000000",
 			"HTTPS://example.com/cover.jpg",
 		]) {
-			expect(resolveActivityIcon(url)).toBe(fallback);
+			expect(inlineActivityImage(url)).toBeUndefined();
 		}
-		expect(fallback.startsWith("data:image/svg+xml,")).toBe(true);
 	});
 
-	test("draws anything else that isn't one of those images as the fallback", () => {
+	test("gives nothing for anything else that isn't one of those images", () => {
 		for (const value of [
+			undefined,
 			"",
 			"data:text/html,<script>alert(1)</script>",
 			"data:image/bmp;base64,Qk0=",
@@ -48,15 +47,7 @@ describe("resolveActivityIcon", () => {
 			" data:image/png;base64,iVBORw0KGgo=",
 			"mp:external/abc",
 		]) {
-			expect(resolveActivityIcon(value)).toBe(fallback);
+			expect(inlineActivityImage(value)).toBeUndefined();
 		}
-	});
-});
-
-describe("inlineActivityImage", () => {
-	test("gives a small image only when it's inline, so that no badge shows for a URL", () => {
-		expect(inlineActivityImage(SVG)).toBe(SVG);
-		expect(inlineActivityImage("https://example.com/badge.png")).toBeUndefined();
-		expect(inlineActivityImage(undefined)).toBeUndefined();
 	});
 });

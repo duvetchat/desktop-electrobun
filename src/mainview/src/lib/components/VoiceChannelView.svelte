@@ -1021,7 +1021,7 @@
 								{t("call_room_empty")}
 							{:else}
 								<span class="truncate">{t("call_people_in_room", { count: voiceUsers.length })}</span>
-								<FaceStack faces={roomFaces.faces} more={roomFaces.more} size={18} ring="ring-duvet-card" />
+								<FaceStack faces={roomFaces.faces} more={roomFaces.more} size={18} />
 							{/if}
 						</span>
 					</div>
