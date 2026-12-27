@@ -34,9 +34,9 @@ describe("the emoji dataset", () => {
 	});
 });
 
-test("markdown.ts imports Shiki only as it makes the highlighter", () => {
+test("markdown.ts imports Shiki only for the first code there is to highlight", () => {
 	const markdown = source("markdown.ts");
-	expect(markdown).not.toMatch(/^import \{[^}]*\bcreateHighlighter\b[^}]*\} from "shiki";/m);
+	expect(markdown).not.toMatch(/^import (?!type )[^;]* from "shiki(\/[^"]*)?";/m);
 	expect(markdown).toContain('import("shiki")');
 });
 

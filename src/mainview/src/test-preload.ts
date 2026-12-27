@@ -40,6 +40,15 @@ Object.assign(globalThis, {
 });
 mock.module("$app/environment", () => ({ browser: false }));
 
+// A text with code in it would start the worker that highlights it, and load Shiki: that one can't start here, so its
+// code stays plain. A test of what the worker does gives the page one of its own. Any other is Bun's.
+globalThis.Worker = class extends Worker {
+	constructor(url: string | URL, options?: WorkerOptions) {
+		if (String(url).includes("code-highlight-worker")) throw new Error("a test starts no highlighting worker");
+		super(url, options);
+	}
+};
+
 const realFetch = globalThis.fetch;
 // Without --isolate, Bun runs every file in the global object of the first, where this file ran once: by the end of
 // the run, Bun.main names another file.
