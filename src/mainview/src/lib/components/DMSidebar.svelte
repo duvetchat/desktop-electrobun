@@ -126,7 +126,7 @@
 						e.dataTransfer!.setData("text/plain", tabDragData(conversationTab(conv, get(currentUser)?.id)));
 					}}
 				>
-					<Avatar size={32} status={shown?.status} mobileOnly={shown?.mobileOnly} ring="var(--duvet-sb-ring)">
+					<Avatar size={32} status={shown?.status} mobileOnly={shown?.mobileOnly}>
 						{#if other}
 							<UserAvatar src={getAvatarURL(other.user_id, other.user?.avatar)} name={convTitle(conv)} size={32} />
 						{:else}

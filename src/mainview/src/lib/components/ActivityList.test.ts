@@ -19,8 +19,20 @@ describe("ActivityList", () => {
 			],
 		});
 		const sources = found.filter((tag) => tag.name === "img").map((tag) => tag.attributes.src);
-		// The game's large image is the "?" in its place, and it has no badge.
-		expect(sources).toEqual([PNG, PNG, expect.stringMatching(/^data:image\/svg\+xml,/)]);
-		expect(sources.join(" ")).not.toContain("images.test");
+		// The game has no image, nor a badge.
+		expect(sources).toEqual([PNG, PNG]);
+	});
+
+	// #843: the tile was an image of its own, one gray in both themes.
+	test('draws a "?" on a tile of the theme\'s for an activity without an image', async () => {
+		const activities = [{ name: "A game", assets: { large_text: "In a match" } }];
+		const [tile, ...others] = (await tags(ActivityList, { activities })).filter((tag) =>
+			(tag.attributes.class ?? "").includes("size-[65px]"),
+		);
+		expect(tile!.attributes.class!.split(/\s+/)).toEqual(
+			expect.arrayContaining(["bg-duvet-sunk", "text-duvet-ink2", "rounded-md"]),
+		);
+		expect(tile!.attributes.title).toBe("In a match");
+		expect(others).toEqual([]);
 	});
 });

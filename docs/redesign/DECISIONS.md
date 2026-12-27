@@ -3,6 +3,29 @@
 Every call the redesign made without asking the founder, with the reason. The parity ledger
 (`PARITY.md`) points here for anything marked "see DECISIONS.md". Newest first.
 
+## Tooltips and presence marks (2026-12-24, #843)
+
+**Tooltips** are S-43's one tooltip, for each `data-tip` and each `title` (`lib/tips.ts` says when,
+`TooltipLayer.svelte` draws it). Where it goes past the map:
+
+- **In light it's light:** the card's white, the ink and the line's edge, where the map has a near-black
+  panel in both themes. Dark keeps the map's colours.
+- **An arrow** points at its control, also where a window's edge moves the tooltip off its centre. With
+  it, the tooltip sits 7 px away, 1 more than the map's.
+- **Moving on:** the next control shows its own at once, without the 520 ms of rest again. A control the
+  keyboard moves to shows its own at once too; focus handed back by a menu or a dialog that closes shows
+  none.
+- **What ends it:** besides a press and the window losing focus, a scroll, any key and its control
+  going. A press or an Escape still does what it does without a tooltip: it closes the popover or the
+  dialog under it.
+- **Long text wraps** at 320 px, where the map keeps one line: the titles it took over hold whole names
+  and descriptions.
+
+**Presence marks** have no ring of a colour. The map rings a dot, a typing bubble and a stack's faces in
+`--sb-ring` or `--pop-ring`, which is right on that surface alone: not on a row that's hovered, picked
+or over a banner, nor on the glass. The ring's width is a gap instead, cut out of the picture under it,
+and so are a dot's own marks (`ui/cut-outs.ts`).
+
 ## Settings' larger scale (2026-11-24)
 
 The Settings screens were too condensed at a mouse's distance, so the tests and the design map's

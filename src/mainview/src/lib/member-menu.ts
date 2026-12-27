@@ -43,6 +43,8 @@ export interface MemberMenuInput {
 	ties: Ties;
 	/** The user is in a call, places one, or one rings them: no other one starts (startConversationCall). */
 	busy: boolean;
+	/** They're in the voice the user is in, a voice room or a call, wherever the list is of. */
+	inMyVoice: boolean;
 	/** What the list does with a member: opens their profile beside them, mentions them in its chat's box, takes them out
 	 * of its group (for the group's owner), shares its encrypted conversation's history with them (Task 30). */
 	can: { profile: boolean; mention: boolean; removeFromGroup: boolean; shareHistory?: boolean };
@@ -64,6 +66,8 @@ export interface MemberMenuItems {
 	displayName: boolean;
 	/** Transfer ownership of the Space to them (canTransferSpace). */
 	transfer: boolean;
+	/** How loud they play for the user alone, and Mute for me (lib/voice-volume.ts). */
+	sound: boolean;
 	/** In a voice room of the Space, what the user may do to them there (voiceModerationOf). */
 	voice: VoiceModerationItems | null;
 	/** Kick and Ban, as today (moderationOf). */
@@ -125,13 +129,23 @@ export function canTransferSpace(
  * - in a Space, the roles the user may give or take (Manage Roles, a role below their highest, any for the owner: the
  *   API's checkRoleHierarchy), for a member whose member ID the list knows, Transfer ownership for its owner
  *   (canTransferSpace), and Kick and Ban, as the API allows them;
+ * - their volume and Mute for me, on anyone else in the user's voice (#696);
  * - Remove from group, for the group's owner, on anyone else;
  * - Share history, in an encrypted conversation's list, on anyone else who is a person;
  * - the user's display name, on their own row;
  * - Duvet staff's editor, for someone whose flags the list has;
  * - Verify security number, for whom canVerify says, while this device's encrypted conversations are ready.
  */
-export function memberMenuItems({ me, person, space, ties, busy, can, encrypted }: MemberMenuInput): MemberMenuItems {
+export function memberMenuItems({
+	me,
+	person,
+	space,
+	ties,
+	busy,
+	inMyVoice,
+	can,
+	encrypted,
+}: MemberMenuInput): MemberMenuItems {
 	const self = me?.id === person.id;
 	const other = !!me && !self;
 	// Someone else who is a person, not a bot.
@@ -153,6 +167,7 @@ export function memberMenuItems({ me, person, space, ties, busy, can, encrypted 
 			: [],
 		displayName: self,
 		transfer: canTransferSpace(me?.id, space, person),
+		sound: other && inMyVoice,
 		voice: other && me ? voiceModerationOf(me.id, person, space) : null,
 		moderation: other
 			? moderationOf(space, { id: person.id, member_id: person.memberId, username: person.name })

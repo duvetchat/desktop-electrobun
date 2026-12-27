@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadEmojiData } from "$lib/emoji";
 import { emojiUsed } from "$lib/recent-emoji";
-import type { GatewaySpace } from "$lib/types";
+import type { Favourite, GatewaySpace } from "$lib/types";
 import { tags, type Tag } from "./server-render";
 
 // The stores' module keeps the session token in a $state, which only Svelte's compiler knows: here it's the value itself.
 // The picker reads them for an emoji's menu (#753).
 Object.assign(globalThis, { $state: <T>(value: T) => value });
 const { default: EmojiPicker } = await import("./EmojiPicker.svelte");
+const { keepFavourites } = await import("$lib/favourites");
 
 const props = { onSelect: () => {} };
 const source = () => readFileSync(join(import.meta.dir, "EmojiPicker.svelte"), "utf8");
@@ -142,4 +143,61 @@ test("the current Space's emojis show under Recently used as the picker opens", 
 test("in a conversation, or a Space with no emojis, only Recently used shows", async () => {
 	await loadEmojiData();
 	expect(cellsOf(await tags(EmojiPicker, { ...props, groups }))).toEqual(["fire", ":wave:", "joy"]);
+});
+
+// #749: the user's favourites lead the picker, before Recently used, which shows under them as it opens, so nothing it
+// opened on before is lost. The tests below follow the uses above.
+const favourite = (kind: Favourite["kind"], target: string, second: number, name?: string): Favourite => ({
+	...{ kind, target, created_at: `2026-12-24T10:00:0${second}Z`, sticker: null },
+	emoji: name === undefined ? null : { ...emoji("s9", name), id: target },
+});
+const cells = (drawn: Tag[]) => drawn.filter((t) => t.attributes["data-emoji-pick"] !== undefined);
+
+test("the favourites are the first tab, shown as the picker opens, in the order they were added", async () => {
+	await loadEmojiData();
+	const wave = groups[0]!.items[0]!.id;
+	keepFavourites([favourite(0, "🎉", 1), favourite(1, wave, 2, "wave"), favourite(0, "👍", 3)]);
+	const drawn = await tags(EmojiPicker, { ...props, groups: [groups[0]!, { ...groups[1]!, current: true }] });
+	const tabs = drawn.filter((t) => t.attributes.role === "tab");
+	expect(tabs.slice(0, 3).map((t) => t.attributes["aria-label"])).toEqual(["Favorites", "Recently used", "Alpha"]);
+	expect(tabs.map((t) => t.attributes["aria-selected"] === "true")).toEqual(tabs.map((_, i) => i === 0));
+	expect(cells(drawn).map((t) => t.attributes["data-emoji-pick"])).toEqual([
+		...["🎉", `<:${wave}:>`, "👍"],
+		...["🔥", `<:${wave}:>`, "😂"],
+		`<:${groups[1]!.items[0]!.id}:>`,
+	]);
+	expect(cells(drawn).map((t) => t.attributes["aria-label"])).toContain(":wave:");
+});
+
+test("a favourite of a Space the user left, or deleted, is there to remove and takes no pick", async () => {
+	await loadEmojiData();
+	const [left, deleted] = ["01a15f8c-0000-7000-8000-00000000a001", "01a15f8c-0000-7000-8000-00000000a002"];
+	keepFavourites([favourite(1, left, 1, "blob"), favourite(1, deleted, 2), favourite(0, "👍", 3)]);
+	const drawn = await tags(EmojiPicker, { ...props, groups });
+	const [first, second, third] = cells(drawn);
+	for (const [cell, id, name] of [
+		[first, left, ":blob:"],
+		[second, deleted, ":emoji:"],
+	] as const) {
+		expect(cell?.attributes["data-emoji-pick"]).toBe(`<:${id}:>`);
+		expect(cell?.attributes["aria-disabled"]).toBe("true");
+		expect(cell?.attributes["aria-label"]).toBe(`You can't use ${name} any more`);
+		// Its picture as a message draws an emoji the app doesn't have, or its name once that's gone (lib/emoji-retry.ts).
+		const picture = drawn.find((t) => t.name === "img" && t.attributes.src?.endsWith(`/emojis/${id}`));
+		expect(picture?.attributes.alt).toBe(name);
+		expect(picture?.attributes.class).toContain("custom-emoji");
+	}
+	expect(third?.attributes["data-emoji-pick"]).toBe("👍");
+	expect(third?.attributes["aria-disabled"]).toBeUndefined();
+	// It takes no click: the button has nothing to run.
+	const gone = source().slice(source().indexOf("{#snippet goneCell"));
+	expect(gone.slice(0, gone.indexOf("{/snippet}"))).not.toContain("onclick");
+});
+
+test("no favourites, no tab: the picker opens on Recently used, as before", async () => {
+	await loadEmojiData();
+	keepFavourites([favourite(3, "ghost/wave", 1)]);
+	const drawn = await tags(EmojiPicker, { ...props, groups });
+	expect(drawn.filter((t) => t.attributes.role === "tab")[0]?.attributes["aria-label"]).toBe("Recently used");
+	expect(cellsOf(drawn)).toEqual(["fire", ":wave:", "joy"]);
 });

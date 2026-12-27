@@ -57,6 +57,7 @@
 	import { activityLine, shownActivities } from "$lib/activity";
 	import { confirmAction } from "$lib/stores/confirm.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import { presenceCut } from "$lib/components/ui/cut-outs";
 	import StatusDot from "$lib/components/StatusDot.svelte";
 	import StatusEmoji from "$lib/components/StatusEmoji.svelte";
 	import type { CustomStatus } from "$lib/custom-status";
@@ -450,9 +451,14 @@
 	status?: MemberOnSidebar["status"],
 )}
 	<div class="relative shrink-0">
-		<UserAvatar src={getAvatarURL(id, avatar)} {name} size={40} />
+		<UserAvatar
+			src={getAvatarURL(id, avatar)}
+			{name}
+			size={40}
+			cut={status && presenceCut(40, { right: 2, bottom: 2 })}
+		/>
 		{#if status}
-			<StatusDot {status} avatar={40} class="text-duvet-bg absolute -right-0.5 -bottom-0.5" />
+			<StatusDot {status} avatar={40} class="absolute -right-0.5 -bottom-0.5" />
 		{/if}
 	</div>
 	<div class="flex min-w-0 flex-1 flex-col leading-tight">
@@ -637,7 +643,6 @@
 														triggerClass={FRIEND_ROW_TRIGGER}
 														size="lg"
 														statusEmoji
-														statusClass="text-duvet-bg"
 													>
 														{#snippet subtitle()}
 															<span class="text-duvet-ink2 flex min-w-0 items-center gap-1 text-xs">

@@ -110,11 +110,14 @@ describe("the shell over the glass", () => {
 	});
 
 	// Folded, the column shows over the chat, where the page itself is behind it: the page blurs that.
-	// A solid color cut into the sidebar must be the ring's, which matches the glass; the tint itself is see-through.
-	test("nothing in the sidebar uses its tint as a solid cut-out", () => {
-		const lock = /<LockSimpleIcon\s+class="([^"]+)"/.exec(source("lib/components/ChannelsSidebar.svelte"))?.[1];
-		expect(lock).toContain("bg-duvet-sb-ring");
-		expect(lock).not.toContain("bg-duvet-sb-bg");
+	// A gap in the sidebar is cut out of what it's in, never painted: the glass shows through, and so does a row's hover
+	// or its pick (#843). The lock on a voice room one can't join has its place cut out of the speaker under it.
+	test("nothing in the sidebar paints its gaps", () => {
+		const rooms = source("lib/components/ChannelsSidebar.svelte");
+		const lock = /<LockSimpleIcon\s+class="([^"]+)"/.exec(rooms)?.[1];
+		expect(lock).toContain("text-duvet-danger");
+		expect(lock).not.toContain("bg-");
+		expect(rooms).toMatch(/<SpeakerSimpleHighIcon\s+class="[^"]*canJoin\s*\?\s*''\s*:\s*'\[mask:radial-gradient\(/);
 	});
 });
 

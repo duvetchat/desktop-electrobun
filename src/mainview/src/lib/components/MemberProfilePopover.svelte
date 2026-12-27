@@ -47,6 +47,7 @@
 	import { t } from "$lib/i18n";
 	import VerifiedMark from "$lib/components/e2e/VerifiedMark.svelte";
 	import UserAvatar from "$lib/components/UserAvatar.svelte";
+	import { presenceCut } from "$lib/components/ui/cut-outs";
 	import ActivityList from "$lib/components/ActivityList.svelte";
 	import ProfileBio from "$lib/components/ProfileBio.svelte";
 	import CustomStatus from "$lib/components/CustomStatus.svelte";
@@ -438,7 +439,12 @@
 							<div
 								class="border-duvet-pop-ring bg-duvet-pop-ring absolute -top-[55px] left-[21px] rounded-full border-[5px] transition-opacity duration-150 in-peer-hover/banner:opacity-0 motion-reduce:transition-none {dim}"
 							>
-								<UserAvatar src={member.avatar_url} name={member.username} size={100} />
+								<UserAvatar
+									src={member.avatar_url}
+									name={member.username}
+									size={100}
+									cut={presenceCut(100, { right: -4, bottom: 7 }, member.mobile_only)}
+								/>
 								{#if own}
 									<button
 										class="absolute right-1 -bottom-[7px] rounded-full"
@@ -447,21 +453,16 @@
 										aria-expanded={picking}
 										onclick={() => (picking = !picking)}
 									>
-										<StatusDot
-											status={member.status}
-											mobileOnly={member.mobile_only}
-											avatar={100}
-											class="text-duvet-pop-ring"
-										/>
+										<StatusDot status={member.status} mobileOnly={member.mobile_only} avatar={100} />
 									</button>
 								{:else}
-									<!-- Coloured as every status dot (statusDotClass, lib/status.ts), ringed in the card's colour as the
-									     avatar is (#773). -->
+									<!-- Coloured as every status dot (statusDotClass, lib/status.ts); the gap round it, cut out of the
+									     avatar, is the card's colour, as the ring round the avatar is (#773). -->
 									<StatusDot
 										status={member.status}
 										mobileOnly={member.mobile_only}
 										avatar={100}
-										class="text-duvet-pop-ring absolute right-1 -bottom-[7px]"
+										class="absolute right-1 -bottom-[7px]"
 									/>
 								{/if}
 							</div>
@@ -526,7 +527,7 @@
 													disabled={saving}
 													onclick={() => pick(choice.status)}
 												>
-													<StatusDot status={userStatusToString(choice.status)} alone="pick" class="text-duvet-pill" />
+													<StatusDot status={userStatusToString(choice.status)} alone="pick" />
 												</button>
 											{/snippet}
 										</Tooltip>

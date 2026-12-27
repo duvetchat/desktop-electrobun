@@ -152,9 +152,10 @@ export function menuItemClass(danger = false): string {
 
 /**
  * A presence dot's size by the size of the avatar it sits on, for every avatar the app draws one on (#773): its width,
- * its ring included, and the ring, a border inside that width in the colour of what's behind the avatar. Every dot on
- * an avatar (Avatar, StatusDot) takes its classes from here, so avatars of one size have the same dot wherever they
- * are. Written out whole, as Tailwind only makes the classes it finds in the source.
+ * its ring included, and the ring, a border inside that width that is only a gap: it has no colour, and the avatar is
+ * cut out under it (presenceCut: cut-outs.ts, #843). Every dot on an avatar (Avatar, StatusDot) takes its classes from
+ * here, so avatars of one size have the same dot wherever they are. Written out whole, as Tailwind only makes the
+ * classes it finds in the source.
  */
 export const PRESENCE_DOTS = {
 	// The Now section's online friends: 12 px, 8 of them colour.
@@ -176,10 +177,29 @@ export const PRESENCE_DOTS = {
 /** The size of an avatar the app draws a presence dot on. */
 export type PresenceAvatar = keyof typeof PRESENCE_DOTS;
 
+/** What those classes give each dot, in px: its width, its ring included, and that ring's. The cuts go by them, out of
+ * the avatar under the dot and out of the dot (cut-outs.ts). */
+export const PRESENCE_SIZES = {
+	26: { width: 12, ring: 2 },
+	32: { width: 14, ring: 2 },
+	35: { width: 14, ring: 2 },
+	36: { width: 16, ring: 2 },
+	40: { width: 13, ring: 2 },
+	80: { width: 27, ring: 4 },
+	100: { width: 34, ring: 4 },
+} as const satisfies Record<PresenceAvatar, { width: number; ring: number }>;
+
 /** A presence dot with no avatar under it, so with no ring, beside a status's name: in a line (a DM's header), 8 px;
  * in the status menu, centred on the status's name and the line under it, 14 px, the members list's dot's width; in a
  * profile's status pill (#818), 27 px, the design's. */
 export const PRESENCE_DOTS_ALONE = { line: "w-2", menu: "w-3.5", pick: "w-[27px]" } as const;
+
+/** What those classes give each dot alone, in px, as PRESENCE_SIZES has it for one on an avatar: no ring. */
+export const PRESENCE_SIZES_ALONE = {
+	line: { width: 8, ring: 0 },
+	menu: { width: 14, ring: 0 },
+	pick: { width: 27, ring: 0 },
+} as const satisfies Record<keyof typeof PRESENCE_DOTS_ALONE, { width: number; ring: number }>;
 
 /** Offline's dot is hollow (#773): a ring of the second ink inside the dot's own ring, round a hole of what's behind it,
  * a quarter of the dot's colour across (rounded), by the avatar the dot sits on as PRESENCE_DOTS sizes it. */

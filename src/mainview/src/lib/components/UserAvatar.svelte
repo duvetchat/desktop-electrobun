@@ -7,6 +7,7 @@
 		size = 40,
 		mouthOpen = 0,
 		eyeOffset = { x: 0, y: 0 },
+		cut = undefined,
 		class: className = "",
 		oncontextmenu = undefined,
 	}: {
@@ -15,6 +16,8 @@
 		size?: string | number;
 		mouthOpen?: number;
 		eyeOffset?: { x: number; y: number };
+		/** What's cut out of the picture, a clip-path (ui/cut-outs.ts): the place of the dot or the face on it. */
+		cut?: string;
 		class?: string;
 		oncontextmenu?: (e: MouseEvent) => void;
 	} = $props();
@@ -56,7 +59,7 @@
 <div
 	style="width: {typeof size === 'number' ? size + 'px' : size}; height: {typeof size === 'number'
 		? size + 'px'
-		: size}; border-radius: 50%; overflow: hidden; position: relative;"
+		: size}; border-radius: 50%; overflow: hidden; position: relative;{cut ? ` clip-path: ${cut};` : ''}"
 	class="motion-reduce:[&_[data-facehash-face]]:transition-none! motion-reduce:[&_[data-facehash-face]>div]:transform-none! motion-reduce:[&_[data-facehash-face]>div]:transition-none! {className}"
 	{oncontextmenu}
 >

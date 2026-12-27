@@ -1717,11 +1717,7 @@
 				: 'hover:bg-duvet-sb-hover'}"
 			onclick={() => (activeSection = "account")}
 		>
-			<Avatar
-				src={$currentUser ? getAvatarURL($currentUser.id, $currentUser.avatar) : null}
-				size={40}
-				ring="var(--duvet-sb-ring)"
-			/>
+			<Avatar src={$currentUser ? getAvatarURL($currentUser.id, $currentUser.avatar) : null} size={40} />
 			<span class="min-w-0 flex-1">
 				<span class="block truncate text-[14.5px] font-semibold">
 					{$currentUser?.alias ?? $currentUser?.username ?? ""}

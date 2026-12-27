@@ -38,6 +38,11 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 		"That room doesn't exist, or you're not a member of its Space",
 	],
 	["no access to this room", "You don't have access to this room"],
+	["you have 200 favourite emojis already, remove one first", "You have 200 favorite emojis already, remove one first"],
+	[
+		"you have 100 favourite stickers already, remove one first",
+		"You have 100 favorite stickers already, remove one first",
+	],
 	["you don't have permission to manage this space", "You don't have permission to manage this Space"],
 	["you don't have permission to manage space emojis", "You don't have permission to manage Space emojis"],
 	[
@@ -45,6 +50,9 @@ const IN_APP_WORDS: [api: string, app: string][] = [
 		"You don't have permission to create invite links for this Space",
 	],
 	["you don't have permission to pin messages in this room", "You don't have permission to pin messages in this room"],
+	// A forward's original (#375), deleted, or in a room the user lost: they're told the same.
+	["forwarded message not found", "Message not found"],
+	["you don't have permission to view the forwarded message", "Message not found"],
 	["you don't have permission to manage roles", "You don't have permission to manage roles"],
 	["user not found", "That person wasn't found"],
 	["you are already friends with this user", "You're already friends with this person"],

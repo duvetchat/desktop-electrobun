@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { UserActivity } from "$lib/stores.svelte";
-	import { inlineActivityImage, resolveActivityIcon } from "$lib/activity-icons";
+	import { inlineActivityImage } from "$lib/activity-icons";
 	import { formatPlaybackTime, isSpotify, shownActivities, spotifySearchUrl } from "$lib/activity";
 	import { t } from "$lib/i18n";
 	import ElapsedTime from "./ElapsedTime.svelte";
@@ -65,16 +65,22 @@
 					</div>
 				</section>
 			{:else}
+				{@const large = inlineActivityImage(activity.assets?.large_image)}
 				{@const small = inlineActivityImage(activity.assets?.small_image)}
 				<!-- Only inline images: one by URL would have its host learn the viewer's IP (lib/activity-icons.ts) -->
 				<section class="{BOX} gap-2.5">
 					<div class="relative shrink-0">
-						<img
-							src={resolveActivityIcon(activity.assets?.large_image)}
-							alt=""
-							title={activity.assets?.large_text ?? ""}
-							class="size-[65px] rounded-md"
-						/>
+						{#if large}
+							<img src={large} alt="" title={activity.assets?.large_text ?? ""} class="size-[65px] rounded-md" />
+						{:else}
+							<!-- Without one, a "?" on the tile Spotify's mark has. -->
+							<div
+								class="bg-duvet-sunk text-duvet-ink2 grid size-[65px] place-items-center rounded-md text-4xl font-medium"
+								title={activity.assets?.large_text ?? ""}
+							>
+								<span aria-hidden="true">?</span>
+							</div>
+						{/if}
 						{#if small}
 							<img
 								src={small}

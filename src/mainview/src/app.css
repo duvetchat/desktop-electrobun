@@ -218,8 +218,9 @@
 	--duvet-sb-edge: rgba(21, 23, 43, 0.07);
 
 	--duvet-pop-ring: #ffffff;
-	--duvet-tip-bg: #15172b;
-	--duvet-tip-dim: rgba(255, 255, 255, 0.55);
+	--duvet-tip-bg: #ffffff;
+	--duvet-tip-ink: #15172b;
+	--duvet-tip-dim: #5e6380;
 	--duvet-mark: rgba(255, 210, 60, 0.5);
 	--duvet-scroll-thumb: rgba(21, 23, 43, 0.18);
 	--duvet-code-bg: #eef2ff;

@@ -19,6 +19,8 @@ import {
 	PRESENCE_DOTS_ALONE,
 	PRESENCE_HOLLOW,
 	PRESENCE_HOLLOW_ALONE,
+	PRESENCE_SIZES,
+	PRESENCE_SIZES_ALONE,
 	type PresenceAvatar,
 	SCRIM,
 	segmentIndex,
@@ -253,6 +255,15 @@ describe("the sums", () => {
 			menu: [14, NaN],
 			pick: [27, NaN],
 		});
+		// The same in px, which the cuts go by (cut-outs.ts): what's cut out of an avatar is the size of the dot over it.
+		const said = (sizes: Record<string, { width: number; ring: number }>) =>
+			Object.fromEntries(Object.entries(sizes).map(([place, { width, ring }]) => [place, [width, ring || NaN]]));
+		expect(said(PRESENCE_SIZES)).toEqual(
+			Object.fromEntries(Object.entries(PRESENCE_DOTS).map(([avatar, dot]) => [avatar, drawn(dot)])),
+		);
+		expect(said(PRESENCE_SIZES_ALONE)).toEqual(
+			Object.fromEntries(Object.entries(PRESENCE_DOTS_ALONE).map(([place, dot]) => [place, drawn(dot)])),
+		);
 	});
 
 	// #773: offline's dot is hollow, its ring of the second ink a quarter of the dot's colour across, rounded: 2 px round

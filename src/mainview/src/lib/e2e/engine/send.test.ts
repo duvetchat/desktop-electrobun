@@ -8,6 +8,8 @@ import {
 	commitByHand,
 	firstDevice,
 	rejection,
+	refusingStore,
+	memoryStore,
 	restarted,
 	sameGroup,
 	testDevice,
@@ -18,7 +20,9 @@ import {
 	watchedHost,
 	type TestDevice,
 } from "../testing/engines";
+import { pendingRows } from "./content";
 import { mentionsIn } from "./send";
+import { PENDING_SENDS, type EngineStore } from "./store";
 
 // What a device sends to a conversation (PLAN-E2E-CLIENTES.md, «Enviar», and «Qué se manda», its message rows): a
 // message encrypted by the core, sent with its nonce and bound to the ID the API gives it; one without an answer sent
@@ -40,7 +44,7 @@ interface Seen {
  * Ana's and Bo's first devices, in a DM whose group Ana made (Ana's on `aHost`, hearing what `aHears` lets through), and
  * every request the fake saw.
  */
-async function dm(given: { aHost?: CoreHost; aHears?: (event: GatewayEvent) => boolean } = {}) {
+async function dm(given: { aHost?: CoreHost; aStore?: EngineStore; aHears?: (event: GatewayEvent) => boolean } = {}) {
 	const fake = new FakeApi();
 	const [ana, bo] = [fake.addUser(), fake.addUser()];
 	const seen: Seen[] = [];
@@ -55,7 +59,7 @@ async function dm(given: { aHost?: CoreHost; aHears?: (event: GatewayEvent) => b
 		);
 	});
 	const conversation = fake.addConversation({ type: "dm", members: [ana, bo] });
-	const a = await firstDevice(fake, ana, { host: given.aHost, hears: given.aHears });
+	const a = await firstDevice(fake, ana, { host: given.aHost, store: given.aStore, hears: given.aHears });
 	const b = await firstDevice(fake, bo);
 	await a.engine.openConversation(conversation);
 	await sameGroup([a, b], conversation);
@@ -888,6 +892,140 @@ describe.skipIf(!coreLibrary)("a device's messages", () => {
 			expect(ids).toHaveLength(2);
 			await until(async () => (await textOn(b, conversation, ids[1]!)) !== null);
 			expect(await Promise.all(ids.map((id) => textOn(b, conversation, id)))).toEqual(["one", "two"]);
+		},
+		SLOW,
+	);
+});
+
+// A forward's (#375): its dialog says it wasn't sent, so nothing but the person's Try again sends it, where the
+// conversation's own failed messages go with what comes next there.
+describe("a message that goes only when it's asked for", () => {
+	/** Ana's DM, where one that goes only when asked waits, its request cut, then one of the conversation's own. */
+	async function twoWait(given: Parameters<typeof dm>[0] = {}) {
+		const made = await dm(given);
+		const { fake, a, conversation } = made;
+		const path = { method: "POST", path: messagesPath(conversation) };
+		const asked = {
+			conversation_id: conversation,
+			nonce: crypto.randomUUID(),
+			text: "asked",
+			only_asked: true as const,
+		};
+		const own = { conversation_id: conversation, nonce: crypto.randomUUID(), text: "own" };
+		for (const message of [asked, own]) {
+			fake.cutRequest(path);
+			await rejection(a.engine.sendMessage(message));
+		}
+		return { ...made, path, asked, own };
+	}
+	const rowsOf = async (device: TestDevice, conversation: string) =>
+		(await pendingRows(device.host, conversation)).map((row) => row.text);
+	/** The conversation's texts as Bo's device reads them, once it holds them all. */
+	async function bosTexts(b: TestDevice, conversation: string) {
+		const ids = await queued(b, conversation);
+		await until(async () => (await Promise.all(ids.map((id) => textOn(b, conversation, id)))).every((text) => text));
+		return Promise.all(ids.map((id) => textOn(b, conversation, id)));
+	}
+
+	test(
+		"stays while a READY, another message and the pause's end send the rest, and the conversation doesn't list it",
+		async () => {
+			const { fake, a, b, conversation, path, asked, own } = await twoWait();
+			expect(await nonces(a, conversation)).toEqual([own.nonce]);
+			a.connect(a.registered.at(-1)!);
+			await turnEnded(a);
+			expect(await bosTexts(b, conversation)).toEqual(["own"]);
+			expect(await rowsOf(a, conversation)).toEqual(["asked"]);
+			await a.engine.sendMessage({ conversation_id: conversation, nonce: crypto.randomUUID(), text: "next" });
+			// Paused as it's asked for, it isn't sent once the pause ends, as one of the conversation's own is.
+			for (const message of [asked, { ...own, nonce: crypto.randomUUID(), text: "paused" }]) {
+				fake.refuse(path, 503);
+				await rejection(a.engine.sendMessage(message));
+			}
+			a.clock.advance(60_000);
+			await turnEnded(a);
+			expect(await bosTexts(b, conversation)).toEqual(["own", "next", "paused"]);
+			expect(await rowsOf(a, conversation)).toEqual(["asked"]);
+			// Asked for, it goes.
+			expect(await a.engine.sendMessage(asked)).not.toBeNull();
+			expect(await bosTexts(b, conversation)).toEqual(["own", "next", "paused", "asked"]);
+			expect(await rowsOf(a, conversation)).toEqual([]);
+		},
+		SLOW,
+	);
+
+	test(
+		"stays also as the rest is made again, once the group moved",
+		async () => {
+			const { fake, a, b, conversation, asked, path } = await twoWait();
+			// Another after the conversation's own, which is made again with it.
+			const after = { ...asked, nonce: crypto.randomUUID(), text: "asked after" };
+			fake.cutRequest(path);
+			await rejection(a.engine.sendMessage(after));
+			await sixEpochs(a, b, conversation);
+			await a.engine.sendMessage({ conversation_id: conversation, nonce: crypto.randomUUID(), text: "next" });
+			expect(await rowsOf(a, conversation)).toEqual(["asked", "asked after"]);
+			const made = (await pendingRows(a.host, conversation)).map((row) => row.nonce);
+			expect([made[0] === asked.nonce, made[1] === after.nonce]).toEqual([true, false]);
+			for (const message of [after, asked]) expect(await a.engine.sendMessage(message)).not.toBeNull();
+			const bo = await restarted(fake, b);
+			expect(await bosTexts(bo, conversation)).toEqual(["own", "next", "asked after", "asked"]);
+		},
+		SLOW,
+	);
+
+	test(
+		"stays also where the record keeps nothing, its storage full",
+		async () => {
+			const { a, b, conversation, own } = await twoWait({ aStore: refusingStore(memoryStore(), PENDING_SENDS) });
+			expect(await nonces(a, conversation)).toEqual([own.nonce]);
+			await a.engine.sendMessage(own);
+			expect(await bosTexts(b, conversation)).toEqual(["own"]);
+			expect(await rowsOf(a, conversation)).toEqual(["asked"]);
+		},
+		SLOW,
+	);
+
+	test(
+		"is let go of at the next start, and one the API had taken stays",
+		async () => {
+			const { fake, a, b, conversation, path, asked, own } = await twoWait({
+				aHears: (event) => event.type !== "DM_MESSAGE_CREATE",
+			});
+			await a.engine.sendMessage(own);
+			// Its answer lost, the app closes before anything says it went.
+			fake.loseAnswer(path);
+			await rejection(a.engine.sendMessage({ ...asked, nonce: crypto.randomUUID(), text: "taken" }));
+			const again = await restarted(fake, a);
+			await turnEnded(again);
+			expect(await rowsOf(again, conversation)).toEqual([]);
+			expect(await bosTexts(b, conversation)).toEqual(["own", "taken"]);
+			for (const id of await queued(b, conversation)) expect(await textOn(again, conversation, id)).not.toBeNull();
+			// Whoever still has it to ask for (another tab's dialog, on the web) sends it as a new one.
+			expect(await again.engine.sendMessage(asked)).not.toBeNull();
+			expect((await bosTexts(b, conversation)).at(-1)).toBe("asked");
+		},
+		SLOW,
+	);
+
+	test(
+		"stays at the next start while its queue can't be read, as the API may have taken it",
+		async () => {
+			const { fake, a, conversation } = await dm({ aHears: (event) => event.type !== "DM_MESSAGE_CREATE" });
+			fake.loseAnswer({ method: "POST", path: messagesPath(conversation) });
+			const taken = { conversation_id: conversation, nonce: crypto.randomUUID(), text: "taken" };
+			await rejection(a.engine.sendMessage({ ...taken, only_asked: true }));
+			const queue = { method: "GET", path: `/api/users/@me/conversations/${conversation}/mls/queue` };
+			fake.refuse(queue, 500, { error: "internal server error" }, {}, Infinity);
+			const again = await restarted(fake, a);
+			await turnEnded(again);
+			expect(await rowsOf(again, conversation)).toEqual(["taken"]);
+			// The next READY reads it: this device keeps the text of the one that went.
+			queue.path = "/answered";
+			again.connect(again.registered.at(-1)!);
+			await turnEnded(again);
+			expect(await rowsOf(again, conversation)).toEqual([]);
+			for (const id of await queued(again, conversation)) expect(await textOn(again, conversation, id)).toBe("taken");
 		},
 		SLOW,
 	);

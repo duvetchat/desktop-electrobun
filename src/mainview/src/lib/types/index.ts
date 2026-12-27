@@ -143,6 +143,16 @@ export interface CallNotice {
 	ended_at: string;
 }
 
+/** The message a forward was copied from (ForwardOrigin in the API): IDs alone, which stay once it's gone. A forward of a
+ * forward names the first one. */
+export interface ForwardOrigin {
+	message_id: string;
+	room_id: string;
+	space_id: string;
+	/** Who wrote it, a person or a webhook; left out once their account is gone. */
+	author_id?: string;
+}
+
 export const MessageFlag = {
 	/**
 	 * A bot's response to an interaction, or a follow-up, that only the user who used it sees. It isn't one of
@@ -391,6 +401,8 @@ export interface GatewayMessage {
 	interaction_metadata?: InteractionMetadata;
 	/** A call notice's call, in a conversation's thread; no other message has one. */
 	call?: CallNotice;
+	/** On a forward, the message it's a copy of. MESSAGE_UPDATE leaves it out. */
+	forwarded_from?: ForwardOrigin;
 }
 
 export interface Message {
@@ -431,6 +443,8 @@ export interface Message {
 	interaction_metadata?: InteractionMetadata;
 	/** A call notice's call; no other message has one. */
 	call?: CallNotice;
+	/** On a forward, the message it's a copy of (#375). */
+	forwarded_from?: ForwardOrigin;
 	/** A conversation's encrypted message this device doesn't hold, past what its engine applied: it shows as waiting for
 	 * it (WaitingMessage). */
 	waiting?: boolean;
@@ -695,6 +709,25 @@ export interface SpaceSticker {
 	created_at: string;
 	updated_at: string;
 }
+
+/** What a favourite is: 0 a Unicode emoji, 1 a custom emoji, 2 a Space's sticker, 3 a default sticker. */
+export type FavouriteKind = 0 | 1 | 2 | 3;
+
+/** One of the user's favourite emojis and stickers (GET /api/users/@me/favourites), in the order they added them. */
+export interface Favourite {
+	kind: FavouriteKind;
+	/** The emoji itself, a custom emoji's or a Space's sticker's own ID (not its attachment's), or a default sticker's
+	 * <pack>/<sticker>. */
+	target: string;
+	created_at: string;
+	/** A custom emoji as it is now: null once it's deleted, and for the other kinds. */
+	emoji: SpaceEmoji | null;
+	/** A Space's sticker as it is now: null once it's deleted, and for the other kinds. */
+	sticker: SpaceSticker | null;
+}
+
+/** FAVOURITE_REMOVE: the user removed a favourite, from any of their devices. */
+export type FavouriteRemoveEvent = Pick<Favourite, "kind" | "target">;
 
 /** One format's file of a default sticker, for a light and a dark background: its path on the API, with its ?v=. */
 export interface DefaultStickerThemeFiles {
@@ -1288,6 +1321,8 @@ export type GatewayEventPayload =
 	| { type: "USER_UPDATE"; data: UserUpdateEvent }
 	| { type: "USER_STATUS_UPDATE"; data: GatewayUserStatusUpdate }
 	| { type: "NOTIFICATION_SETTINGS_UPDATE"; data: NotificationSettingsUpdateEvent }
+	| { type: "FAVOURITE_ADD"; data: Favourite }
+	| { type: "FAVOURITE_REMOVE"; data: FavouriteRemoveEvent }
 	| { type: "USER_ACTIVITY_UPDATE"; data: UserActivityUpdateEvent }
 	| { type: "VOICE_STATE_UPDATE"; data: VoiceStateUpdateEvent }
 	| { type: "VOICE_SESSION_REPLACED"; data: VoiceSessionReplacedEvent }
@@ -1581,6 +1616,7 @@ export function gatewayMessageToMessage(msg: GatewayMessage, spaces: GatewaySpac
 		components: msg.components ?? null,
 		interaction_metadata: msg.interaction_metadata,
 		call: msg.call,
+		forwarded_from: msg.forwarded_from,
 	};
 }
 

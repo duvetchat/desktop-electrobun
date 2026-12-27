@@ -103,7 +103,7 @@ type Opened<T> = { value: T } | "unread" | "no_key";
 const statusOf = (error: unknown) => (error instanceof FetchError ? error.response?.status : undefined);
 
 /** The segment that holds a day the API kept another one out of (409, `current`): undefined for any other answer. */
-function holding(error: unknown): string | undefined {
+export function holding(error: unknown): string | undefined {
 	if (!(error instanceof FetchError) || error.response?.status !== 409) return undefined;
 	const current: unknown = error.response.data?.current;
 	return typeof current === "string" ? current : undefined;

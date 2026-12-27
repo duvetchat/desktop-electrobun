@@ -16,6 +16,8 @@
 // <name>.desktop with English's (config.app.description, line 1996) before either hook; this adds each other language's
 // Comment[<lang>] to it, and nix/package.nix's entry takes them from there.
 //
+// macOS, each bundle too: the Liquid Glass icon the preBuild hook compiled (#373, scripts/app-icon.ts).
+//
 // macOS, postBuild alone: the app's bundled Bun is signed ad hoc (signBunAdHoc, #618).
 //
 // Electrobun runs this with its own Bun, from the project root, for every target; it does nothing on Windows.
@@ -24,6 +26,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import { tIn, type BunMessageKey } from "../src/bun/i18n";
 import { SHIPPED, type Locale } from "../src/mainview/src/lib/i18n/locale";
+import { addIcon } from "./app-icon";
 
 /** Each key of the Info.plist's that macOS shows in its permission prompts, and its message. */
 export const USAGE_MESSAGES = {
@@ -166,12 +169,14 @@ if (import.meta.main) {
 	if (os === "macos") {
 		const app = bundleOf(process.env);
 		localizeBundle(app, SHIPPED);
+		const icon = addIcon(app);
 		// A malformed Info.plist would make an app macOS won't open: the build stops here instead.
 		if (process.platform === "darwin") {
 			const lint = spawnSync("plutil", ["-lint", join(app, "Contents", "Info.plist")], { stdio: "inherit" });
 			if (lint.status !== 0) process.exit(lint.status ?? 1);
 		}
 		console.log(`[languages] ${app}: ${SHIPPED.join(", ")}`);
+		console.log(`[icon] ${app}: ${icon ? "AppIcon.icon's" : "icon.iconset's alone"}`);
 		// The self-extracting bundle of postWrap runs no Bun.
 		const bun = process.platform === "darwin" && !process.env.ELECTROBUN_WRAPPER_BUNDLE_PATH && signBunAdHoc(app);
 		if (bun) console.log(`[signature] ${bun}: ad hoc`);

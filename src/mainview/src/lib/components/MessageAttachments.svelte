@@ -18,6 +18,7 @@
 	import { getHostURL } from "$lib/common/common";
 	import { stickerOf } from "$lib/context-menus";
 	import { openLink } from "$lib/external-links";
+	import { favouriteKey, favourites, stickerFavourite } from "$lib/favourites";
 	import { t } from "$lib/i18n";
 	import { spaceStickers } from "$lib/stores.svelte";
 	import type { MessageLink } from "$lib/urls";
@@ -41,8 +42,8 @@
 	// file can be told from a click on its message. A spoiler file (lib/spoilers) is blurred under a cover
 	// until a click reveals it, for as long as this view shows the message, and its name shows without the
 	// prefix. A conversation's file (its `sealed`) is drawn by SealedFile alone, from what this device decrypted of it.
-	// A right-click on a picture or a sticker offers View first (data-menu-lead, the default menu's), a sticker its name
-	// and Space, and a file its Open and Copy link (#445).
+	// A right-click on a picture or a sticker offers View first (data-menu-lead, the default menu's), a sticker its name,
+	// its place among the favourites (#749) and its Space, and a file its Open and Copy link (#445).
 	let {
 		message,
 		channelName,
@@ -161,6 +162,7 @@
 	{:else if message.sticker_attachment_id}
 		{@const stickerId = message.sticker_attachment_id}
 		{@const sticker = stickerOf(stickerId, $spaceStickers)}
+		{@const favourite = stickerFavourite(sticker?.id, stickerId, $favourites)}
 		{#if failedSticker === stickerId}
 			<div
 				class="border-duvet-line rounded-card flex size-[136px] flex-col items-center justify-center gap-1 border border-dashed"
@@ -175,6 +177,7 @@
 				data-menu-lead="view"
 				data-menu-sticker={sticker?.name}
 				data-menu-space={sticker?.spaceId}
+				data-menu-favourite={favourite ? favouriteKey(favourite) : undefined}
 				onclick={() => onPreview(`${attachmentHost}/attachments/${stickerId}`)}
 			>
 				<img

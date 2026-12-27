@@ -4,7 +4,6 @@
 // skipped. Each engine task adds its cases here, on the core the desktop carries (native/core).
 import { afterAll, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { base64Bytes } from "$lib/activity-thumbnail";
 import api, { sessionApi } from "$lib/api/api";
 import type { DirectMessage } from "$lib/api/conversations";
 import { logIn } from "$lib/api/auth";
@@ -16,6 +15,7 @@ import { deviceName } from "../client";
 import { E2EEngine, systemClock } from "../engine/engine";
 import { openSealed, sealedSize, shownFile, type ShownFile } from "../engine/files";
 import type { EngineEvent } from "../events";
+import { backUpByHand } from "./backup-by-hand";
 import { memoryStore } from "./engines";
 import { listedTo } from "./listed";
 import { BunCoreHost } from "./host-bun";
@@ -506,9 +506,9 @@ describe.skipIf(!live)("live, against the API's stack", () => {
 	}, 180_000);
 
 	// The encrypted backup (PLAN-E2E-CLIENTES.md, Task 32): what Carol sent before it, a device Dave recovers can't read
-	// from its queue, so it comes from the backup. The API dates messages by its own clock, so no day of theirs has ended
-	// for an engine to back up: Dave's first device seals today's by hand, as its engine seals a day, and the new device's
-	// engine restores it, through the real API and storage.
+	// from its queue, so it comes from the backup. The API dates messages by its own clock, so their day goes on yet and an
+	// engine leaves it, but when a UTC midnight passes meanwhile, whose copy there is taken in: Dave's first device seals
+	// it by hand, as its engine seals a day, and the new device's engine restores it, through the real API and storage.
 	test("a recovered device restores what the first one backed up", async () => {
 		const pair = carolAndDave;
 		if (!pair) throw new Error("the case before left no conversation");
@@ -521,12 +521,7 @@ describe.skipIf(!live)("live, against the API's stack", () => {
 		await eventually(async () => (await d.engine.messages(dm, [before.id]))[0]?.text === text);
 		const day = new Date(before.sent_at!).toISOString().slice(0, 10);
 		const { ids: deleted } = await d.routes.deletedMessages(dm);
-		const built = await d.host.handle<{ data: string; complete: boolean; version: number }>({
-			...{ cmd: "backup_segment", conversation_id: dm, day, deleted },
-		});
-		await d.routes.putSegment(dm, day, new Blob([base64Bytes(built.data)]), null);
-		const { complete, version } = built;
-		await d.host.handle({ cmd: "backup_uploaded", conversation_id: dm, day, complete, version });
+		await backUpByHand(d.host, d.routes, dm, day, deleted);
 		expect((await d.routes.segments({ conversation_id: dm })).map((segment) => segment.day)).toContain(day);
 
 		const fresh = await deviceOf(dave);

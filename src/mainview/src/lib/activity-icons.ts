@@ -1,5 +1,3 @@
-const FALLBACK_SVG = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#555"/><text x="12" y="17" text-anchor="middle" font-size="14" fill="#999" font-family="sans-serif">?</text></svg>`)}`;
-
 // The image types the gateway keeps an activity's image in (activityImageTypes in duvet-gateway).
 const ACTIVITY_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]);
 
@@ -13,9 +11,4 @@ const ACTIVITY_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "i
 export function inlineActivityImage(value: string | undefined): string | undefined {
 	const mediaType = value?.startsWith("data:") ? /^data:([^;,]*)[;,]/.exec(value)?.[1] : undefined;
 	return mediaType !== undefined && ACTIVITY_IMAGE_TYPES.has(mediaType.toLowerCase()) ? value : undefined;
-}
-
-/** The image to draw for an activity's large image: its own when it's inline (inlineActivityImage), a "?" otherwise. */
-export function resolveActivityIcon(value: string | undefined): string {
-	return inlineActivityImage(value) ?? FALLBACK_SVG;
 }

@@ -52,7 +52,6 @@ describe("the palette", () => {
 			"--duvet-on-alive",
 			"--duvet-on-call-red",
 			"--duvet-azure",
-			"--duvet-tip-ink",
 			"--duvet-sb-filter",
 			"--duvet-media-ink",
 			"--duvet-media-scrim",

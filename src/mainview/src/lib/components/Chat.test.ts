@@ -182,7 +182,9 @@ describe("an edit whose save waits", () => {
 		expect(chat).toContain("bind:editingMessageId={() => editing, (id) => void editMessage(id)}");
 		expect(chat).toContain("if (!msg || !editMessage(msg.id)) return false;");
 		expect(chat).toContain("if (editMessage(null)) editMessageIndex = null;");
-		expect(chat).toContain("else if (message.author_id === $currentUser?.id) editMessage(message.id);");
+		expect(chat).toContain(
+			"else if (message.author_id === $currentUser?.id && !message.forwarded_from) editMessage(message.id);",
+		);
 		expect(chat).toMatch(/function cancelEdit\(\): boolean \{\s*return editMessage\(null\);\s*\}/);
 		expect([...chat.matchAll(/(?<!let )editingMessageId = /g)]).toHaveLength(3);
 		expect(chat).toContain("if (editing !== null && cancelEdit()) await tick();");
@@ -206,4 +208,11 @@ describe("the reply bar", () => {
 		expect(chat).toContain("const replyNames = $derived(mentionMapOf(members));");
 		expect(chat).not.toContain('{replyTo.content ?? ""}');
 	});
+});
+
+// #375: the API refuses the edit of a forward. The row's own Edit is MessageList.test.ts's.
+test("Up in the empty box and Ctrl+Shift+Up go past a forward of the user's", () => {
+	const own = source("Chat.svelte").match(/function getOwnMessages\(\) \{[\s\S]*?\n\t\}\n/)?.[0] ?? "";
+	expect(own).toContain("!m.forwarded_from &&");
+	expect(source("Chat.svelte")).toContain("const msg = getOwnMessages()[index];");
 });

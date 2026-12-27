@@ -169,6 +169,7 @@ const KNOWN: Record<string, MessageKey> = {
 	"message not found": "error_message_not_found",
 	"cannot edit someone else's message": "error_edit_not_yours",
 	"referenced message not found": "error_reply_target_not_found",
+	"forwarded message not found": "error_message_not_found",
 	"this message is still being sent with this nonce: try again": "error_message_still_sending",
 	"the message sent with this nonce has been deleted": "error_message_sent_then_deleted",
 	"a value is longer than its field allows": "error_value_too_long",
@@ -184,6 +185,8 @@ const KNOWN: Record<string, MessageKey> = {
 	"search for some text or with a filter": "error_search_empty",
 	"the search took too long, narrow it down": "error_search_timeout",
 	"there are 250 pinned messages here already, unpin one first": "error_pin_limit",
+	"you have 200 favourite emojis already, remove one first": "error_favourite_emoji_limit",
+	"you have 100 favourite stickers already, remove one first": "error_favourite_sticker_limit",
 	"a pin or call notice can't be pinned": "error_notice_not_pinnable",
 	"a pin or call notice can't be edited": "error_notice_not_editable",
 
@@ -264,6 +267,8 @@ const UPLOAD_CAUSES: Record<string, MessageKey> = {
  * and the message that says the whole sentence in the app's words. */
 const PERMISSIONS: Record<string, MessageKey> = {
 	"view this room": "error_no_permission_view_room",
+	// A forward's original, whose room the user lost: gone, as far as they can tell.
+	"view the forwarded message": "error_message_not_found",
 	"send messages in this room": "error_no_permission_send",
 	"pin messages in this room": "error_no_permission_pin",
 	"delete this message": "error_no_permission_delete_message",

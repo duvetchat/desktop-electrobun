@@ -26,6 +26,7 @@ Duvet is a monorepo with three services:
 ```
 desktop/
 ├── electrobun.config.ts          # Electrobun app config (icons, build, copy rules)
+├── AppIcon.icon/                 # macOS's Liquid Glass icon (Icon Composer)
 ├── icon.iconset/                 # macOS iconset + Windows .ico
 ├── src/
 │   ├── bun/
@@ -80,7 +81,8 @@ desktop/
 - On macOS, Xcode 26 or later (its command line tools and the macOS 26 SDK): every build compiles the app's own
   libraries in `native/macos` with `scripts/build-native.ts`, the sidebar's Liquid Glass (`liquid_glass.mm`) and the
   traffic lights' place in the title line (`window_buttons.mm`). The app it builds still runs on macOS 14 and 15,
-  with the older blur there.
+  with the older blur there. It compiles the app's Liquid Glass icon too (`AppIcon.icon`, with Xcode's
+  `actool`), which takes macOS 26 as well: on macOS 15 `actool` mostly crashes, and the app gets the iconset's icon alone.
 
 ### Install
 
@@ -187,5 +189,6 @@ Real-time WebSocket server + WebRTC SFU for voice.
 ## Notes
 
 - Scripts are now fully Bun-native (`bun --cwd ...`) and no longer depend on `.sh` wrappers.
+- `AppIcon.icon/` is the macOS icon, an Icon Composer document of the logo's layers: Liquid Glass on macOS 26, in light, dark and tinted, and the flat version Xcode makes of it on older ones. `scripts/app-icon.ts` compiles it and puts it in the app; a build that can't compile it has the iconset's icon.
 - The `icon.iconset/` folder contains all macOS icon sizes + a `.ico` for Windows (Linux uses its 256 px PNG). Every icon is drawn from Duvet's logo, `src/mainview/src/lib/assets/icon.svg` (the same file as `mobile/assets/logo/app-icon-colored.svg`): the macOS sizes on Apple's icon grid (the rounded square at 824 of 1024, with the template's shadow), the `.ico`, `lib/assets/icon.png`, the favicon and the Windows toast icon (`src/bun/notification-icon.png`) edge to edge.
 - The app uses `@sveltejs/adapter-static` to pre-render pages as static HTML that Electrobun loads via `views://` protocol. In HMR mode, it loads directly from the Vite dev server instead.
