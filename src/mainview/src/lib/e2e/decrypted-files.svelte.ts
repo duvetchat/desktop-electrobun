@@ -63,7 +63,8 @@ interface Entry {
 	bytes: number;
 	/** The views that show it and asked for it by themselves; a click's ask holds its place whatever they do. */
 	asking: number;
-	clicked: boolean;
+	/** The clicks that wait for it, a preview's opening among them. */
+	clicks: number;
 }
 
 export class DecryptedFiles {
@@ -140,7 +141,7 @@ export class DecryptedFiles {
 		if (had && auto) had.asking++;
 		if (had?.work) {
 			if (!auto) {
-				had.clicked = true;
+				had.clicks++;
 				this.#first(had);
 			}
 			return had.work;
@@ -159,7 +160,7 @@ export class DecryptedFiles {
 			...{ state: { status: "loading", progress: 0 }, messages: new Set([...(had?.messages ?? []), message]) },
 			...{ used: ++this.#clock, work: null, begin: null, cancel: null },
 			bytes: Math.min(sealedSize(file.size), this.#inFlight),
-			...{ asking: (had?.asking ?? 0) + (had || !auto ? 0 : 1), clicked: !auto },
+			...{ asking: (had?.asking ?? 0) + (had || !auto ? 0 : 1), clicks: auto ? 0 : 1 },
 		};
 		this.#files.set(place, entry);
 		this.#changed();
@@ -211,7 +212,7 @@ export class DecryptedFiles {
 		const entry = this.#files.get(place);
 		if (!entry) return;
 		entry.asking = Math.max(0, entry.asking - 1);
-		if (entry.asking > 0 || entry.clicked || !entry.cancel) return;
+		if (entry.asking > 0 || entry.clicks > 0 || !entry.cancel) return;
 		this.#files.delete(place);
 		entry.cancel();
 		this.#changed();
@@ -219,12 +220,17 @@ export class DecryptedFiles {
 
 	/**
 	 * A file only a preview wanted goes as the preview closes (#695): its URL revoked and its bytes let go of, or, still on
-	 * its way, not kept once it's here. One that failed stays as it is, which its card says.
+	 * its way, not kept once it's here. One that failed stays as it is, which its card says, and so does one that another
+	 * click still waits for, its Download's.
 	 */
 	drop(file: Openable) {
 		const place = placeOf(file);
 		const entry = this.#files.get(place);
 		if (!entry || entry.state.status === "failed") return;
+		if (entry.work && entry.clicks > 1) {
+			entry.clicks--;
+			return;
+		}
 		this.#release(entry);
 		this.#files.delete(place);
 		entry.cancel?.();

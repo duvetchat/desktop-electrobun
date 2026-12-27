@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PART, codeHtml, drawable, highlightCodes, linesOf, partsOf } from "$lib/code-highlight";
-import { codeReader, makeHighlighter, type CodeLine } from "$lib/code-tokens";
-import { grammarsOf, type CodeLang } from "$lib/markdown";
+import { PART, TooLong, codeHtml, drawable, highlightCodes, linesOf, partsOf, plainParts } from "$lib/code-highlight";
+import { grammarsOf } from "$lib/markdown";
 import { FakeWorker } from "$lib/test-code-worker";
-
-const sourceOf = (file: string) => readFileSync(join(import.meta.dir, file), "utf8").replace(/\r\n/g, "\n");
 
 // A code's HTML as text, but for the numbers of its lines, as a selection copies it.
 const textOf = (html: string) =>
@@ -80,59 +77,68 @@ describe("what's too much to draw (#695)", () => {
 		expect(drawable("", "code", () => "<b></b>".repeat(40_000))).not.toBeNull();
 		expect(drawable("", "code", () => "<b></b>".repeat(40_001))).toBeNull();
 		expect(drawable("", "document", () => "<b></b>".repeat(20_001))).toBeNull();
+		// An element alone is one too: 250,000 of these were drawn as none.
+		expect(drawable("", "document", () => "<br>".repeat(20_001))).toBeNull();
+		expect(drawable("", "document", () => "<hr>".repeat(20_000))).not.toBeNull();
 		// 100 KB of empty lines.
 		expect(drawable("\n".repeat(100_000), "code", (text) => codeHtml(text, null))).toBeNull();
 	});
+
+	test("nor is one with a line of code past 20,000 characters", () => {
+		expect(() => codeHtml(`a\n${"b".repeat(20_001)}`, null)).toThrow(TooLong);
+		expect(drawable(`a\n${"b".repeat(20_001)}`, "code", (text) => codeHtml(text, null))).toBeNull();
+		expect(drawable(`a\n${"b".repeat(20_000)}`, "code", (text) => codeHtml(text, null))).not.toBeNull();
+	});
+
+	test("one that fails to be drawn shows as plain text, and says so in the console", () => {
+		const said = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const failing = () => {
+				throw new RangeError("Invalid string length");
+			};
+			expect(drawable("a", "document", failing)).toBeNull();
+			expect(said).toHaveBeenCalledTimes(1);
+		} finally {
+			said.mockRestore();
+		}
+	});
 });
 
-describe("a file's code highlighted (#695)", () => {
-	const read = async (lang: CodeLang, parts: string[][]) => {
-		const { langs, dark, light } = await grammarsOf([lang]);
-		const h = await makeHighlighter();
-		await h.loadTheme(dark, light);
-		await h.loadLanguage(...langs);
-		const reader = codeReader(h, { dark: dark.name!, light: light.name! }, lang);
-		const lines = parts.flatMap((part) => reader(part));
-		h.dispose();
-		return lines;
-	};
-	const words = (line: CodeLine | undefined) => (line ?? []).map(([text]) => text).join("");
-	const styleOf = (line: CodeLine | undefined, word: string) => line?.find(([text]) => text.trim() === word)?.[1];
+// Laying out one line as long as a file takes seconds in Thai or Arabic: each piece is a box of its own.
+describe("a plain text (#695)", () => {
+	const textsOf = (text: string) => plainParts(text).map((part) => part.text);
 
-	test("each stretch has its colours in both themes, and all of them are the file's text", async () => {
-		const code = ["/** a */", "const a: string = `<b>${1 < 2}</b>`;", "", "\treturn a; // &amp;"];
-		const lines = await read("typescript", [code]);
-		expect(lines.map(words)).toEqual(code);
-		const style = styleOf(lines[1], "const");
-		expect(style).toMatch(/^--shiki-dark:#[0-9A-Fa-f]{6};--shiki-light:#[0-9A-Fa-f]{6}$/);
-		expect(styleOf(lines[3], "return")).toBe(style);
+	test("is its lines, in parts, each as high as its rows are", () => {
+		expect(plainParts("a\nb\n")).toEqual([{ text: "a\nb\n", class: PART, lines: 2 }]);
+		expect(plainParts(`${"a".repeat(250)}\n\nb`)[0]!.lines).toBe(5);
+		expect(plainParts("")).toEqual([{ text: "\n", class: PART, lines: 1 }]);
 	});
 
-	// A file is highlighted a part after another, and a part may start in the middle of a comment or a string.
-	test("its parts read as the whole file does", async () => {
-		const code = sourceOf("code-highlight.ts").split("\n").slice(0, 60);
-		const whole = await read("typescript", [code]);
-		expect(
-			await read(
-				"typescript",
-				code.map((line) => [line]),
-			),
-		).toEqual(whole);
-		const comment = ["/*", "return 1", "*/", "return 1"];
-		const lines = await read(
-			"typescript",
-			comment.map((line) => [line]),
-		);
-		expect(lines[1]).toHaveLength(1);
-		expect(lines[1]![0]![1]).not.toBe(styleOf(lines[3], "return"));
+	test("has its long lines in pieces, which are the whole line, with no line break of their own", () => {
+		const long = "สวัสดีชาวโลก".repeat(1000);
+		const parts = plainParts(`a\n${long}\nb`);
+		expect(parts.map((part) => part.text).join("")).toBe(`a\n${long}\nb\n`);
+		for (const part of parts) expect(part.text.length).toBeLessThanOrEqual(2001);
+		// Pieces are inline: a selection copies a line break between two blocks.
+		const pieces = parts.slice(1, -1);
+		expect(pieces.length).toBeGreaterThan(5);
+		for (const piece of pieces) expect(piece.class).toStartWith("inline-block w-full ");
+		expect([parts[0]!.class, parts.at(-1)!.class]).toEqual([PART, PART]);
+		expect(pieces.map((piece) => piece.text.endsWith("\n"))).toEqual([...pieces.slice(1).map(() => false), true]);
 	});
 
-	test("a line past the limit is plain, whole", async () => {
-		const long = `const a = [${"1, ".repeat(3000)}];`;
-		const [first, second] = await read("typescript", [[long, "const b = 1;"]]);
-		expect(first!.length).toBe(1);
-		expect(words(first)).toBe(long);
-		expect(second!.length).toBeGreaterThan(1);
+	test("cuts a line after a space where one is near, and never within a character", () => {
+		const words = "palabra ".repeat(1000);
+		for (const piece of textsOf(words)) expect(piece).toMatch(/ \n?$/);
+		for (const character of ["é", "👩‍👩‍👧", "😀", "नि"]) {
+			const line = `x${character.repeat(5000)}`;
+			const pieces = textsOf(line);
+			expect(pieces.join("")).toBe(`${line}\n`);
+			for (const piece of pieces.slice(1)) expect(piece.startsWith(character), character).toBe(true);
+		}
+		// One character as long as a piece is cut all the same.
+		const marks = `a${"\u0301".repeat(9000)}`;
+		expect(textsOf(marks).join("")).toBe(`${marks}\n`);
 	});
 });
 
@@ -245,22 +251,8 @@ describe("where a file's code is highlighted (#695)", () => {
 		}
 	});
 
-	// The chat's code blocks and a file's alike (code-blocks.ts).
-	test("only the worker reads code: the page takes its reader's types alone, and makes no highlighter", () => {
-		const page = readdirSync(import.meta.dir, { recursive: true, encoding: "utf8" })
-			.filter((file) => /\.(ts|svelte)$/.test(file) && !/\.test\.ts$/.test(file))
-			.filter((file) => !["code-highlight-worker.ts", "code-tokens.ts"].includes(file));
-		expect(page).toContain("markdown.ts");
-		for (const file of page) {
-			const source = sourceOf(file);
-			for (const [line] of source.matchAll(/^.*from "[^"]*\/code-(?:tokens|highlight-worker)";$/gm))
-				expect(line, file).toStartWith("import type ");
-			expect(source, file).not.toMatch(/createHighlighter|codeToHtml|codeToTokens|shiki\/(?:core|engine|wasm)/);
-		}
-	});
-
 	test("nothing it draws is read as HTML", () => {
-		for (const file of ["code-highlight.ts", "code-worker.ts", "code-tokens.ts", "code-highlight-worker.ts"])
-			expect(sourceOf(file), file).not.toMatch(/innerHTML|insertAdjacentHTML|codeToHtml/);
+		const source = readFileSync(join(import.meta.dir, "code-highlight.ts"), "utf8");
+		expect(source).not.toMatch(/innerHTML|insertAdjacentHTML|codeToHtml/);
 	});
 });

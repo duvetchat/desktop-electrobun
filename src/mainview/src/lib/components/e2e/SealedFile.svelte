@@ -287,6 +287,7 @@
 				<IconButton
 					label={t("e2e_file_save_named", { name: file.name })}
 					title={t("e2e_file_save")}
+					disabled={opened?.status === "loading"}
 					onclick={ready ? save : fetchFile}
 				>
 					<DownloadIcon size={16} />

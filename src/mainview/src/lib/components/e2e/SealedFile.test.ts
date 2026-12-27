@@ -123,8 +123,12 @@ test("a text file's card asks for the app's preview, and still saves it", () => 
 	expect(sealed).toContain(
 		"textFileRequest.set({ sealed: file, messageId, name: file.name, contentType: att.content_type })",
 	);
-	expect(sealed).toContain("onclick={ready ? save : fetchFile}");
+	// Off while its bytes are on their way, as a file's own card: each press saved it once they were here.
+	expect(sealed).toMatch(
+		/title=\{t\("e2e_file_save"\)\}\s*disabled=\{opened\?\.status === "loading"\}\s*onclick=\{ready \? save : fetchFile\}/,
+	);
 	const preview = source("../TextFilePreview.svelte");
+	expect(preview).toContain("disabled={saving === sealed}");
 	expect(preview).toContain("await decryptedFiles.open(shown.sealed, shown.messageId)");
 	expect(preview).toContain('if (here.status === "ready") return readTextPreview(here.blob);');
 	expect(preview).toContain("if (brought) decryptedFiles.drop(brought);");

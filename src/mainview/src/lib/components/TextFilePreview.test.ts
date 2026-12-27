@@ -31,6 +31,8 @@ test("draws the file by its kind, with one toggle for Markdown, and as plain tex
 	]);
 	expect(source).toContain('{#if text && kind?.kind !== "text" && html === null}');
 	expect(en.media_text_preview_long).toBe("This file is too long to format, so it's shown as plain text.");
+	// A plain text's long lines are cut in pieces, which code-highlight.test.ts reads.
+	expect(source).toContain("{#each plainParts(text) as part}");
 	// What it writes as HTML is its two renderers' alone.
 	expect(source.match(/\{@html [^}]*\}/g)).toEqual(["{@html html}", "{@html html}"]);
 });

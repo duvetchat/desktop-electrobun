@@ -7,7 +7,7 @@
 	import Sheet from "$lib/components/ui/Sheet.svelte";
 	import { iconButtonClass } from "$lib/components/ui/recipes";
 	import { textKindOf } from "$lib/attachment-preview";
-	import { PART, codeHtml, drawable, highlightCodes, linesOf, partsOf } from "$lib/code-highlight";
+	import { codeHtml, drawable, highlightCodes, plainParts } from "$lib/code-highlight";
 	import { decryptedFiles, saveFile, type Openable } from "$lib/e2e/decrypted-files.svelte";
 	import { FileError, type FileFailure } from "$lib/e2e/engine/files";
 	import { t, type MessageKey } from "$lib/i18n";
@@ -51,7 +51,8 @@
 
 	const kind = $derived(file ? textKindOf(file.contentType, file.name) : null);
 	const asDocument = $derived(kind?.kind === "markdown" && view === "document");
-	// Its HTML, but for plain text, and for one so long that drawing it would hold up the page, which shows as it is.
+	// Its HTML, but for plain text, and for one so long, whole or in a line, that drawing it would hold up the page, which
+	// shows as it is.
 	function htmlOf(text: string): string | null {
 		if (!text || !kind || kind.kind === "text") return null;
 		const { lang } = kind;
@@ -141,10 +142,14 @@
 		return clear;
 	});
 
+	// The conversation's file that Download was pressed for, until it's saved: once, however long it takes to come.
+	let saving = $state.raw<Openable | null>(null);
 	// Saved as bytes, as its card does; one whose download failed is asked for again.
 	async function save(sealed: Openable, messageId: string, name: string) {
+		saving = sealed;
 		const here = await decryptedFiles.open(sealed, messageId);
 		if (here.status === "ready") saveFile(here.blob, name);
+		if (saving === sealed) saving = null;
 	}
 
 	// How much of the file shows, in the size's words of the language of the moment: 1 MB.
@@ -199,6 +204,7 @@
 				<IconButton
 					label={t("e2e_file_save_named", { name })}
 					title={t("e2e_file_save")}
+					disabled={saving === sealed}
 					onclick={() => void save(sealed, messageId, name)}
 				>
 					<Download size={16} />
@@ -246,9 +252,9 @@
 			>
 				{#if html === null}
 					<pre
-						class="px-3 py-2 font-mono text-[0.82em] wrap-anywhere whitespace-pre-wrap">{#each partsOf(linesOf(text)) as part}<span
-								class={PART}
-								style="--lines:{part.length}">{part.join("\n") + "\n"}</span
+						class="px-3 py-2 font-mono text-[0.82em] wrap-anywhere whitespace-pre-wrap">{#each plainParts(text) as part}<span
+								class={part.class}
+								style="--lines:{part.lines}">{part.text}</span
 							>{/each}</pre>
 				{:else if asDocument}
 					{@html html}

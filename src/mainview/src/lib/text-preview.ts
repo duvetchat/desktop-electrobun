@@ -1,4 +1,4 @@
-import api, { FetchError } from "$lib/api/api";
+import api, { FetchError, requestLimits } from "$lib/api/api";
 import { getHostURL } from "$lib/common/common";
 import type { Openable } from "$lib/e2e/decrypted-files.svelte";
 
@@ -44,9 +44,39 @@ export async function readTextPreview(
 ): Promise<TextPreview> {
 	const { bytes, truncated } =
 		typeof file === "string"
-			? await firstBytes(await fetchFile(file, signal), limit)
+			? await whileItComes(signal, async (stop, came) => firstBytes(await fetchFile(file, stop, came), limit, came))
 			: { bytes: new Uint8Array(await file.slice(0, limit).arrayBuffer()), truncated: file.size > limit };
 	return { ...decodeText(bytes, truncated), truncated };
+}
+
+// A read given up once nothing of it came for as long as any request of the app waits (requestLimits), or once `signal`
+// stops it: it's handed the signal that does either, and what it says each time something came.
+async function whileItComes<T>(
+	signal: AbortSignal | undefined,
+	read: (stop: AbortSignal, came: () => void) => Promise<T>,
+): Promise<T> {
+	const own = new AbortController();
+	const stop = () => own.abort(signal?.reason);
+	let silent = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const came = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			silent = true;
+			own.abort();
+		}, requestLimits.answerMs);
+	};
+	came();
+	if (signal?.aborted) stop();
+	else signal?.addEventListener("abort", stop);
+	try {
+		return await read(own.signal, came);
+	} catch (err) {
+		throw silent ? new TextPreviewError("failed", "nothing more of the file came") : err;
+	} finally {
+		clearTimeout(timer);
+		signal?.removeEventListener("abort", stop);
+	}
 }
 
 const refused = (status: number) =>
@@ -55,18 +85,19 @@ const refused = (status: number) =>
 		`HTTP ${status}`,
 	);
 
-async function fetchFile(url: string, signal?: AbortSignal): Promise<Response> {
+async function fetchFile(url: string, signal: AbortSignal, came: () => void): Promise<Response> {
 	// Ask the API to stream the file itself (?stream=1, as the audio players do) instead of following its redirect to
 	// the storage host, whose answer a fetch may not read without CORS.
 	const streamed = url.includes("?") ? `${url}&stream=1` : `${url}?stream=1`;
 	const asked: RequestInit = { cache: "no-store", credentials: "include", signal };
 	try {
 		const res = await fetch(streamed, asked);
+		came();
 		if (!res.ok) throw refused(res.status);
 		return res;
 	} catch (err) {
 		// A file the stream doesn't take is read as its own route gives it; one whose link or file is gone is the same there.
-		if (signal?.aborted || (err instanceof TextPreviewError && err.reason !== "failed")) throw err;
+		if (signal.aborted || (err instanceof TextPreviewError && err.reason !== "failed")) throw err;
 		const res = await fetch(url, asked);
 		if (!res.ok) throw err;
 		return res;
@@ -77,6 +108,7 @@ async function fetchFile(url: string, signal?: AbortSignal): Promise<Response> {
 async function firstBytes(
 	res: Response,
 	limit: number,
+	came: () => void,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; truncated: boolean }> {
 	const reader = res.body?.getReader();
 	if (!reader) return { bytes: new Uint8Array(0), truncated: false };
@@ -84,6 +116,7 @@ async function firstBytes(
 	let size = 0;
 	while (size <= limit) {
 		const { done, value } = await reader.read();
+		came();
 		if (done) break;
 		pieces.push(value);
 		size += value.length;

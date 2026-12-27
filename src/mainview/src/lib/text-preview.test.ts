@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { requestLimits } from "$lib/api/api";
 import { decodeText, readTextPreview, signedAgain, TEXT_PREVIEW_LIMIT, TextPreviewError } from "$lib/text-preview";
 
 let fetched: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
@@ -110,6 +111,54 @@ test("hands the request the signal that stops it, and asks nothing more once it 
 	const reason = await failureOf(readTextPreview("https://api.test/file", 10, closing.signal));
 	expect(reason).toMatchObject({ name: "AbortError" });
 	expect(fetched.mock.calls).toHaveLength(1);
+});
+
+// The dialog said "Loading…" for as long as a storage that had gone quiet kept its connection.
+test("gives up a file nothing more comes of, before its answer or in the middle of it", async () => {
+	const { answerMs } = requestLimits;
+	requestLimits.answerMs = 40;
+	// A request that ends only as its signal does, as fetch's body does.
+	const quiet = (signal: AbortSignal | null | undefined, start: string[]) =>
+		new ReadableStream<Uint8Array>({
+			start(controller) {
+				for (const piece of start) controller.enqueue(new TextEncoder().encode(piece));
+				signal?.addEventListener("abort", () => controller.error(signal.reason));
+			},
+		});
+	try {
+		fetched.mockImplementation(
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a fetch that never answers
+			((_url: string, init: RequestInit) =>
+				new Promise((_, reject) =>
+					init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+				)) as unknown as typeof fetch,
+		);
+		expect(await failureOf(readTextPreview("https://api.test/file"))).toBe("failed");
+		// Its own route isn't asked then: it would be as quiet.
+		expect(fetched.mock.calls).toHaveLength(1);
+		fetched.mockImplementation(
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a fetch that stops halfway
+			(async (_url: string, init: RequestInit) =>
+				new Response(quiet(init.signal, ["half"]))) as unknown as typeof fetch,
+		);
+		expect(await failureOf(readTextPreview("https://api.test/file"))).toBe("failed");
+		// One that comes slowly is waited for.
+		fetched.mockImplementation(
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a fetch that comes in pieces
+			(async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						async pull(controller) {
+							await Bun.sleep(20);
+							controller.enqueue(new Uint8Array(1).fill(0x61));
+						},
+					}),
+				)) as unknown as typeof fetch,
+		);
+		expect(await readTextPreview("https://api.test/file", 5)).toMatchObject({ text: "aaaaa", truncated: true });
+	} finally {
+		requestLimits.answerMs = answerMs;
+	}
 });
 
 test("reads a conversation's file from the bytes this device decrypted, with no request", async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { TooLong } from "$lib/code-highlight";
 import { renderDocument } from "$lib/markdown-document";
 
 // A Markdown file as its preview draws it (#695). What it may write as HTML, whatever the file, is in markdown.test.ts.
@@ -100,6 +101,15 @@ describe("a Markdown document's text", () => {
 		);
 	});
 
+	test("code in a line keeps its spaces, but for the one at each end that sets a ` apart", () => {
+		const code = (text: string) => /<code[^>]*>([^]*)<\/code>/.exec(renderDocument(text))?.[1];
+		expect(code("`` `a` ``")).toBe("`a`");
+		expect(code("`  a  `")).toBe(" a ");
+		expect(code("` a`")).toBe(" a");
+		expect(code("`   `")).toBe("   ");
+		expect(code("` `")).toBe(" ");
+	});
+
 	test("links: with a text, by a name, in angles or bare", () => {
 		expect(renderDocument('[a *b*](https://a.example/x_(y) "title")')).toBe(
 			`<p>${LINK("https://a.example/x_(y)", "a <em>b</em>")}</p>`,
@@ -115,6 +125,23 @@ describe("a Markdown document's text", () => {
 			`<p>${LINK("https://a.example/?q=1&amp;r=2", "a")}</p>`,
 		);
 		expect(renderDocument("[write](mailto:a@b.example)")).toBe(`<p>${LINK("mailto:a@b.example", "write")}</p>`);
+		// A name's title comes after a space, whatever is in it.
+		expect(renderDocument(`[a]\n\n[a]: https://a.example/(b) "c${String.fromCharCode(0x2028)}d"`)).toBe(
+			`<p>${LINK("https://a.example/(b)", "a")}</p>`,
+		);
+	});
+
+	test("a link's tooltip is the address it opens, as a browser reads it", () => {
+		for (const [address, opened] of [
+			// A browser leaves a tab out: this one read as duvet.chat's.
+			["https://duvet.chat\t.evil.example/", "https://duvet.chat.evil.example/"],
+			["https://a.example\\\\@b.example/", "https://a.example/@b.example/"],
+			['https://a.example/"b', "https://a.example/%22b"],
+			['mailto:a@b.example?subject="c"|d', "mailto:a@b.example?subject=%22c%22%7Cd"],
+		] as const)
+			expect(renderDocument(`[x](<${address}>)`), address).toBe(`<p>${LINK(opened, "x")}</p>`);
+		// Not one a browser opens.
+		expect(renderDocument("[x](https://)")).toBe('<p><span title="https://">x</span></p>');
 	});
 
 	test("a link to anything but http(s) or mailto is its text, which says where it went", () => {
@@ -177,45 +204,87 @@ describe("a Markdown document's text", () => {
 	});
 });
 
-// A file written to be slow: each of these had a rule read a text again from each of its marks, or would have.
-test("takes as long as any file of its size, whatever the file", () => {
-	const SIZE = 200_000;
-	for (const seed of [
-		"[",
-		"![",
+// A file written to be slow: a rule that reads a text again from each of its places, or that writes an address again at
+// each of its uses, takes 64 times as long when the file is eight times as long. Each is a start, something that
+// repeats and an end, as a rule that ends well only fails for what comes after what repeats.
+describe("takes as long as any file of its size, whatever the file", () => {
+	const LINE_SEPARATOR = String.fromCharCode(0x2028);
+	const starts = [
+		"",
+		"`",
+		"` ",
+		"```",
+		"[a]: ",
 		"[a](",
 		"[a](<",
-		"[a][",
 		"[a]: b\n[a]",
-		"*a_",
-		"**a ",
-		"*a **b ",
-		"`a``",
-		"~~a",
 		"<https://",
-		"xhttps://",
-		"https://)",
-		"https://a.example/(",
-		"> ",
+		"https://a.example/",
 		"- ",
-		"-\n",
-		"|",
-		"|-",
-		"a|b\n-|-\n",
-		"\\",
-		"&amp;",
-		"#",
-		"# #",
-		"\t",
-		" ",
-		"```\n",
-		"---\n",
-		"a\n",
-	]) {
-		const text = seed.repeat(SIZE / seed.length);
-		const started = performance.now();
-		renderDocument(text);
-		// 200 ms at most here; "xhttps://" took 2.7 seconds while each was read on to the text's end.
-		expect(performance.now() - started, JSON.stringify(seed)).toBeLessThan(1500);
+	];
+	const more = ["> ", "|", "a|b\n-|-\n", "# ", "    ", "**", "\\"];
+	const runs = [
+		...["[", "![", "[a](", "[a](<", "[a][", "[a]: b\n[a]", "*a_", "**a ", "*a **b ", "`a``", "~~a", "<https://"],
+		...["xhttps://", "https://)", "https://a.example/(", "> ", "- ", "-\n", "|", "|-", "a|b\n-|-\n", "\\", "&amp;"],
+		...["#", "# #", "\t", " ", "```\n", "---\n", "a\n", "a", "(", ")", "`", "~", "_", "=", "-", "]", ".", '"', "'"],
+	];
+	const ends = ["", "a", "`", " `", ")", "|", "\n", '"', LINE_SEPARATOR];
+
+	const time = (text: string, enough: number) => {
+		let ms = Infinity;
+		// The fastest of a few tries: whatever else runs only adds time.
+		for (let i = 0; i < 4 && ms > enough; i++) {
+			const from = performance.now();
+			renderDocument(text, Infinity);
+			ms = Math.min(ms, performance.now() - from);
+		}
+		return ms;
+	};
+	const slow = (start: string, run: string, end: string) => {
+		const text = (length: number) => start + run.repeat(Math.ceil(length / run.length)) + end;
+		const short = time(text(6_000), 10);
+		const long = short > 10 ? time(text(48_000), 100) : 0;
+		return long > 100 && long > 24 * short ? `${long} ms: ${JSON.stringify([start, run, end])}` : null;
+	};
+
+	for (const run of runs) {
+		test(
+			JSON.stringify(run),
+			() => {
+				const found: string[] = [];
+				const around = [
+					...starts.flatMap((start) => ends.map((end) => ({ start, end }))),
+					...more.map((start) => ({ start, end: "a" })),
+				];
+				for (const { start, end } of around) {
+					const it = found.length < 2 ? slow(start, run, end) : null;
+					if (it) found.push(it);
+				}
+				expect(found).toEqual([]);
+			},
+			60_000,
+		);
 	}
-}, 20_000);
+
+	test("one address used many times is written as many as the file's length allows, then its uses are text", () => {
+		const address = `https://a.example/${"a".repeat(27_000)}`;
+		const html = renderDocument(`[a]: ${address}\n\n${"[a]\n\n".repeat(9_000)}`);
+		expect(html.match(/<a /g)!.length).toBe(3);
+		expect(html.match(/\[a\]/g)!.length).toBe(8_997);
+		expect(html.length).toBeLessThan(300_000);
+		// One of any other length is a link at each use.
+		const uses = renderDocument(`[a]: https://a.example/\n\n${"[a] ".repeat(2_000)}`);
+		expect(uses.match(/<a /g)!.length).toBe(2_000);
+	});
+});
+
+// Laying out one box of text as long as a file can take seconds in some scripts, wherever the text is.
+test("a block of text longer than the page can lay out isn't drawn", () => {
+	const long = "ก".repeat(10_001);
+	for (const text of [long, `# ${long}`, `- ${long}`, `> ${long}`, `|a|\n|-|\n|${long}|`, `\`\`\`\n${long}\n\`\`\``])
+		expect(() => renderDocument(text), text.slice(0, 12)).toThrow(TooLong);
+	// Lines with nothing between them are one paragraph, however short each is.
+	expect(() => renderDocument("ก ก\n".repeat(3_000))).toThrow(TooLong);
+	expect(renderDocument("ก ก\n\n".repeat(4_000)).match(/<p>/g)!.length).toBe(4_000);
+	expect(renderDocument(long.slice(1))).toBe(`<p>${long.slice(1)}</p>`);
+});

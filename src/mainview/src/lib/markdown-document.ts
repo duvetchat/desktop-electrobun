@@ -4,7 +4,7 @@
 // shows as written, a picture is a link to it, never an <img>, as nothing may be asked for because a preview opened, and
 // a link goes only to http(s) or mailto. Everything is read once, whatever it holds: no rule here goes back over a text it
 // has read, so a file written to be slow takes as long as any of its size.
-import { codeHtml } from "$lib/code-highlight";
+import { TooLong, codeHtml } from "$lib/code-highlight";
 import { codeLang, escapeHtml } from "$lib/markdown";
 import { webUrl } from "$lib/urls";
 
@@ -12,6 +12,13 @@ import { webUrl } from "$lib/urls";
 const MAX_DEPTH = 12;
 /** The longest name a link's reference has, as CommonMark's. */
 const MAX_LABEL = 999;
+/**
+ * The longest text a document's block may have, in characters, half of what a line of a code file may: a list or a table
+ * is laid out whole once any of it shows, so a file of long ones takes them all at once.
+ */
+const LONGEST = 10_000;
+/** How much the addresses of its references may add to a document, in characters: its own length, or this, as cmark's. */
+const LEAST_EXPANSION = 100_000;
 
 /** The document's look over the message's (message-styles.ts), whose code, quotes, tables and links it shares. */
 export const DOCUMENT_TEXT = [
@@ -28,15 +35,23 @@ export const DOCUMENT_TEXT = [
 	"[&>*]:[content-visibility:auto] [&>*]:[contain-intrinsic-height:auto_4lh] [&>*]:[overflow-clip-margin:6px]",
 ].join(" ");
 
-/** What `[text][name]` and `[name]` lead to, by the name's normal form. */
-type References = Map<string, string>;
+/** What the blocks of a document share. */
+interface Shared {
+	/** What `[text][name]` and `[name]` lead to, by the name's normal form. */
+	references: Map<string, string>;
+	/** How much more those may add to it: past it, one is text, so a long address isn't written again at each use. */
+	expansion: number;
+	/** The longest text a block may have: past it, laying one out would hold up the page. */
+	longest: number;
+}
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// A line can hold any character but \r and \n, those that a . doesn't match (U+2028) among them: [^] matches them all.
+const FENCE = /^ {0,3}(`{3,}|~{3,})([^]*)$/;
 const HEADING = /^ {0,3}(#{1,6})(?=[ \t]|$)/;
 const QUOTE = /^ {0,3}> ?/;
 const ITEM = /^ {0,3}([-+*]|\d{1,9}[.)])(?=[ \t]|$)/;
 const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const REFERENCE = /^ {0,3}\[([^[\]]{1,999})\]:[ \t]*<?([^\s<>]+)>?[ \t]*(?:["'(].*)?$/;
+const REFERENCE = /^ {0,3}\[([^[\]]{1,999})\]:[ \t]*<?([^\s<>]+)>?(?:[ \t]+["'(][^]*)?[ \t]*$/;
 const TASK = /^\[([ xX])\][ \t]+/;
 
 const isBlank = (line: string) => line.trim() === "";
@@ -81,8 +96,8 @@ function cellsOf(row: string): string[] {
 
 const nameOf = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase();
 
-/** A Markdown file's text as HTML. */
-export function renderDocument(text: string): string {
+/** A Markdown file's text as HTML. Throws TooLong for one with a block of text longer than `longest`. */
+export function renderDocument(text: string, longest = LONGEST): string {
 	const lines = text.split(/\r\n?|\n/).map((line) =>
 		// The tabs that indent a line, as the four columns each goes on to.
 		line.replace(/^[ \t]*\t[ \t]*/, (indent) => {
@@ -91,22 +106,25 @@ export function renderDocument(text: string): string {
 			return " ".repeat(columns);
 		}),
 	);
-	const references: References = new Map();
+	const references = new Map<string, string>();
+	const shared: Shared = { references, expansion: Math.max(text.length, LEAST_EXPANSION), longest };
 	for (const line of lines) {
 		const m = REFERENCE.exec(line);
 		if (m && !references.has(nameOf(m[1]!))) references.set(nameOf(m[1]!), m[2]!);
 	}
 	// What a site's generator reads at a file's start (its title, its date): code, not a rule and a heading.
 	const end = lines[0] === "---" && /^[\w-]+:/.test(lines[1] ?? "") ? lines.indexOf("---", 1) : -1;
-	const front = end > 0 ? codeBlock(lines.slice(1, end), "yaml") : "";
-	return front + blocks(front ? lines.slice(end + 1) : lines, references, 0);
+	const front = end > 0 ? codeBlock(lines.slice(1, end), "yaml", longest) : "";
+	return front + blocks(front ? lines.slice(end + 1) : lines, shared, 0);
 }
 
-const codeBlock = (lines: string[], info: string) =>
-	`<pre class="msg-code-block">${codeHtml(lines.join("\n"), codeLang((/^[\w+#-]*/.exec(info)?.[0] ?? "").toLowerCase()))}</pre>`;
+function codeBlock(lines: string[], info: string, longest: number): string {
+	const lang = codeLang((/^[\w+#-]*/.exec(info)?.[0] ?? "").toLowerCase());
+	return `<pre class="msg-code-block">${codeHtml(lines.join("\n"), lang, longest)}</pre>`;
+}
 
 /** The blocks of some lines. In a tight list, a paragraph is its text alone. */
-function blocks(lines: string[], references: References, depth: number, tight = false): string {
+function blocks(lines: string[], shared: Shared, depth: number, tight = false): string {
 	const out: string[] = [];
 	const paragraph = (of: string[]) => {
 		const html = inline(
@@ -114,7 +132,7 @@ function blocks(lines: string[], references: References, depth: number, tight = 
 				.map((line) => line.trimStart())
 				.join("\n")
 				.trimEnd(),
-			references,
+			shared,
 		);
 		out.push(tight ? html : `<p>${html}</p>`);
 	};
@@ -139,7 +157,7 @@ function blocks(lines: string[], references: References, depth: number, tight = 
 				code.push(lines[at]!.slice(Math.min(indent, indentOf(lines[at]!))));
 			}
 			at++;
-			out.push(codeBlock(code, fence.info));
+			out.push(codeBlock(code, fence.info, shared.longest));
 			continue;
 		}
 		if (indentOf(line) >= 4) {
@@ -147,13 +165,13 @@ function blocks(lines: string[], references: References, depth: number, tight = 
 			for (; at < lines.length && (isBlank(lines[at]!) || indentOf(lines[at]!) >= 4); at++)
 				code.push(lines[at]!.slice(4));
 			while (isBlank(code.at(-1)!)) code.pop();
-			out.push(codeBlock(code, ""));
+			out.push(codeBlock(code, "", shared.longest));
 			continue;
 		}
 		const heading = HEADING.exec(line);
 		if (heading) {
 			const level = heading[1]!.length;
-			out.push(`<h${level}>${inline(headingText(line.slice(heading[0].length)), references)}</h${level}>`);
+			out.push(`<h${level}>${inline(headingText(line.slice(heading[0].length)), shared)}</h${level}>`);
 			at++;
 			continue;
 		}
@@ -165,17 +183,17 @@ function blocks(lines: string[], references: References, depth: number, tight = 
 		if (QUOTE.test(line)) {
 			const quoted: string[] = [];
 			for (; at < lines.length && QUOTE.test(lines[at]!); at++) quoted.push(lines[at]!.replace(QUOTE, ""));
-			out.push(`<blockquote class="msg-blockquote">${blocks(quoted, references, depth + 1)}</blockquote>`);
+			out.push(`<blockquote class="msg-blockquote">${blocks(quoted, shared, depth + 1)}</blockquote>`);
 			continue;
 		}
 		if (ITEM.test(line)) {
-			const { html, next } = list(lines, at, references, depth);
+			const { html, next } = list(lines, at, shared, depth);
 			out.push(html);
 			at = next;
 			continue;
 		}
 		if (startsTable(lines, at)) {
-			const { html, next } = table(lines, at, references);
+			const { html, next } = table(lines, at, shared);
 			out.push(html);
 			at = next;
 			continue;
@@ -192,7 +210,7 @@ function blocks(lines: string[], references: References, depth: number, tight = 
 		}
 		if (underline) {
 			const level = underline[1]!.startsWith("=") ? 1 : 2;
-			out.push(`<h${level}>${inline(lines.slice(from, at).join("\n").trim(), references)}</h${level}>`);
+			out.push(`<h${level}>${inline(lines.slice(from, at).join("\n").trim(), shared)}</h${level}>`);
 			at++;
 		} else paragraph(lines.slice(from, at));
 	}
@@ -208,7 +226,7 @@ function headingText(rest: string): string {
 }
 
 /** The list whose first item is at a line: its items, each with the lines that are its own, until a line that's none's. */
-function list(lines: string[], from: number, references: References, depth: number): { html: string; next: number } {
+function list(lines: string[], from: number, shared: Shared, depth: number): { html: string; next: number } {
 	const first = ITEM.exec(lines[from]!)![1]!;
 	const kind = first.at(-1)!;
 	const items: string[][] = [];
@@ -243,7 +261,7 @@ function list(lines: string[], from: number, references: References, depth: numb
 		const own = task ? [item[0]!.slice(task[0].length), ...item.slice(1)] : item;
 		// Each a character of the text, not the emoji some systems draw ☑ as.
 		const box = task ? (task[1] === " " ? "☐\uFE0E " : "☑\uFE0E ") : "";
-		return `<li${task ? ' class="list-none"' : ""}>${box}${blocks(own, references, depth + 1, !loose)}</li>`;
+		return `<li${task ? ' class="list-none"' : ""}>${box}${blocks(own, shared, depth + 1, !loose)}</li>`;
 	});
 	const ordered = /\d/.test(first);
 	const start = ordered && parseInt(first) !== 1 ? ` start="${parseInt(first)}"` : "";
@@ -252,7 +270,7 @@ function list(lines: string[], from: number, references: References, depth: numb
 }
 
 /** The table at a line, until a line that's blank, another block or without a |. A row has the cells it's written with. */
-function table(lines: string[], from: number, references: References): { html: string; next: number } {
+function table(lines: string[], from: number, shared: Shared): { html: string; next: number } {
 	const aligns = cellsOf(lines[from + 1]!).map((mark) => {
 		const [left, right] = [mark.startsWith(":"), mark.endsWith(":")];
 		return left && right ? "center" : right ? "right" : left ? "left" : "";
@@ -262,7 +280,7 @@ function table(lines: string[], from: number, references: References): { html: s
 			.slice(0, aligns.length)
 			.map((cell, i) => {
 				const align = aligns[i] ? ` style="text-align:${aligns[i]}"` : "";
-				return `<${tag}${align}>${inline(cell, references)}</${tag}>`;
+				return `<${tag}${align}>${inline(cell, shared)}</${tag}>`;
 			});
 		return `<tr>${cells.join("")}</tr>`;
 	};
@@ -320,12 +338,26 @@ const matchAt = (rule: RegExp, text: string, index: number) => {
 const textHtml = (text: string) =>
 	escapeHtml(text).replace(/&amp;(#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,31});/gi, "&$1;");
 
+/** An http(s) or mailto address as a browser reads it, so what's shown of a link is where it goes: a browser leaves out a
+ * tab in one, say. A mailto's is percent-encoded whole, as the system's opener gets it. Null for any other address. */
+function hrefOf(url: string): string | null {
+	if (!webUrl(url) && !/^mailto:[^\s]+$/i.test(url)) return null;
+	try {
+		const { protocol, href } = new URL(url);
+		if (protocol !== "mailto:") return href;
+		return href.replace(/["<>\\^`{|}]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+	} catch {
+		return null;
+	}
+}
+
 /** The tags around a link's text: to an http(s) or mailto address. Any other (a file beside this one, a heading of it)
  * leads nowhere from here: its text, with where it leads as its tooltip. */
 function linkTags(address: string): [string, string] {
 	const url = address.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/&amp;/g, "&");
-	if (!webUrl(url) && !/^mailto:[^\s]+$/i.test(url)) return [`<span title="${escapeHtml(url)}">`, "</span>"];
-	const href = escapeHtml(url);
+	const to = hrefOf(url);
+	if (!to) return [`<span title="${escapeHtml(url)}">`, "</span>"];
+	const href = escapeHtml(to);
 	return [`<a href="${href}" title="${href}" target="_blank" rel="noopener noreferrer" class="msg-link">`, "</a>"];
 }
 
@@ -341,7 +373,8 @@ function bareLink(found: string): string {
 	return found.slice(0, end);
 }
 
-function inline(text: string, references: References): string {
+function inline(text: string, shared: Shared): string {
+	if (text.length > shared.longest) throw new TooLong();
 	const pieces: Piece[] = [];
 	const add = (html: string): Piece => {
 		const piece = { close: "", html, open: "" };
@@ -391,7 +424,9 @@ function inline(text: string, references: References): string {
 			else {
 				upTo(i, close + size);
 				const code = text.slice(end, close).replace(/\n/g, " ");
-				const own = /^ .*[^ ].* $/.test(code) ? code.slice(1, -1) : code;
+				// A space at each end is what keeps a ` in it apart from its marks.
+				const spaced = code.startsWith(" ") && code.endsWith(" ") && /[^ ]/.test(code);
+				const own = spaced ? code.slice(1, -1) : code;
 				add(`<code class="msg-inline-code">${escapeHtml(own)}</code>`);
 			}
 		} else if (c === "*" || c === "_" || c === "~") {
@@ -431,7 +466,7 @@ function inline(text: string, references: References): string {
 		} else if (c === "]") {
 			const open = brackets.pop();
 			const active = open && (open.image || brackets.length >= floor);
-			const found = active ? destination(text, open.from, i, references) : null;
+			const found = active ? destination(text, open.from, i, shared) : null;
 			floor = Math.min(floor, brackets.length);
 			if (!open || !found) {
 				i++;
@@ -486,16 +521,18 @@ function destination(
 	text: string,
 	from: number,
 	end: number,
-	references: References,
+	shared: Shared,
 ): { address: string; next: number } | null {
 	const next = text[end + 1];
 	const whole = next === "(" ? matchAt(DESTINATION, text, end + 1) : null;
 	if (whole) return { address: whole[1] ?? whole[2] ?? "", next: end + 1 + whole[0].length };
-	if (references.size === 0) return null;
+	if (shared.references.size === 0) return null;
 	const second = next === "[" ? matchAt(SECOND_LABEL, text, end + 1) : null;
 	const own = end - from <= MAX_LABEL ? text.slice(from, end) : "";
-	const address = references.get(nameOf(second?.[1] || own));
-	return address === undefined ? null : { address, next: end + 1 + (second?.[0].length ?? 0) };
+	const address = shared.references.get(nameOf(second?.[1] || own));
+	if (address === undefined || address.length > shared.expansion) return null;
+	shared.expansion -= address.length;
+	return { address, next: end + 1 + (second?.[0].length ?? 0) };
 }
 
 /** Pairs the delimiters over `under`, the first that closes first, with the nearest that opens it (CommonMark's). */
