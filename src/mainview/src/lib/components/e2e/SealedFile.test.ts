@@ -116,3 +116,16 @@ test("a thumbnail is drawn only once its header says it's 320 px a side at most,
 	expect(sealed).toContain('refState?.status === "ready" && refDrawn ? refState.url : null');
 	expect(sealed).toMatch(/<img src=\{thumbnail\} alt="" class="absolute inset-0 size-full object-cover/);
 });
+
+// #695: its text is read from the bytes this device decrypted, and the message's row asks nobody for it.
+test("a text file's card asks for the app's preview, and still saves it", () => {
+	expect(sealed).toContain('const text = $derived(kind === "file" && isTextAttachment(att.content_type, file.name));');
+	expect(sealed).toContain(
+		"textFileRequest.set({ sealed: file, messageId, name: file.name, contentType: att.content_type })",
+	);
+	expect(sealed).toContain("onclick={ready ? save : fetchFile}");
+	const preview = source("../TextFilePreview.svelte");
+	expect(preview).toContain("await decryptedFiles.open(shown.sealed, shown.messageId)");
+	expect(preview).toContain('if (here.status === "ready") return readTextPreview(here.blob);');
+	expect(preview).toContain("if (brought) decryptedFiles.drop(brought);");
+});

@@ -124,6 +124,7 @@
 	import { parseThemePref, type ThemePref } from "$lib/theme";
 	import { isElectrobunWindow } from "$lib/electrobun-rpc";
 	import type { Shell } from "$lib/platform";
+	import type { TextFile } from "$lib/text-preview";
 	import { chosenStatus } from "$lib/status";
 	import { answerTeamInvite } from "$lib/team-invites";
 	import { userStatusToString } from "$lib/types";
@@ -396,8 +397,7 @@
 	let previewSrc = $state("");
 	let previewAlt = $state("");
 	let textPreviewOpen = $state(false);
-	let textPreviewSrc = $state("");
-	let textPreviewName = $state("");
+	let textPreviewFile = $state.raw<TextFile | null>(null);
 
 	function openPreview(src: string, alt: string) {
 		previewSrc = src;
@@ -405,9 +405,8 @@
 		previewOpen = true;
 	}
 
-	function openTextPreview(src: string, name: string) {
-		textPreviewSrc = src;
-		textPreviewName = name;
+	function openTextPreview(src: string, att: UserAttachment) {
+		textPreviewFile = { id: att.id, src, name: att.filename, contentType: att.content_type };
 		textPreviewOpen = true;
 	}
 
@@ -2330,7 +2329,7 @@
 										class="bg-duvet-secondary-fill text-duvet-ink2 rounded-tile hover:bg-duvet-hover-strong grid size-10 shrink-0 place-items-center transition-colors motion-reduce:transition-none {FOCUS_RING}"
 										title={t("settings_attachment_preview")}
 										aria-label={t("settings_attachment_preview_named", { name: att.filename })}
-										onclick={() => openTextPreview(src, att.filename)}
+										onclick={() => openTextPreview(src, att)}
 									>
 										<PaperclipIcon size={16} />
 									</button>
@@ -2357,7 +2356,7 @@
 										<IconButton
 											label={t("settings_attachment_preview_named", { name: att.filename })}
 											title={t("settings_attachment_preview")}
-											onclick={() => (isImage ? openPreview(src, att.filename) : openTextPreview(src, att.filename))}
+											onclick={() => (isImage ? openPreview(src, att.filename) : openTextPreview(src, att))}
 										>
 											<SearchIcon size={16} />
 										</IconButton>
@@ -3169,7 +3168,7 @@
 </SettingsFrame>
 
 <ImagePreview src={previewSrc} alt={previewAlt} bind:open={previewOpen} />
-<TextFilePreview bind:open={textPreviewOpen} filename={textPreviewName} src={textPreviewSrc} />
+<TextFilePreview bind:open={textPreviewOpen} file={textPreviewFile} />
 
 <ImageCropModal
 	bind:open={showAvatarCrop}

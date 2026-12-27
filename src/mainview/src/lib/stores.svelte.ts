@@ -18,6 +18,7 @@ import type { Conversation, DirectMessage } from "$lib/api/conversations";
 import type { Team, TeamInvite } from "$lib/api/developer";
 import type { StorageBucket } from "$lib/api/user";
 import type { OpenHow } from "$lib/shell-layout";
+import type { TextFile } from "$lib/text-preview";
 import type { DuvetLink } from "$lib/urls";
 
 /** How many chats' message lists the app keeps, rooms and conversations together (#866). */
@@ -516,6 +517,9 @@ export interface ReactorsRequest {
 /** Asks the dialog of who reacted to open, from a message's menu or a reaction's right click. */
 export const reactorsRequest = writable<ReactorsRequest | null>(null);
 
+/** Asks the app's preview of text files to show one, from its card in a message (TextFileViewer.svelte). */
+export const textFileRequest = writable<TextFile | null>(null);
+
 /**
  * Asks the app's page to open the user's direct conversation with someone, and with `call` to call them there: a
  * member's Message and Call (#423). The page opens the one there is, or starts one, which the API allows friends.
@@ -549,9 +553,9 @@ export const spaceDialogRequest = writable<
 
 /**
  * Hears each request to open something elsewhere: a jump to a message or a room, a space's invite, a bot's, who
- * reacted, a direct conversation, a search everywhere. What shows messages over the chat (the pins list, a thread)
- * closes on one, which a message in it can make (a reply's quote, a link's chip or card, a reaction, a selection's
- * search), as it would cover what opens. Returns what stops hearing them.
+ * reacted, a text file, a direct conversation, a search everywhere. What shows messages over the chat (the pins list, a
+ * thread) closes on one, which a message in it can make (a reply's quote, a link's chip or card, a reaction, a
+ * selection's search), as it would cover what opens. Returns what stops hearing them.
  */
 export function onOpenElsewhere(listener: () => void): () => void {
 	const requests: Readable<unknown>[] = [
@@ -559,6 +563,7 @@ export function onOpenElsewhere(listener: () => void): () => void {
 		spaceInviteRequest,
 		botInviteRequest,
 		reactorsRequest,
+		textFileRequest,
 		directChatRequest,
 		searchEverywhereRequest,
 		openPlaceRequest,

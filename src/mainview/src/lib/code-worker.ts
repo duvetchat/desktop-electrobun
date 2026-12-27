@@ -1,5 +1,6 @@
 // Code is highlighted off the page's thread: this asks the worker that does it (code-highlight-worker.ts), for the chat's
-// code blocks (code-blocks.ts), and ends one that takes longer than it may over a part of a code.
+// code blocks (code-blocks.ts) and a text file's preview (code-highlight.ts), and ends one that takes longer than it may
+// over a part of a code.
 import type { HighlightAnswer, HighlightRequest } from "$lib/code-highlight-worker";
 import type { CodeLine, Grammars } from "$lib/code-tokens";
 import type { CodeLang } from "$lib/markdown";

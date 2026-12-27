@@ -217,6 +217,20 @@ export class DecryptedFiles {
 		this.#changed();
 	}
 
+	/**
+	 * A file only a preview wanted goes as the preview closes (#695): its URL revoked and its bytes let go of, or, still on
+	 * its way, not kept once it's here. One that failed stays as it is, which its card says.
+	 */
+	drop(file: Openable) {
+		const place = placeOf(file);
+		const entry = this.#files.get(place);
+		if (!entry || entry.state.status === "failed") return;
+		this.#release(entry);
+		this.#files.delete(place);
+		entry.cancel?.();
+		this.#changed();
+	}
+
 	/** The bytes of a decrypted file this memory holds, by the URL it made of them: Copy image's. */
 	blobOf(url: string): Blob | null {
 		for (const { state } of this.#files.values()) if (state.status === "ready" && state.url === url) return state.blob;
