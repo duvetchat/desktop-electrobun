@@ -342,6 +342,59 @@ describe("decrypted files in memory", () => {
 	});
 
 	// Task 18's re-review, N4: two messages naming one file with its key share its place.
+	// #695: a text file's preview asks for its bytes, and takes them away with it.
+	test("a file only a preview asked for goes as it closes, here already or still on its way", async () => {
+		const { files, fileOf, revoked } = cache();
+		const file = await fileOf("x", 100);
+		expect(await files.open(file, "m")).toMatchObject({ status: "ready" });
+		files.drop(file);
+		expect(revoked).toEqual(["blob:test/0"]);
+		expect(files.state(file)).toBeUndefined();
+		expect(files.blobOf("blob:test/0")).toBeNull();
+		expect(files.used).toBe(0);
+
+		const coming = files.open(file, "m");
+		files.drop(file);
+		await coming;
+		expect(files.state(file)).toBeUndefined();
+		expect(files.used).toBe(0);
+		// Asked for again, it's here again.
+		expect(await files.open(file, "m")).toMatchObject({ status: "ready" });
+	});
+
+	// Its Download, pressed while four files were on their way, failed as the preview opened after it closed.
+	test("a file its Download still waits for stays as its preview closes", async () => {
+		const { files, fileOf, opener } = cache();
+		const gates: (() => void)[] = [];
+		files.useOpener({
+			...opener,
+			download: (_url, most) => new Promise((done) => gates.push(() => done(new Uint8Array(most)))),
+		});
+		const others = await Promise.all(["1", "2", "3", "4"].map((id) => fileOf(id, 100)));
+		const opening = others.map((file) => files.open(file, "m"));
+		const file = await fileOf("5", 100);
+		const saved = files.open(file, "m");
+		const shown = files.open(file, "m");
+		files.drop(file);
+		expect(files.state(file)).toMatchObject({ status: "loading" });
+		for (const open of gates.splice(0)) open();
+		await until(() => gates.length === 1);
+		gates[0]!();
+		expect(await saved).toMatchObject({ status: "ready" });
+		await Promise.all([...opening, shown]);
+		// Nobody waits for it now: a preview that closes takes it along.
+		files.drop(file);
+		expect(files.state(file)).toBeUndefined();
+	});
+
+	test("one that failed stays as its card says it", async () => {
+		const { files, fileOf } = cache();
+		const nowhere = { ...(await fileOf("x", 100)), url: null };
+		await files.open(nowhere, "m");
+		files.drop(nowhere);
+		expect(files.state(nowhere)).toEqual({ status: "failed", reason: "unavailable" });
+	});
+
 	test("a file asked for again keeps every message that asked for it", async () => {
 		const { files, fileOf, opener, revoked } = cache();
 		const file = await fileOf("s", 100);

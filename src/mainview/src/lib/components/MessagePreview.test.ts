@@ -34,6 +34,7 @@ mock.module("$lib/stores.svelte", () => ({
 	botInviteRequest: writable(null),
 	spaceInviteRequest: writable(null),
 	reactorsRequest: writable(null),
+	textFileRequest: writable(null),
 	userSession: { token: null },
 	openRoomMention: () => {},
 	openDuvetLink: () => {},
